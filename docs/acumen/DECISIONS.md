@@ -21,7 +21,7 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
 
 ## Product scope (decided 2026-11-22)
 
-- **Technicals only:** accounting, EV/equity value, valuation (comps, precedents, DCF), M&A, LBO. No behavioral prep, other tracks, or firm-specific questions.
+- **Technicals only:** business intuition, accounting, enterprise value, valuation, DCF, merger model, LBO, restructuring. No behavioral prep, other tracks, or firm-specific questions.
 - **Individual students** are the first buyers. No group licenses or admin views. Self-serve sign-up, checkout, and trial come first.
 - **Typed and spoken answers** both at launch.
 - **Students can upload a question bank** they want to learn. Nothing else can be uploaded.
@@ -37,8 +37,27 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
    - Uploads are private to each student. Never merge them into our bank or share them. Terms of service must say users need the right to upload what they upload.
    - Cap file size and uploads per plan, because extraction uses model calls.
 5. Typed and spoken answers. Dictation on every answer box. Spoken "walk me through" answers get feedback on structure, order, missing pieces, and length.
-6. Topic picker in place of free-form sessions, plus flashcards (FSRS) for formulas and definitions.
+6. Topic sections in place of free-form sessions (see below), plus flashcards (FSRS) for formulas and definitions.
 7. Accounts, sign-in, proxy, checkout, and trial.
+
+### Topic sections and study sessions (decided 2026-11-23)
+
+Principle: keep LearnHarness's learning flow unchanged. Topics only organize and scope sessions.
+
+- **Topics:** Business intuition, Accounting, Enterprise value, Valuation, DCF, Merger model, LBO, Restructuring, and Free for all. Defined in one topic list (name, one-line description, scope).
+- **Home page:** one card per topic with **Learn** and **Practice** buttons. Free for all has **Practice** only: technical questions from all topics in random order, like an interview.
+- **Sidebar:** past sessions grouped under topic headings. The Learn/Practice filter stays.
+- **Each session stores its topic** in an optional field, like the existing practice `kind`. No migration. A session's topic cannot change after it starts.
+- **Topic instruction:** a short block tells the tutor the session's topic and to stay within it. If the student asks about another topic, answer briefly and suggest that topic.
+- **Learn sessions:** unchanged. The probe runs first, with the goal narrowed to the topic, then teaching. The probe still reads the shared knowledge map, so solid concepts from other topics are not re-tested.
+- **Practice sessions:** unchanged, hints included (also in Free for all). Practice still closes with retests of misses.
+- **New: end-of-practice recap.** After the final retests, or when the student says they are done, the tutor writes a short recap:
+  - **Solid:** what held up.
+  - **Learn next:** misconceptions, wrong-concept errors, and concepts that did not come to mind more than once.
+  - **Careless:** mentioned once, no lesson.
+  - A **Learn these** button opens a Learn session in the same topic with those concepts attached, so the probe starts at the gaps.
+- **One shared knowledge map** across topics, because concepts overlap (EV appears in merger models and LBOs).
+- **Later:** an End session button that triggers the recap, a saved mistake log, strength meters, and scheduled retests.
 
 ### Second wave
 
