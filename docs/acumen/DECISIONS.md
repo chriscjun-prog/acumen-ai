@@ -4,12 +4,20 @@ Planning notes for turning LearnHarness into an IB technical-interview prep prod
 These items are working assumptions. Some are still open; they are marked **Open**.
 Prices were checked on 2026-11-16 and change often. Recheck them before you rely on them.
 
-See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which need core changes.
+See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which need core changes, and [ROADMAP.md](ROADMAP.md) for the launch steps.
+
+## Platform: web app (decided 2026-11-23)
+
+- Launch as a web app. No installer, code signing, or update feed.
+- One isolated server per student, started on demand and stopped when idle. No storage rewrite.
+- A shared front door handles sign-in, checkout, and routing. The AI proxy and content server are shared services.
+- Rebuild as a shared multi-tenant server only after paying users prove the product.
+- **Open:** hosting provider and auth provider.
 
 ## Repository
 
 - Private repo `chriscjun-prog/acumen-ai`, imported from `amosblomqvist/learnharness` (`upstream` remote, push disabled).
-- GitHub Actions is **disabled** on the repo. The upstream `ci.yml` runs on every push to `main`, and `release.yml` builds installers for every platform on `v*` tags. Upstream tags were not pushed. Enable Actions when you have adapted these workflows.
+- GitHub Actions is **disabled** on the repo. The upstream `ci.yml` runs on every push to `main`, and `release.yml` builds installers for every platform on `v*` tags. Upstream tags were not pushed. Enable Actions after adapting `ci.yml`. The installer release workflow is not needed for the web app.
 - Keep IB features in plugins where possible, so that upstream fixes merge cleanly.
 
 ## License: **Open**
@@ -72,7 +80,7 @@ Prober, Teacher with plan, Practitioner, knowledge graph, compaction, flashcards
 - Bring-your-own-key, subscription sign-in, Claude Code CLI, and custom providers in the user interface.
 - Prompt overrides in Settings.
 - Community plugin installation and the Coding Questions plugin (fork its structure, then remove it).
-- Agent access to the home folder.
+- Agent file tools (`read`, `ls`, `find`, `grep`) and the Claude Code integration. On a server they would read our machine.
 - Research and demo background jobs.
 - User-facing cost meter (keep it internally).
 - Free-form "learn anything" sessions.
@@ -80,7 +88,7 @@ Prober, Teacher with plan, Practitioner, knowledge graph, compaction, flashcards
 
 ### Open
 
-- How LearnHarness dictation transcribes speech (on device or a paid service). Add speech-to-text to the cost model if paid.
+- None. Dictation uses Deepgram, a paid service: the server holds the key and gives the browser a short-lived token. Add speech-to-text to the cost model.
 
 ## Inference
 
@@ -125,35 +133,31 @@ Write all content ourselves. Do not use copied content from BIWS, WSO, Vault, or
 
 ## Payment enforcement: charge for the account, not the download
 
-Charging per download cannot be enforced. Installers can be copied, license keys get cracked or shared, and under AGPL any customer can request the source code, build it, and give it away legally.
+Charging per download cannot be enforced. Copies can be shared, license keys get cracked or shared, and under AGPL any user can request the source code, run it, and give it away legally.
 
-- The app is free to download. It does almost nothing without a paid account.
+- The app does almost nothing without a paid account.
 - **AI runs through our proxy only.** The app has no model access of its own. The proxy checks the subscription on every request.
-- **The question bank and curriculum stay on our server.** The app fetches content for each account. Do not ship it inside the installer, where it can be copied out. This affects the seed-graph decision in [IB-FORK-MAP.md](IB-FORK-MAP.md).
+- **The question bank and curriculum stay on our content server.** Each student's server fetches content for that account. Do not bundle content in the source code, where it can be copied out. This affects the seed-graph decision in [IB-FORK-MAP.md](IB-FORK-MAP.md).
 - **Limits are enforced on the server:** session caps, device limits to stop account sharing, and cancellations.
-- Remaining workaround: someone rebuilds the app with bring-your-own-key turned on. They get the generic tutor without our content, which is what we sell. Accepted.
-- This works the same way for a desktop app or a web app.
+- Remaining workaround: someone runs the source code with bring-your-own-key turned on. They get the generic tutor without our content, which is what we sell. Accepted.
 
 ## Security: required before launch
 
-1. Limit agent file access to attached files only. Upstream defaults to the user's whole home directory.
-2. Remove the Coding Questions plugin, which runs code without a sandbox, and remove community plugin installation.
-3. Keep the provider API key on the server only. The proxy accepts only listed models and request sizes, and it enforces usage caps and rate limits for each user.
-4. Set a spending limit and billing alerts on the provider account.
-5. Sign macOS and Windows builds. Serve updates over HTTPS from a feed we control.
+1. Put sign-in in front of everything. Browser-only mode has no login; it only blocks cross-site requests and unknown host names.
+2. Isolate students: one student must never reach another student's server, storage, or keys.
+3. Remove the agent file tools and the Claude Code integration, which work from the server's home folder. Remove the Coding Questions plugin, which runs code without a sandbox, and community plugin installation.
+4. Keep the AI provider and Deepgram keys in shared backend services, never in student servers. The proxy accepts only listed models and request sizes, and it enforces usage caps and rate limits for each user.
+5. Set spending limits and billing alerts on the AI provider, Deepgram, and hosting accounts.
 
 Also required:
-- Use an established auth provider. Store the session token in the OS keychain.
+- Use an established auth provider with secure browser session cookies.
+- Store uploads only on the student's own server, with size and type limits.
 - Use Stripe Checkout and verify webhook signatures.
 - Collect as little data as possible. Write a privacy policy that discloses model providers. Support account deletion and data export.
 - Set a minimum user age.
 - Monitor dependency vulnerabilities, and merge upstream security fixes.
-- Run a penetration test of the proxy and account system before launch.
+- Run a penetration test of student isolation, the proxy, and the account system before launch.
 
 ## Build order
 
-1. Rebrand and build our own signed installer and update feed.
-2. Finance-problem plugin with deterministic grading, forked from `coding-questions`.
-3. IB instructions plugin and curriculum import.
-4. Managed proxy and sign-in.
-5. Question bank, dashboard, and flashcards, based on alpha feedback.
+See [ROADMAP.md](ROADMAP.md) for the full web launch plan.

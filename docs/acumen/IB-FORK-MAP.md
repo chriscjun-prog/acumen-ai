@@ -49,25 +49,24 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 | Change | Where |
 | --- | --- |
 | Rebrand the name, app ID, and icons | `electron-builder.yml` (`appId`, `productName`, icons in `build/`), `package.json`, and about 41 source files that mention "LearnHarness" |
-| Point the updater and releases at your own feed | `electron-builder.yml` `publish:` (currently `amosblomqvist/learnharness`) and `electron/main.cjs` (around line 545, generic feed URL) |
 | IB-specific teaching method | Rewrite `src/agent/system-prompt.md`, `prompts/teacher/05-method.md`, `10-planning.md`, `prompts/practice/00-base.md`, `10-doctrine.md`. Prefer appending through plugin instructions (Section A) and editing source only where the general "learn anything" framing conflicts. |
 | Make your IB plugins built-in and enabled by default | `core-plugins.json` lists the bundled core plugins. **Core plugins default to disabled**, so turning them on by default is a small host change. |
 | Onboarding focused on IB (pick a topic, no free-form "learn anything") | `app/page.tsx`, components for session creation |
-| Hide general features that don't fit (demos, arbitrary file reading of the home directory) | Settings toggles where they exist; otherwise tool registry in `src/agent/tools.ts` |
+| Remove features that don't fit or are unsafe on a server (demos, the agent file tools that read the home directory, the Claude Code integration) | Settings toggles where they exist; otherwise tool registry in `src/agent/tools.ts` |
+| Question-bank upload in the browser (the attachment picker needs Electron) | Build on the notes-import upload (`/api/graph/import`) |
 
 ### D. Large core work (what makes it a product, and where you diverge from upstream)
 
 | Gap | Why it's core | Notes |
 | --- | --- | --- |
 | **Managed keys and billing** | Providers, keys, and pricing live in `src/agent/models.ts`, `src/server/keys.ts`, `src/store/auth.ts`, `src/core/prices.ts`. Plugins get no credentials and can't change transport. | The least invasive path: point every user at **your proxy** as a "custom OpenAI-compatible endpoint" (`docs/custom-providers.md`), and authenticate it with a per-user token from your backend. Metering, Stripe, and rate limits live in the proxy, not the app. |
-| **Accounts and login** | No auth layer exists. The Electron credential guards are desktop-only boundaries. | Add a sign-in gate in Electron main that receives the proxy token. Keep the app single-user locally. |
-| **Cloud sync / web version** | Storage is synchronous filesystem access with one owner process per profile. Not designed for multi-tenant serving. | Desktop only plus optional file-level backup sync is realistic. A true hosted web version would mean rewriting `src/store/*` against a database and isolating tenants: months of work. **Recommend desktop-first.** |
-| **Signed Windows builds** | `electron-builder.yml` intentionally ships Windows unsigned. | Buy a code-signing certificate (EV or Azure Trusted Signing) and configure `win.signtoolOptions`. |
+| **Accounts and login** | No auth layer exists. Browser-only mode blocks cross-site requests and unknown host names but has no login. | A shared front door handles sign-in and routes each student to their own server. Each server stays single-user. |
+| **Web hosting** (decided: web app) | Storage is synchronous filesystem access with one owner process per profile. Not designed for multi-tenant serving. | Run one isolated server per student, started on demand. No storage rewrite. A shared multi-tenant version would mean rewriting `src/store/*` against a database: months of work, later only. |
 | **Telemetry / product analytics** | None exists. `src/server/observability.ts` is local only. | Needed to measure retention. Must be opt-in and disclosed under the privacy policy. |
 
 ## Suggested build order
 
-1. **Fork + rebrand + feed** (Section C, the first two rows). This proves you can build, sign, and ship your own installer.
+1. **Fork + rebrand + security cleanup** (Section C). See [ROADMAP.md](ROADMAP.md) for the full web plan.
 2. **Finance problem plugin** (Section A, the first row), forked from `coding-questions`. This is the core value: deterministic answers with AI explanations.
 3. **IB instructions plugin + curriculum import** (Section A, Section B). The tutor now actually acts like a banker.
 4. **Managed proxy + sign-in** (Section D). This turns it from "bring your own key" into a paid product.
@@ -79,4 +78,4 @@ Steps 2–3 are plugins, so you can keep pulling upstream fixes. Steps 1 and 4 a
 
 - **License path:** stay AGPL and monetize content and hosting, or negotiate a commercial license with the author. This decides whether step 4's proxy and your plugins must be open source. Your IB plugins run in the same process and use the host API, so treat them as AGPL unless a lawyer says otherwise.
 - **Seed graph:** import at first launch, or ship pre-built.
-- **Desktop-only or a web version.**
+- ~~Desktop-only or a web version.~~ Decided 2026-11-23: web app.
