@@ -19,6 +19,50 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
 - Option: negotiate a commercial license with the upstream author.
 - Get a lawyer's review before launch.
 
+## Product scope (decided 2026-11-22)
+
+- **Technicals only:** accounting, EV/equity value, valuation (comps, precedents, DCF), M&A, LBO. No behavioral prep, other tracks, or firm-specific questions.
+- **Individual students** are the first buyers. No group licenses or admin views. Self-serve sign-up, checkout, and trial come first.
+- **Typed and spoken answers** both at launch.
+- **Students can upload a question bank** they want to learn. Nothing else can be uploaded.
+
+### Launch features
+
+1. Finance problems with code grading (EV bridge, accretion/dilution, LBO, three-statement flow-through). Code checks the numbers; AI explains.
+2. IB chart renderer: the model writes structured data, plugin code computes, validates, and draws (three-statement flow-through, EV bridge, DCF, LBO returns).
+3. Our IB question bank and curriculum, served from our server.
+4. **Upload your own question bank:**
+   - PDF, Word, spreadsheet, or pasted text. The app extracts questions and answers into a study set that uses the same flow (gap-finding, teaching, practice, flashcards).
+   - Uploaded questions are graded by AI against the provided answer, not by code.
+   - Uploads are private to each student. Never merge them into our bank or share them. Terms of service must say users need the right to upload what they upload.
+   - Cap file size and uploads per plan, because extraction uses model calls.
+5. Typed and spoken answers. Dictation on every answer box. Spoken "walk me through" answers get feedback on structure, order, missing pieces, and length.
+6. Topic picker in place of free-form sessions, plus flashcards (FSRS) for formulas and definitions.
+7. Accounts, sign-in, proxy, checkout, and trial.
+
+### Second wave
+
+Readiness dashboard, interview-date study plan, "show my mistake" view (student answer beside the correct one), question bank browser.
+
+### Keep from LearnHarness
+
+Prober, Teacher with plan, Practitioner, knowledge graph, compaction, flashcards, rich code blocks (base for the chart renderer), dictation, freehand visuals for concept maps only, PDF reading and graph import (limited to question-bank uploads).
+
+### Cut or hide
+
+- Bring-your-own-key, subscription sign-in, Claude Code CLI, and custom providers in the user interface.
+- Prompt overrides in Settings.
+- Community plugin installation and the Coding Questions plugin (fork its structure, then remove it).
+- Agent access to the home folder.
+- Research and demo background jobs.
+- User-facing cost meter (keep it internally).
+- Free-form "learn anything" sessions.
+- Drawing pad (unless it proves useful for three-statement sketches).
+
+### Open
+
+- How LearnHarness dictation transcribes speech (on device or a paid service). Add speech-to-text to the cost model if paid.
+
 ## Inference
 
 - **Default:** managed inference through our own proxy. The app connects to it as a custom OpenAI-compatible endpoint, and each user authenticates with a per-user token. Bring-your-own-key and subscription sign-in are advanced options only. Check each provider's terms of service before you enable subscription sign-in in a commercial build.
