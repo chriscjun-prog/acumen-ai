@@ -31,7 +31,6 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 | **Mini spreadsheet / model-builder editor** for answers | `registerProblemRenderer` / `registerQuestionRenderer` (controlled editors) | `coding-questions` editor, `drawing-pad` |
 | **IB tutor behavior** (interviewer tone, "walk me through a DCF" style, asking the follow-up questions bankers ask) | `registerInstructions` (appends to each turn) | `examples/plugins/teaching-extension` |
 | **Question bank browser** ("Top 400" style, filter by topic and difficulty) | `registerView` + `ctx.ui.mountTree`, actions in the sidebar | `plugins/flashcards` |
-| **Mock interview mode** (timed, technical and behavioral, scored report) | `ctx.agents` managed conversation + `registerView` + `ctx.ui.mountStandardComposer` / `mountDictation` | `examples/plugins/managed-agent` |
 | **Spaced repetition of IB facts** | Fork the Flashcards plugin's FSRS scheduler | `plugins/flashcards` |
 | **Readiness dashboard** (weak topics, practice history) | `ctx.learning.listSessions()` / `graph()` (read-only) + `registerView` | none; new build |
 | **Formula / statement rendering** (mini income statements, waterfall tables) | `registerCodeBlock`, `registerToolRenderer` | `plugins/rich-code-blocks` |
@@ -71,14 +70,13 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 1. **Fork + rebrand + feed** (Section C, the first two rows). This proves you can build, sign, and ship your own installer.
 2. **Finance problem plugin** (Section A, the first row), forked from `coding-questions`. This is the core value: deterministic answers with AI explanations.
 3. **IB instructions plugin + curriculum import** (Section A, Section B). The tutor now actually acts like a banker.
-4. **Mock interview view** (Section A). This is the feature to demo and sell.
-5. **Managed proxy + sign-in** (Section D). This turns it from "bring your own key" into a paid product.
-6. Question bank, dashboard, flashcards (Section A), driven by alpha feedback.
+4. **Managed proxy + sign-in** (Section D). This turns it from "bring your own key" into a paid product.
+5. Question bank, dashboard, flashcards (Section A), driven by alpha feedback.
 
-Steps 2–4 are plugins, so you can keep pulling upstream fixes. Steps 1 and 5 are the permanent fork points.
+Steps 2–3 are plugins, so you can keep pulling upstream fixes. Steps 1 and 4 are the permanent fork points.
 
 ## Open decisions (yours)
 
-- **License path:** stay AGPL and monetize content and hosting, or negotiate a commercial license with the author. This decides whether step 5's proxy and your plugins must be open source. Your IB plugins run in the same process and use the host API, so treat them as AGPL unless a lawyer says otherwise.
+- **License path:** stay AGPL and monetize content and hosting, or negotiate a commercial license with the author. This decides whether step 4's proxy and your plugins must be open source. Your IB plugins run in the same process and use the host API, so treat them as AGPL unless a lawyer says otherwise.
 - **Seed graph:** import at first launch, or ship pre-built.
 - **Desktop-only or a web version.**

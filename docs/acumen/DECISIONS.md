@@ -23,7 +23,7 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
 
 - **Default:** managed inference through our own proxy. The app connects to it as a custom OpenAI-compatible endpoint, and each user authenticates with a per-user token. Bring-your-own-key and subscription sign-in are advanced options only. Check each provider's terms of service before you enable subscription sign-in in a commercial build.
 - **Live sessions:** a cheap model. Shortlist: Claude Haiku 5.5, DeepSeek V4.1 Flash, MiniMax M3.1 Flash or Xiaomi MiMo v2.6 Flash. Choose with the question-bank test (below), not by price alone.
-- **Mock interviews:** Sonnet-class model (paid feature). Test whether it is good enough before you use Opus.
+- **No mock-interview feature** (decided 2026-11-16). No live traffic needs a Sonnet- or Opus-class model.
 - **Content generation:** one-time run with Opus 5.5 or Sonnet 5.5 through the Batch API (about $10–20 for 1,000 questions). Generate an explanation, a grading rubric, the common wrong answers, and follow-up questions for each question. A banker reviews the result.
 - **Numeric grading:** deterministic code, not a model.
 - **Classification cascade (JEV or similar):** not at launch. Test it on mistake classification after there are real student answers.
@@ -55,10 +55,21 @@ Write all content ourselves. Do not use copied content from BIWS, WSO, Vault, or
   - Monthly: $29
   - Season pass (4 months): $79
   - Full cycle (12 months): $149
-- Credits only for expensive extras: include a few mock interviews per month, and sell extra packs (for example, 5 for $10).
-- No permanent free tier. A trial is still recommended: 3 sessions and 1 mock interview, no card required, about $1 of cost per sign-up. **Open.**
+- No credits. Without mock interviews, no expensive extra remains to meter. Usage caps per plan handle heavy users.
+- No permanent free tier. A trial is still recommended: 3 sessions, no card required, about $0.15 of cost per sign-up. **Open.**
 - Later: group licenses for clubs and career centers.
 - Set prices against current BIWS, WSO, Wall Street Prep, and M&I pricing.
+
+## Payment enforcement: charge for the account, not the download
+
+Charging per download cannot be enforced. Installers can be copied, license keys get cracked or shared, and under AGPL any customer can request the source code, build it, and give it away legally.
+
+- The app is free to download. It does almost nothing without a paid account.
+- **AI runs through our proxy only.** The app has no model access of its own. The proxy checks the subscription on every request.
+- **The question bank and curriculum stay on our server.** The app fetches content for each account. Do not ship it inside the installer, where it can be copied out. This affects the seed-graph decision in [IB-FORK-MAP.md](IB-FORK-MAP.md).
+- **Limits are enforced on the server:** session caps, device limits to stop account sharing, and cancellations.
+- Remaining workaround: someone rebuilds the app with bring-your-own-key turned on. They get the generic tutor without our content, which is what we sell. Accepted.
+- This works the same way for a desktop app or a web app.
 
 ## Security: required before launch
 
@@ -81,6 +92,5 @@ Also required:
 1. Rebrand and build our own signed installer and update feed.
 2. Finance-problem plugin with deterministic grading, forked from `coding-questions`.
 3. IB instructions plugin and curriculum import.
-4. Mock-interview view.
-5. Managed proxy and sign-in.
-6. Question bank, dashboard, and flashcards, based on alpha feedback.
+4. Managed proxy and sign-in.
+5. Question bank, dashboard, and flashcards, based on alpha feedback.
