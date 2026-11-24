@@ -36,6 +36,7 @@ What the code check found (2026-11-23):
 
 6. Topic outline and Curriculum Graph: the concepts in each Topic, built into one pre-built Curriculum Graph with the import pipeline on our machine. Assign every proposition a permanent ID from the first version. Finalize the Topic list from the question-bank import and fix it in one config file.
 7. Question bank: about 200 questions to start (conceptual, numeric, and "walk me through"). Draft with a strong model, then a reviewer with banking experience checks every item. Tag each question with exactly one Topic. Give each question a model answer, a rubric, and the common wrong answers. Store numeric answers as data so code can check them. Tag each question with the Curriculum Graph propositions it tests.
+7a. Accounting Event library content: list the 40–60 events and their rules for every statement line. A reviewer with banking experience checks each one.
 8. Model test: run the cheap candidate models on the bank. Pick the cheapest model that meets the accuracy targets.
 
 ## Phase 3: Product features
@@ -44,7 +45,7 @@ What the code check found (2026-11-23):
 10. Recap tool (Solid, Learn next, Careless) with the **Learn these** button. Learn these needs a small core change so Learn sessions can start with attached propositions.
 10a. Prober reads only taught propositions: filter the Curriculum Graph source out of `list_sessions` and `list_propositions` (a small core change in `src/agent/tools/graph.ts`). See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md).
 11. Finance problem plugin with code grading.
-12. IB chart renderer: three-statement flow-through, EV bridge, DCF, LBO returns.
+12. IB chart renderer. First the **Statement Flow**: the Accounting Event library, the full statement template with hidden unchanged lines, step-through of multi-event Scenarios, and side-by-side year columns (see [ADR 0003](../adr/0003-statement-flow-uses-a-coded-event-library.md)). Then the EV bridge, DCF, and LBO returns.
 13. Spoken answers: "walk me through" feedback in Learn and Practice, mainly on correctness, with light notes on structure. Keep it a loose instruction.
 14. IB plugin for Practice: the bank tool for the Practitioner, code checks for numeric bank answers, and the Practice Record (written by the Recap, read by the Prober and the Practitioner) with returning missed Ideas. See [ADR 0001](../adr/0001-practice-record-in-plugin-storage.md).
 15. Study Set upload: a real browser upload stored on the student's server, private, with size and count caps. PDF, text, pasted text, and CSV at launch; Word and Excel later. Reuse the upload and PDF-to-text code from notes import, without its graph extraction.

@@ -38,6 +38,13 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
 
 1. Finance problems with code grading (EV bridge, accretion/dilution, LBO, three-statement flow-through). Code checks the numbers; AI explains.
 2. IB chart renderer: the model writes structured data, plugin code computes, validates, and draws (three-statement flow-through, EV bridge, DCF, LBO returns).
+   - **Statement Flow** (decided 2026-11-24), the three-statement part, built first:
+     - In sessions only. The tutor opens it (`registerCodeBlock`). There is no standalone tool on the home page.
+     - A Scenario is an ordered list of Accounting Events. The student steps through one event at a time, watching it flow income statement → cash flow statement → balance sheet, with changed lines highlighted and the balance sheet visibly balancing.
+     - Multi-year Scenarios show side-by-side year columns.
+     - Accounting comes from a code-defined **Accounting Event library** (about 40–60 events, reviewed by a banker). The tutor picks only events, amounts, and assumptions, and code computes every line. Unknown events are refused. See [ADR 0003](../adr/0003-statement-flow-uses-a-coded-event-library.md).
+     - The full template covers every line an event can touch. Each step shows the changed lines plus Net income, Net change in cash, Total assets, and Total liabilities and equity. A **Show all lines** toggle reveals the rest.
+     - In Learn, the Teacher uses it to explain. In Practice, the Practitioner shows it only after the student answers, as the reveal.
 3. Our IB question bank and curriculum, served from our server.
 4. **Upload your own question bank (a Study Set):**
    - At launch: PDF, text, pasted text, and CSV. Word and Excel come after launch; students can save those files as PDF or CSV. Today's import takes only text, Markdown, and PDF (`lib/notes-import-limits.ts`), so CSV needs a converter and a rule for which columns hold the question and the answer.

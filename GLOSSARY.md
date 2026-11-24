@@ -71,3 +71,17 @@ _Avoid_: Seed graph, curriculum import
 **Taught**:
 A proposition at least one of the student's own sessions has contributed to. Only taught propositions count as known to the Prober; how well they are known lives in the Practice Record.
 _Avoid_: Covered, learned, known
+
+### Statement Flow
+
+**Statement Flow**:
+The in-session visual that shows a Scenario moving through the income statement, cash flow statement and balance sheet, one Accounting Event per step. Only the tutor opens it, inside Learn and Practice sessions.
+_Avoid_: Three-statement visualizer, statement chart, flow-through chart
+
+**Accounting Event**:
+One entry in our code-defined library of transactions, such as a D&A charge, a debt issuance or a goodwill impairment, with fixed rules for how it moves each statement.
+_Avoid_: Transaction, journal entry, change
+
+**Scenario**:
+An ordered list of Accounting Events, with amounts and assumptions, that the Statement Flow steps through. A Scenario can span several years.
+_Avoid_: Example, case, question
