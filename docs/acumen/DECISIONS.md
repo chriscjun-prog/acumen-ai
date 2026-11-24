@@ -45,7 +45,7 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
    - Uploads are private to each student. Never merge them into our bank or share them. Terms of service must say users need the right to upload what they upload.
    - Cap file size and uploads per plan, because extraction uses model calls.
 5. Typed and spoken answers. Dictation on every answer box. Spoken "walk me through" answers get feedback on structure, order, missing pieces, and length.
-6. Topic sections in place of free-form sessions (see below), plus flashcards (FSRS) for formulas and definitions.
+6. Topic sections in place of free-form sessions, with Learn, Practice, and flashcard Review in each topic (see below).
 7. Accounts, sign-in, proxy, checkout, and trial.
 
 ### Topic sections and study sessions (decided 2026-11-23)
@@ -53,7 +53,7 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
 Principle: keep LearnHarness's learning flow unchanged. Topics only organize and scope sessions.
 
 - **Topics:** Business intuition, Accounting, Enterprise value, Valuation, DCF, Merger model, LBO, Restructuring, and Free for all. Defined in one topic list (name, one-line description, scope).
-- **Home page:** one card per topic with **Learn** and **Practice** buttons. Free for all has **Practice** only: technical questions from all topics in random order, like an interview.
+- **Home page:** one card per topic with **Learn**, **Practice**, and **Review (N due)** buttons. Free for all has **Practice** only: technical questions from all topics in random order, like an interview.
 - **Sidebar:** past sessions grouped under topic headings. The Learn/Practice filter stays.
 - **Each session stores its topic** in an optional field, like the existing practice `kind`. No migration. A session's topic cannot change after it starts.
 - **Topic instruction:** a short block tells the tutor the session's topic and to stay within it. If the student asks about another topic, answer briefly and suggest that topic.
@@ -66,6 +66,25 @@ Principle: keep LearnHarness's learning flow unchanged. Topics only organize and
   - A **Learn these** button opens a Learn session in the same topic with those concepts attached, so the probe starts at the gaps.
 - **One shared knowledge map** across topics, because concepts overlap (EV appears in merger models and LBOs).
 - **Later:** an End session button that triggers the recap, a saved mistake log, strength meters, and scheduled retests.
+
+### Flashcards and spaced review (decided 2026-11-23)
+
+Spaced review brings material back just before the student would forget it. At launch it uses the existing Flashcards core plugin (FSRS-6 scheduling).
+
+- **One deck per topic.** Each topic card shows how many cards are due. Review is the third action next to Learn and Practice.
+- **Card sources:**
+  - Our question bank: short fact questions (formulas, definitions, rules) preloaded into each topic deck from the content server. When writing the bank, mark which questions work as flashcards.
+  - Learn sessions: the concepts just taught can become cards.
+  - Practice recap: the **Learn next** items become cards.
+  - Student uploads: the plugin's "Generate from file" already turns a PDF or text file into a deck. Word files are not supported.
+- **Cost:** reviews make no model calls. Only card generation uses the cheap model.
+- **Web:** cards and review history live in each student's data folder, so per-student servers need no change.
+- **Changes to the plugin** (maintained as our own copy): topic decks, bulk loading of bank cards, a "make cards" step after Learn and Practice, and due counts on the home page.
+- **Review the 20-new-cards-per-deck-per-day default.** It may be too slow for students close to an interview.
+- **Open:** after a Learn session, are cards made automatically or only with a **Make flashcards** button?
+- **Later:**
+  - An interview-date cap, so every card is reviewed in the final week before the interview.
+  - Concept review through short practice problems instead of cards, which is closer to interview questions. It needs the saved-results store, the same as the mistake log.
 
 ### Second wave
 
