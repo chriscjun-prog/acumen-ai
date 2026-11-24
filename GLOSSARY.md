@@ -57,7 +57,7 @@ One student's history of how each idea went in Practice: solid, missed or a care
 _Avoid_: Mastery, mistake log, results store
 
 **Idea**:
-The unit the Practice Record tracks: a Knowledge Graph proposition when one matches (Question Bank questions are tagged with theirs), otherwise a short written label.
+The unit the Practice Record tracks: a Knowledge Graph proposition when one matches (Question Bank questions are tagged with theirs, and pasted questions are matched to them), otherwise a short written label.
 _Avoid_: Concept, item, card
 
 **Knowledge Graph**:

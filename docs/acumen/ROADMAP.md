@@ -47,7 +47,7 @@ What the code check found (2026-11-23):
 11. Finance problem plugin with code grading.
 12. IB chart renderer. First the **Statement Flow** (one event per reasoning step in Learn, with a check after each): the Accounting Event library, the full statement template with hidden unchanged lines, step-through of multi-event Scenarios, and side-by-side year columns (see [ADR 0003](../adr/0003-statement-flow-uses-a-coded-event-library.md)). Then the EV bridge, DCF, and LBO returns.
 13. Spoken answers: "walk me through" feedback in Learn and Practice, mainly on correctness, with light notes on structure. Keep it a loose instruction.
-14. IB plugin for Practice: the bank tool for the Practitioner, code checks for numeric bank answers, and the Practice Record (written by the Recap, read by the Prober and the Practitioner) with returning missed Ideas. See [ADR 0001](../adr/0001-practice-record-in-plugin-storage.md).
+14. IB plugin for Practice: the bank tool for the Practitioner, a tool that matches pasted questions to curriculum Ideas, code checks for numeric bank answers, and the Practice Record (written by the Recap, read by the Prober and the Practitioner) with returning missed Ideas. See [ADR 0001](../adr/0001-practice-record-in-plugin-storage.md).
 15. ~~Study Set upload.~~ Removed from launch 2026-11-24.
 
 ## Phase 4: Backend
