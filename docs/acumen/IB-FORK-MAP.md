@@ -53,7 +53,7 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 | Make your IB plugins built-in and enabled by default | `core-plugins.json` lists the bundled core plugins. **Core plugins default to disabled**, so turning them on by default is a small host change. |
 | Onboarding focused on IB (pick a topic, no free-form "learn anything") | `app/page.tsx`, components for session creation |
 | Remove features that don't fit or are unsafe on a server (demos, the agent file tools that read the home directory, the Claude Code integration) | Settings toggles where they exist; otherwise tool registry in `src/agent/tools.ts` |
-| Study Set upload in the browser (the attachment picker needs Electron) | Reuse the notes-import upload and PDF-to-text code, without graph extraction. Notes import itself is removed. |
+| ~~Study Set upload in the browser~~ | Removed from launch 2026-11-24. Notes import is removed too; there are no student uploads. |
 
 ### D. Large core work (what makes it a product, and where you diverge from upstream)
 

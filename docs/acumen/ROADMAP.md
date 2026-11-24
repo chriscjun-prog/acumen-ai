@@ -29,7 +29,7 @@ What the code check found (2026-11-23):
 5. Security cleanup for a server:
    - Remove the agent file tools and the Claude Code integration.
    - Remove community plugin installation, the Coding Questions plugin, and the Flashcards plugin.
-   - Remove notes import into the Knowledge Graph (`/api/graph/import` and its UI).
+   - Remove notes import into the Knowledge Graph (`/api/graph/import` and its UI) and the PDF reading tools.
    - Hide bring-your-own-key, subscription sign-in, custom providers, and prompt overrides.
 
 ## Phase 2: Content
@@ -41,14 +41,14 @@ What the code check found (2026-11-23):
 
 ## Phase 3: Product features
 
-9. Topic sections: home cards with Learn and Practice, Study Set cards, Free for all, sidebar groups, and the Topic instruction.
+9. Topic sections: home cards with Learn and Practice, Free for all, sidebar groups, and the Topic instruction. Each Topic card has a progress line from the Practice Record (needs a small host API for a plugin-supplied card line). Every session has an **End session** button; in Practice it leads to the Recap. Abandoned or idle Practice sessions get an automatic Recap, and the per-student server writes any pending Recap before it stops.
 10. Recap tool (Solid, Learn next, Careless) with the **Learn these** button. Learn these needs a small core change so Learn sessions can start with attached propositions.
 10a. Prober and Practitioner read only taught propositions: filter the Curriculum Graph source out of `list_sessions`, `list_propositions`, and Practice's graph reads (a small core change, starting in `src/agent/tools/graph.ts`). See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md).
 11. Finance problem plugin with code grading.
 12. IB chart renderer. First the **Statement Flow** (one event per reasoning step in Learn, with a check after each): the Accounting Event library, the full statement template with hidden unchanged lines, step-through of multi-event Scenarios, and side-by-side year columns (see [ADR 0003](../adr/0003-statement-flow-uses-a-coded-event-library.md)). Then the EV bridge, DCF, and LBO returns.
 13. Spoken answers: "walk me through" feedback in Learn and Practice, mainly on correctness, with light notes on structure. Keep it a loose instruction.
 14. IB plugin for Practice: the bank tool for the Practitioner, code checks for numeric bank answers, and the Practice Record (written by the Recap, read by the Prober and the Practitioner) with returning missed Ideas. See [ADR 0001](../adr/0001-practice-record-in-plugin-storage.md).
-15. Study Set upload: a real browser upload stored on the student's server, private, with size and count caps. PDF, text, pasted text, and CSV at launch; Word and Excel later. Reuse the upload and PDF-to-text code from notes import, without its graph extraction.
+15. ~~Study Set upload.~~ Removed from launch 2026-11-24.
 
 ## Phase 4: Backend
 
@@ -63,7 +63,7 @@ What the code check found (2026-11-23):
 ## Phase 5: Ready to ship
 
 23. Website: landing page, pricing, sign-up.
-24. Legal pages: terms of service (including upload rights), privacy policy (naming the AI and speech providers), minimum age.
+24. Legal pages: terms of service, privacy policy (naming the AI and speech providers), minimum age.
 25. Account deletion and data export. The export leaves out the Curriculum Graph and the bank text.
 26. Opt-in analytics and error reporting.
 27. Browser testing: Chrome, Safari, Firefox, and microphone permissions.

@@ -5,5 +5,5 @@ The Practice Record is each student's history of how each Idea went in Practice.
 ## Consequences
 
 - The Knowledge Graph still records only what was taught. Whether an Idea is solid or missed lives only in the Practice Record, so the two can disagree, and that's intended.
-- Core features can't read the Practice Record directly. If the home page or sidebar ever shows counts drawn from it, that's a plugin view or a new host API, not a core store read.
+- Core features can't read the Practice Record directly. The launch progress line on each Topic card (decided 2026-11-24) therefore needs a small host API that lets the plugin supply a line for each card. It is not a core store read.
 - Moving the record into core later means migrating student data on every student's server.

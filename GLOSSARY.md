@@ -49,19 +49,15 @@ _Avoid_: Practice agent, interviewer
 ### Content and knowledge
 
 **Question Bank**:
-Our own written IB technical questions, each with a model answer, served from our content server. It never includes student uploads.
+Our own written IB technical questions, each with a model answer, served from our content server.
 _Avoid_: Question set, curriculum
-
-**Study Set**:
-A question bank one student uploaded. It is private to that student, has its own card with Learn and Practice, and is never merged into the Question Bank.
-_Avoid_: Upload, my question bank, deck
 
 **Practice Record**:
 One student's history of how each idea went in Practice: solid, missed or a careless slip, by Topic and date. It is what "skip what you know" and "missed ideas come back" rely on.
 _Avoid_: Mastery, mistake log, results store
 
 **Idea**:
-The unit the Practice Record tracks: a Knowledge Graph proposition when one matches (Question Bank questions are tagged with theirs), otherwise a Study Set question, otherwise a short written label.
+The unit the Practice Record tracks: a Knowledge Graph proposition when one matches (Question Bank questions are tagged with theirs), otherwise a short written label.
 _Avoid_: Concept, item, card
 
 **Knowledge Graph**:
