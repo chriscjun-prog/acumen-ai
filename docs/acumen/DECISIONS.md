@@ -77,6 +77,7 @@ Principle: keep LearnHarness's learning flow and agents. Topics only organize an
 #### Practice
 
 - Practice is the LearnHarness Practitioner, scoped to the Topic. It keeps hints, follow-ups, and retests. There is no card list or question list to browse.
+- **Pick ideas** (decided 2026-11-24): Practice starts right away by default, with the Practitioner choosing targets (due Ideas first). An optional **Pick ideas** step keeps LearnHarness's chain picker, showing only taught ideas from that Topic, so a student can narrow Practice to specific reasoning chains.
 - **Problems come from our Question Bank and from the student's Knowledge Graph.** The IB plugin adds a tool to the Practitioner, something like `bank_questions(topic, ideas)`, that returns a few bank questions with their model answers, rubrics, and common wrong answers. The Practitioner builds problems from them and grades against the rubric. The whole bank is never put in the prompt.
 - **Practice before Learn is allowed.** If the student has not learned the Topic yet, bank questions are the material. They run through the doctrine's outside-problem path, and misses go to the Recap and **Learn these** (guard 4 below).
 - **Pasted questions:** the student can paste a question from anywhere into a Practice session. The AI grades it, and it is never saved to any bank.
@@ -114,6 +115,19 @@ Principle: keep LearnHarness's learning flow and agents. Topics only organize an
 - **Cost:** the Practice Record and the scheduling make no model calls.
 - **Web:** the record lives in each student's data folder, so per-student servers need no change.
 
+#### Thinking fields and confidence (decided 2026-11-24)
+
+- Keep LearnHarness's **thinking fields** (raw, unfiltered reasoning on nearly every answer, plus "thinking while reading" in teaching) and the **confidence slider**. They are the agents' main evidence: the probe brackets from them and the Practitioner diagnoses hints from the thinking, not the final answer.
+- The thinking field stays optional, and the interface encourages using it.
+- Dictation works in both the answer box and the thinking field. A spoken "walk me through" answer counts as both answer and thinking, so the student never explains twice.
+
+#### Research and demos (decided 2026-11-24)
+
+- **Research only off the bank.** When the Question Bank and Curriculum Graph cover a question, they are the source of truth. For material they don't cover (pasted questions, off-bank goals), the Teacher or Practitioner may run LearnHarness's research sub-agent to fact-check. The proxy caps research per user.
+- **The demo builder stays.** The Teacher can build interactive demos (for example, dragging WACC and watching a DCF value move), as in LearnHarness.
+  - Demos are illustrations. Their numbers are model-written, not code-verified, so they are never used for grading, and three-statement flows always use the Statement Flow (ADR 0003), not a demo.
+  - Security: demo code is model-written and runs in the student's browser, so it must run in an isolated, cross-origin sandbox with no access to the session, cookies, or the app. LearnHarness also checks demos with a server-side browser helper; that must be confined on the per-student server, and its cost counted.
+
 #### Guards that keep LearnHarness's method (decided 2026-11-24)
 
 Checked against `docs/teaching-methodology.md`, the probe doctrine, and the practice doctrine. Each guard stops an Acumen change from quietly breaking a doctrine rule.
@@ -146,7 +160,6 @@ Prober, Teacher with plan, Practitioner, knowledge graph, compaction, rich code 
 - Prompt overrides in Settings.
 - Community plugin installation and the Coding Questions plugin (fork its structure, then remove it).
 - Agent file tools (`read`, `ls`, `find`, `grep`) and the Claude Code integration. On a server they would read our machine.
-- Research and demo background jobs.
 - User-facing cost meter (keep it internally).
 - Free-form "learn anything" sessions.
 - Notes import into the Knowledge Graph for students (decided 2026-11-24). We still use the import pipeline offline to build the Curriculum Graph.
