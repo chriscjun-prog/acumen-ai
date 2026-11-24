@@ -67,6 +67,10 @@ Principle: keep LearnHarness's learning flow and agents. Topics only organize an
 
 - LearnHarness's Learn flow, unchanged: the Prober asks open-ended questions to find gaps, then the Teacher teaches them along a plan, checking understanding as it goes.
 - **Starting a Learn session** (decided 2026-11-24): the Topic card's **Learn** button opens LearnHarness's existing goal box ("What do you want to learn?"), already scoped to the Topic. Leaving it empty starts a general session on the Topic. Typing a goal or pasting a confusing question makes that the session's goal, and the probe works out what it depends on.
+- **Off-topic goals** (decided 2026-11-24): the Prober checks the goal on its first turn, as part of making it concrete. No extra model call runs before the session.
+  - **Another IB Topic** (for example, "how do LBO returns work?" typed into Accounting): the Prober offers **Switch to LBO** or **Stay in Accounting**. Switch opens a new Learn session in that Topic with the same goal filled in, because a session's Topic cannot change once it starts. Stay teaches the Accounting side of the question.
+  - **Mixed Topics** (for example, "how does depreciation affect an LBO?"): no prompt. Stay in the Topic and teach that part, using other Topics' prerequisites as the lesson tree needs (guard 1).
+  - **Not IB technicals** (for example, "teach me Spanish"): decline briefly, say Acumen covers IB technical interviews, and point to the Topics.
 - The probe's goal is narrowed to the Topic. It still reads the shared Knowledge Graph (`list_sessions`, `list_propositions`), but those tools list only **taught** propositions: ones that one of the student's own sessions contributed to. The Curriculum Graph never counts as taught. See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md).
 - **Skip what you already know:** the Prober also reads the Practice Record. An Idea that was solid in Practice and not missed since gets one quick check question instead of a full re-probe. A missed check makes it a gap again.
 
