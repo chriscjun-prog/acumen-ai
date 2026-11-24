@@ -41,7 +41,7 @@ What the code check found (2026-11-23):
 
 ## Phase 3: Product features
 
-9. Topic sections: home cards with Learn and Practice, Free for all, sidebar groups, and the Topic instruction. Each Topic card has a progress line from the Practice Record (needs a small host API for a plugin-supplied card line). Every session has an **End session** button; in Practice it leads to the Recap. Abandoned or idle Practice sessions get an automatic Recap, and the per-student server writes any pending Recap before it stops.
+9. Topic sections: home cards with Learn and Practice (Learn opens the existing goal box, scoped to the Topic; empty is allowed), Free for all, sidebar groups, and the Topic instruction. Each Topic card has a progress line from the Practice Record (needs a small host API for a plugin-supplied card line). Every session has an **End session** button; in Practice it leads to the Recap. Abandoned or idle Practice sessions get an automatic Recap, and the per-student server writes any pending Recap before it stops.
 10. Recap tool (Solid, Learn next, Careless) with the **Learn these** button. Learn these needs a small core change so Learn sessions can start with attached propositions.
 10a. Prober and Practitioner read only taught propositions: filter the Curriculum Graph source out of `list_sessions`, `list_propositions`, and Practice's graph reads (a small core change, starting in `src/agent/tools/graph.ts`). See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md).
 11. Finance problem plugin with code grading.

@@ -66,6 +66,7 @@ Principle: keep LearnHarness's learning flow and agents. Topics only organize an
 #### Learn
 
 - LearnHarness's Learn flow, unchanged: the Prober asks open-ended questions to find gaps, then the Teacher teaches them along a plan, checking understanding as it goes.
+- **Starting a Learn session** (decided 2026-11-24): the Topic card's **Learn** button opens LearnHarness's existing goal box ("What do you want to learn?"), already scoped to the Topic. Leaving it empty starts a general session on the Topic. Typing a goal or pasting a confusing question makes that the session's goal, and the probe works out what it depends on.
 - The probe's goal is narrowed to the Topic. It still reads the shared Knowledge Graph (`list_sessions`, `list_propositions`), but those tools list only **taught** propositions: ones that one of the student's own sessions contributed to. The Curriculum Graph never counts as taught. See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md).
 - **Skip what you already know:** the Prober also reads the Practice Record. An Idea that was solid in Practice and not missed since gets one quick check question instead of a full re-probe. A missed check makes it a gap again.
 
