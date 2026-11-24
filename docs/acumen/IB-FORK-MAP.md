@@ -30,8 +30,8 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 | **Numeric finance problems** (EV bridge, accretion/dilution, LBO IRR, 3-statement flow-through) with deterministic grading | `registerProblemType` + `processSubmission`; `registerQuestionType` + `gradeAnswer` | `plugins/coding-questions` (it runs real tests on submission; you would run a finance calculator instead) |
 | **Mini spreadsheet / model-builder editor** for answers | `registerProblemRenderer` / `registerQuestionRenderer` (controlled editors) | `coding-questions` editor, `drawing-pad` |
 | **IB tutor behavior** (interviewer tone, "walk me through a DCF" style, asking the follow-up questions bankers ask) | `registerInstructions` (appends to each turn) | `examples/plugins/teaching-extension` |
-| **Question bank browser** ("Top 400" style, filter by topic and difficulty) | `registerView` + `ctx.ui.mountTree`, actions in the sidebar | `plugins/flashcards` |
-| **Spaced repetition of IB facts** | Fork the Flashcards plugin's FSRS scheduler | `plugins/flashcards` |
+| **Question Bank in Practice** (the Practitioner draws and grades bank questions) | A tool and instructions targeting `practice` | `examples/plugins/teaching-extension` |
+| **Practice Record and returning missed Ideas** (replaces flashcards, decided 2026-11-24) | Plugin storage; tools for `prober` and `practice`; a Recap tool | none; new build. See [ADR 0001](../adr/0001-practice-record-in-plugin-storage.md) |
 | **Readiness dashboard** (weak topics, practice history) | `ctx.learning.listSessions()` / `graph()` (read-only) + `registerView` | none; new build |
 | **Formula / statement rendering** (mini income statements, waterfall tables) | `registerCodeBlock`, `registerToolRenderer` | `plugins/rich-code-blocks` |
 | **Background "generate a 10-question set on X"** | `ctx.workers` / `createBackgroundTool` | worker examples in `plugin-authoring.md` |
@@ -40,7 +40,7 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 
 | Item | How |
 | --- | --- |
-| **IB curriculum** (accounting, EV/equity value, DCF, comps, precedents, M&A, LBO) | Write source notes as Markdown and import them through the graph import pipeline so each install starts with a seeded graph. *Decision needed:* run the import at first launch, or ship pre-built `graph/*.jsonl`. Pre-built is faster and deterministic, but it ties you to the graph format version. |
+| **IB curriculum** (accounting, EV/equity value, DCF, comps, precedents, M&A, LBO) | Decided 2026-11-24: write source notes and run them through the import pipeline on our machine to build one pre-built **Curriculum Graph**. The content server delivers it into each student's Knowledge Graph. It never counts as taught. Pre-built ties us to the graph format version. See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md). |
 | **Default IB prompt set** | Edit the source fragments directly in your fork (Section C). User overrides stay available. |
 | **Default models** | No model is pinned by default. Leave it unpinned, or pin models in Section D once you manage keys. |
 
@@ -53,7 +53,7 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 | Make your IB plugins built-in and enabled by default | `core-plugins.json` lists the bundled core plugins. **Core plugins default to disabled**, so turning them on by default is a small host change. |
 | Onboarding focused on IB (pick a topic, no free-form "learn anything") | `app/page.tsx`, components for session creation |
 | Remove features that don't fit or are unsafe on a server (demos, the agent file tools that read the home directory, the Claude Code integration) | Settings toggles where they exist; otherwise tool registry in `src/agent/tools.ts` |
-| Question-bank upload in the browser (the attachment picker needs Electron) | Build on the notes-import upload (`/api/graph/import`) |
+| Study Set upload in the browser (the attachment picker needs Electron) | Reuse the notes-import upload and PDF-to-text code, without graph extraction. Notes import itself is removed. |
 
 ### D. Large core work (what makes it a product, and where you diverge from upstream)
 
@@ -70,12 +70,12 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 2. **Finance problem plugin** (Section A, the first row), forked from `coding-questions`. This is the core value: deterministic answers with AI explanations.
 3. **IB instructions plugin + curriculum import** (Section A, Section B). The tutor now actually acts like a banker.
 4. **Managed proxy + sign-in** (Section D). This turns it from "bring your own key" into a paid product.
-5. Question bank, dashboard, flashcards (Section A), driven by alpha feedback.
+5. Question Bank in Practice, the Practice Record, and the dashboard (Section A), driven by alpha feedback.
 
 Steps 2–3 are plugins, so you can keep pulling upstream fixes. Steps 1 and 4 are the permanent fork points.
 
 ## Open decisions (yours)
 
 - **License path:** stay AGPL and monetize content and hosting, or negotiate a commercial license with the author. This decides whether step 4's proxy and your plugins must be open source. Your IB plugins run in the same process and use the host API, so treat them as AGPL unless a lawyer says otherwise.
-- **Seed graph:** import at first launch, or ship pre-built.
+- ~~**Seed graph:** import at first launch, or ship pre-built.~~ Decided 2026-11-24: a pre-built Curriculum Graph delivered per account, filtered out of what the Prober counts as taught.
 - ~~Desktop-only or a web version.~~ Decided 2026-11-23: web app.

@@ -39,61 +39,80 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
 1. Finance problems with code grading (EV bridge, accretion/dilution, LBO, three-statement flow-through). Code checks the numbers; AI explains.
 2. IB chart renderer: the model writes structured data, plugin code computes, validates, and draws (three-statement flow-through, EV bridge, DCF, LBO returns).
 3. Our IB question bank and curriculum, served from our server.
-4. **Upload your own question bank:**
-   - PDF, Word, spreadsheet, or pasted text. The app extracts questions and answers into a study set that uses the same flow (gap-finding, teaching, practice, flashcards).
+4. **Upload your own question bank (a Study Set):**
+   - At launch: PDF, text, pasted text, and CSV. Word and Excel come after launch; students can save those files as PDF or CSV. Today's import takes only text, Markdown, and PDF (`lib/notes-import-limits.ts`), so CSV needs a converter and a rule for which columns hold the question and the answer.
+   - The app extracts questions and answers into a Study Set. Each Study Set gets its own card below the Topics, with Learn and Practice.
    - Uploaded questions are graded by AI against the provided answer, not by code.
    - Uploads are private to each student. Never merge them into our bank or share them. Terms of service must say users need the right to upload what they upload.
    - Cap file size and uploads per plan, because extraction uses model calls.
-5. Typed and spoken answers. Dictation on every answer box. Spoken "walk me through" answers get feedback on structure, order, missing pieces, and length.
-6. Topic sections in place of free-form sessions, with Learn, Practice, and flashcard Review in each topic (see below).
+5. Typed and spoken answers. Dictation on every answer box. Spoken "walk me through" answers, in Learn and Practice, get feedback that is mainly about correctness, with brief notes on structure or missing pieces when they help. Keep this a loose instruction, not a scoring scheme.
+6. Topic sections in place of free-form sessions, with Learn and Practice in each topic (see below).
 7. Accounts, sign-in, proxy, checkout, and trial.
 
-### Topic sections and study sessions (decided 2026-11-23)
+### Topics, Learn, and Practice (decided 2026-11-24)
 
-Principle: keep LearnHarness's learning flow unchanged. Topics only organize and scope sessions.
+Principle: keep LearnHarness's learning flow and agents. Topics only organize and scope sessions. Terms are defined in [GLOSSARY.md](../../GLOSSARY.md).
 
-- **Topics:** Business intuition, Accounting, Enterprise value, Valuation, DCF, Merger model, LBO, Restructuring, and Free for all. Defined in one topic list (name, one-line description, scope).
-- **Home page:** one card per topic with **Learn**, **Practice**, and **Review (N due)** buttons. Free for all has **Practice** only: technical questions from all topics in random order, like an interview.
-- **Sidebar:** past sessions grouped under topic headings. The Learn/Practice filter stays.
-- **Each session stores its topic** in an optional field, like the existing practice `kind`. No migration. A session's topic cannot change after it starts.
-- **Topic instruction:** a short block tells the tutor the session's topic and to stay within it. If the student asks about another topic, answer briefly and suggest that topic.
-- **Learn sessions:** unchanged. The probe runs first, with the goal narrowed to the topic, then teaching. The probe still reads the shared knowledge map, so solid concepts from other topics are not re-tested.
-- **Practice sessions:** unchanged, hints included (also in Free for all). Practice still closes with retests of misses.
-- **Free response is the default** (decided and changed in code 2026-11-23). The probe and the checks during teaching ask students to answer in their own words, not pick from options, because interviews are open-ended and spoken. The tutor commits to the full correct answer before asking and grades against it. Practice problems were already free response. Multiple choice stays available as the **Quizzing** setting. A saved explicit choice still wins.
-- **New: end-of-practice recap.** After the final retests, or when the student says they are done, the tutor writes a short recap:
+- **Topics:** about eight IB technical areas: Business intuition, Accounting, Enterprise value, Valuation, DCF, Merger model, LBO, Restructuring. The final list comes from the question-bank import. Each bank question has exactly one Topic tag. The list is then fixed in one config file, and the app never regroups Topics while it runs.
+- **Home page:** one card per Topic with **Learn** and **Practice**. Study Sets get their own cards below the Topics. **Free for all** offers Practice only.
+- **Sidebar:** past sessions grouped under Topic or Study Set headings. The Learn/Practice filter stays.
+- **Each session stores its Topic** in an optional field, like the existing practice `kind`. No migration. A session's Topic cannot change after it starts.
+- **Topic instruction:** a short block tells the tutor the session's Topic and to stay within it. If the student asks about another Topic, answer briefly and suggest that Topic.
+- **Free response is the default** (decided and changed in code 2026-11-23). The probe and the checks during teaching ask students to answer in their own words, not pick from options. The tutor commits to the full correct answer before asking and grades against it. Multiple choice stays available as the **Quizzing** setting. A saved explicit choice still wins.
+
+#### Learn
+
+- LearnHarness's Learn flow, unchanged: the Prober asks open-ended questions to find gaps, then the Teacher teaches them along a plan, checking understanding as it goes.
+- The probe's goal is narrowed to the Topic. It still reads the shared Knowledge Graph (`list_sessions`, `list_propositions`), but those tools list only **taught** propositions: ones that one of the student's own sessions contributed to. The Curriculum Graph never counts as taught. See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md).
+- **Skip what you already know:** the Prober also reads the Practice Record. An Idea that was solid in Practice and not missed since gets one quick check question instead of a full re-probe. A missed check makes it a gap again.
+
+#### Practice
+
+- Practice is the LearnHarness Practitioner, scoped to the Topic. It keeps hints, follow-ups, and retests. There is no card list or question list to browse.
+- **Problems come from our Question Bank and from the student's Knowledge Graph.** The IB plugin adds a tool to the Practitioner, something like `bank_questions(topic, ideas)`, that returns a few bank questions with their model answers, rubrics, and common wrong answers. The Practitioner builds problems from them and grades against the rubric. The whole bank is never put in the prompt.
+- **Practice before Learn is allowed.** If the student has not learned the Topic yet, bank questions are the material, and misses go to the Recap and **Learn these**.
+- **Pasted questions:** the student can paste a question of their own into a Practice session. The AI grades it. It is not saved to any bank, but its misses go into the Recap.
+- **Numeric answers are checked by code** in every Practice session, not only in the finance problem types. Numeric bank questions store their answers as data. The AI explains misses.
+- **Free for all:** Practice across all Topics, mixed like an interview. It draws only from our Question Bank, never from Study Sets. Its Recap groups Learn next items by Topic, with one **Learn these** button per Topic.
+- **Study Sets:** Learn and Practice work the same way. The bank tool serves the student's own questions instead of ours. A Study Set's missed Ideas come back only in that Study Set's Practice.
+
+#### Curriculum Graph (decided 2026-11-24)
+
+- Students mostly learn the same material, so every Knowledge Graph starts from one pre-built **Curriculum Graph**. We build it once, offline, with the import pipeline.
+- It is never bundled in the source code. The content server delivers it per account.
+- **Taught** is separate from "in the graph." A proposition is taught only when one of the student's own sessions is in its provenance. The Prober's tools filter on this, so it never assumes the student learned something they didn't.
+- The graph view shows only taught propositions at launch. A grayed-out "whole curriculum" progress view belongs to the readiness dashboard (second wave).
+- **Curriculum updates** (decided 2026-11-24): every curriculum proposition has a permanent ID that is never reused. Revisions ship as numbered changelogs (added, reworded, retired, split or merged). Each student's server applies them in order at startup, with plain code and no model calls, so taught marks survive. A change in meaning gets a new ID; a rewording keeps its ID. Batch revisions, for example once a season.
+- See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md).
+
+#### Recap and Learn these
+
+- After the final retests, or when the student says they are done, the Practitioner calls a plugin tool, something like `write_recap`. The tool shows the Recap:
   - **Solid:** what held up.
-  - **Learn next:** misconceptions, wrong-concept errors, and concepts that did not come to mind more than once.
-  - **Careless:** mentioned once, no lesson.
-  - A **Learn these** button opens a Learn session in the same topic with those concepts attached, so the probe starts at the gaps.
-- **One shared knowledge map** across topics, because concepts overlap (EV appears in merger models and LBOs).
-- **Later:** an End session button that triggers the recap, a saved mistake log, strength meters, and scheduled retests.
+  - **Learn next:** misconceptions, wrong-concept errors, and Ideas that did not come to mind more than once.
+  - **Careless:** a slip made once, with no lesson.
+- The Recap tool is the only writer of the Practice Record, so the record is always structured.
+- A **Learn these** button opens a Learn session in the same Topic with the Learn next Ideas attached, so the probe starts at the gaps. This needs a small core change: today only Practice sessions can start with attached propositions (`graphContext` in `components/new-session.tsx`).
 
-### Flashcards and spaced review (decided 2026-11-23)
+#### Practice Record and returning Ideas
 
-Spaced review brings material back just before the student would forget it. At launch it uses the existing Flashcards core plugin (FSRS-6 scheduling).
+- The **Practice Record** is each student's history of how each Idea went in Practice: solid, missed, or careless, with Topic (or Study Set) and date. It lives in the IB plugin's own storage, not in the core store. See [ADR 0001](../adr/0001-practice-record-in-plugin-storage.md).
+- **An Idea** is the Knowledge Graph proposition when one matches. Question Bank questions are tagged with their curriculum propositions, so they always match. Otherwise it's the Study Set question, otherwise a short written label (for pasted questions).
+- **Missed Ideas come back** in the next Practice session for that Topic, or in Free for all, once at least a day has passed. Each comes back as a new question on the same Idea, not the same wording. Each time it holds up, the next return is further away (1, 3, 7, then 21 days) until it is solid twice in a row.
+- **Cost:** the Practice Record and the scheduling make no model calls.
+- **Web:** the record lives in each student's data folder, so per-student servers need no change.
 
-- **One deck per topic.** Each topic card shows how many cards are due. Review is the third action next to Learn and Practice.
-- **Card sources:**
-  - Our question bank: short fact questions (formulas, definitions, rules) preloaded into each topic deck from the content server. When writing the bank, mark which questions work as flashcards.
-  - Learn sessions: the concepts just taught can become cards.
-  - Practice recap: the **Learn next** items become cards.
-  - Student uploads: the plugin's "Generate from file" already turns a PDF or text file into a deck. Word files are not supported.
-- **Cost:** reviews make no model calls. Only card generation uses the cheap model.
-- **Web:** cards and review history live in each student's data folder, so per-student servers need no change.
-- **Changes to the plugin** (maintained as our own copy): topic decks, bulk loading of bank cards, a "make cards" step after Learn and Practice, and due counts on the home page.
-- **Review the 20-new-cards-per-deck-per-day default.** It may be too slow for students close to an interview.
-- **Open:** after a Learn session, are cards made automatically or only with a **Make flashcards** button?
-- **Later:**
-  - An interview-date cap, so every card is reviewed in the final week before the interview.
-  - Concept review through short practice problems instead of cards, which is closer to interview questions. It needs the saved-results store, the same as the mistake log.
+#### Later
+
+An End session button that triggers the Recap.
 
 ### Second wave
 
-Readiness dashboard, interview-date study plan, "show my mistake" view (student answer beside the correct one), question bank browser.
+Readiness dashboard, interview-date study plan, and a "show my mistake" view (student answer beside the correct one). The dashboard and mistake view read the Practice Record.
 
 ### Keep from LearnHarness
 
-Prober, Teacher with plan, Practitioner, knowledge graph, compaction, flashcards, rich code blocks (base for the chart renderer), dictation, freehand visuals for concept maps only, PDF reading and graph import (limited to question-bank uploads).
+Prober, Teacher with plan, Practitioner, knowledge graph, compaction, rich code blocks (base for the chart renderer), dictation, freehand visuals for concept maps only, PDF reading (for Study Set uploads).
 
 ### Cut or hide
 
@@ -104,6 +123,8 @@ Prober, Teacher with plan, Practitioner, knowledge graph, compaction, flashcards
 - Research and demo background jobs.
 - User-facing cost meter (keep it internally).
 - Free-form "learn anything" sessions.
+- Notes import into the Knowledge Graph for students (decided 2026-11-24). Study Set uploads reuse the upload and PDF-to-text code, but they extract questions and answers, not graph propositions.
+- The Flashcards core plugin and spaced-review decks (decided 2026-11-24). Practice and the Practice Record replace them.
 - Drawing pad (unless it proves useful for three-statement sketches).
 
 ### Open
@@ -133,7 +154,7 @@ The cache read price decides the ranking. Use long cache TTLs, because learners 
 
 ### Cost levers
 
-Prompt caching, shorter IB-specific prompts, earlier compaction, lower thinking effort for drills, non-AI paths (code grading, flashcards, pre-written explanations), and the Batch API for offline work.
+Prompt caching, shorter IB-specific prompts, earlier compaction, lower thinking effort for drills, non-AI paths (code grading, Practice Record scheduling, pre-written explanations), and the Batch API for offline work.
 
 ## Question-bank evaluation
 
@@ -157,7 +178,7 @@ Charging per download cannot be enforced. Copies can be shared, license keys get
 
 - The app does almost nothing without a paid account.
 - **AI runs through our proxy only.** The app has no model access of its own. The proxy checks the subscription on every request.
-- **The question bank and curriculum stay on our content server.** Each student's server fetches content for that account. Do not bundle content in the source code, where it can be copied out. This affects the seed-graph decision in [IB-FORK-MAP.md](IB-FORK-MAP.md).
+- **The question bank and curriculum stay on our content server.** Each student's server fetches content for that account. Do not bundle content in the source code, where it can be copied out. That includes the Curriculum Graph: the content server delivers it into each student's Knowledge Graph when the account is created. Data export leaves out the Curriculum Graph and the bank text.
 - **Limits are enforced on the server:** session caps, device limits to stop account sharing, and cancellations.
 - Remaining workaround: someone runs the source code with bring-your-own-key turned on. They get the generic tutor without our content, which is what we sell. Accepted.
 

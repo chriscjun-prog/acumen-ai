@@ -1,7 +1,7 @@
 # Acumen AI: web launch roadmap
 
 Decided 2026-11-23: launch as a **web app**, not a desktop app.
-Decisions and their reasons are in [DECISIONS.md](DECISIONS.md). Plugin vs. core work is in [IB-FORK-MAP.md](IB-FORK-MAP.md).
+Decisions and their reasons are in [DECISIONS.md](DECISIONS.md). Plugin vs. core work is in [IB-FORK-MAP.md](IB-FORK-MAP.md). Terms are defined in [GLOSSARY.md](../../GLOSSARY.md).
 Steps inside a phase can run in parallel. Items marked **Open** need a decision.
 
 ## Architecture: one server per student
@@ -28,24 +28,26 @@ What the code check found (2026-11-23):
 4. Adapt CI and turn GitHub Actions back on. Drop the installer release workflow.
 5. Security cleanup for a server:
    - Remove the agent file tools and the Claude Code integration.
-   - Remove community plugin installation and the Coding Questions plugin.
+   - Remove community plugin installation, the Coding Questions plugin, and the Flashcards plugin.
+   - Remove notes import into the Knowledge Graph (`/api/graph/import` and its UI).
    - Hide bring-your-own-key, subscription sign-in, custom providers, and prompt overrides.
 
 ## Phase 2: Content
 
-6. Topic outline: the concepts in each topic.
-7. Question bank: about 200 questions to start (conceptual, numeric, and "walk me through"). Draft with a strong model, then a reviewer with banking experience checks every item. Mark which questions are short facts that work as flashcards.
+6. Topic outline and Curriculum Graph: the concepts in each Topic, built into one pre-built Curriculum Graph with the import pipeline on our machine. Assign every proposition a permanent ID from the first version. Finalize the Topic list from the question-bank import and fix it in one config file.
+7. Question bank: about 200 questions to start (conceptual, numeric, and "walk me through"). Draft with a strong model, then a reviewer with banking experience checks every item. Tag each question with exactly one Topic. Give each question a model answer, a rubric, and the common wrong answers. Store numeric answers as data so code can check them. Tag each question with the Curriculum Graph propositions it tests.
 8. Model test: run the cheap candidate models on the bank. Pick the cheapest model that meets the accuracy targets.
 
 ## Phase 3: Product features
 
-9. Topic sections: home cards with Learn, Practice, and Review (N due) buttons, sidebar groups, topic instruction.
-10. End-of-practice recap with the **Learn these** button.
+9. Topic sections: home cards with Learn and Practice, Study Set cards, Free for all, sidebar groups, and the Topic instruction.
+10. Recap tool (Solid, Learn next, Careless) with the **Learn these** button. Learn these needs a small core change so Learn sessions can start with attached propositions.
+10a. Prober reads only taught propositions: filter the Curriculum Graph source out of `list_sessions` and `list_propositions` (a small core change in `src/agent/tools/graph.ts`). See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md).
 11. Finance problem plugin with code grading.
 12. IB chart renderer: three-statement flow-through, EV bridge, DCF, LBO returns.
-13. Spoken answers: feedback on structure, order, missing pieces, and length.
-14. Flashcards (our copy of the core plugin): one deck per topic, bulk loading of bank cards from the content server, a "make cards" step after Learn sessions and the practice recap, and due counts on the topic cards.
-15. Question-bank upload: a real browser upload stored on the student's server, private, with size and count caps. Build on the notes-import upload.
+13. Spoken answers: "walk me through" feedback in Learn and Practice, mainly on correctness, with light notes on structure. Keep it a loose instruction.
+14. IB plugin for Practice: the bank tool for the Practitioner, code checks for numeric bank answers, and the Practice Record (written by the Recap, read by the Prober and the Practitioner) with returning missed Ideas. See [ADR 0001](../adr/0001-practice-record-in-plugin-storage.md).
+15. Study Set upload: a real browser upload stored on the student's server, private, with size and count caps. PDF, text, pasted text, and CSV at launch; Word and Excel later. Reuse the upload and PDF-to-text code from notes import, without its graph extraction.
 
 ## Phase 4: Backend
 
@@ -54,14 +56,14 @@ What the code check found (2026-11-23):
 18. AI proxy: holds the provider key, checks the subscription on every request, and enforces the model allowlist, request sizes, usage caps, and rate limits.
 19. Speech-to-text: mint Deepgram tokens through our backend for each student. The Deepgram key never goes into a student server.
 20. Payments: Stripe Checkout, plans, trial, and verified webhooks.
-21. Content server: the question bank is served for each account.
+21. Content server: the question bank is served for each account, and the Curriculum Graph is delivered into each new student's Knowledge Graph.
 22. Spending limits and billing alerts on the AI provider, Deepgram, and hosting accounts.
 
 ## Phase 5: Ready to ship
 
 23. Website: landing page, pricing, sign-up.
 24. Legal pages: terms of service (including upload rights), privacy policy (naming the AI and speech providers), minimum age.
-25. Account deletion and data export.
+25. Account deletion and data export. The export leaves out the Curriculum Graph and the bank text.
 26. Opt-in analytics and error reporting.
 27. Browser testing: Chrome, Safari, Firefox, and microphone permissions.
 
@@ -77,7 +79,7 @@ What the code check found (2026-11-23):
 ## Phase 7: Launch
 
 31. Launch before recruiting season (summer and early fall).
-32. Ongoing: merge upstream security fixes, watch dependency alerts, support, new content, second-wave features.
+32. Ongoing: curriculum revisions as numbered changelogs (needs a small core changelog applier and a version stamp per student; see [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md)), merge upstream security fixes, watch dependency alerts, support, new content, second-wave features.
 
 ## Longest lead times
 
