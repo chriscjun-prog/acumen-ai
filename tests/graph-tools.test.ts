@@ -89,7 +89,8 @@ describe("prober graph tools — registration", () => {
 		const { chatStore, graphStore } = fakeStores([node("n1", "Water cycle", [pt("c1")])]);
 		const tools = createProberTools({ ...baseCtx, chatStore, graphStore });
 		// The standing set (fix wave 2026-09-20: research + pdf are
-		// phase-omnipresent) plus the two graph-map readers.
+		// phase-omnipresent) plus the two graph-map readers. Free recall is
+		// the default quizzing mechanic (Acumen, 2026-11-23), so recall, not probe.
 		assert.deepEqual(Object.keys(tools).sort(), [
 			"ask_user_question",
 			"find",
@@ -98,9 +99,9 @@ describe("prober graph tools — registration", () => {
 			"list_sessions",
 			"ls",
 			"pdf",
-			"probe",
 			"probe_done",
 			"read",
+			"recall",
 			"research",
 		]);
 	});

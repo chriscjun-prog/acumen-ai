@@ -59,6 +59,7 @@ Principle: keep LearnHarness's learning flow unchanged. Topics only organize and
 - **Topic instruction:** a short block tells the tutor the session's topic and to stay within it. If the student asks about another topic, answer briefly and suggest that topic.
 - **Learn sessions:** unchanged. The probe runs first, with the goal narrowed to the topic, then teaching. The probe still reads the shared knowledge map, so solid concepts from other topics are not re-tested.
 - **Practice sessions:** unchanged, hints included (also in Free for all). Practice still closes with retests of misses.
+- **Free response is the default** (decided and changed in code 2026-11-23). The probe and the checks during teaching ask students to answer in their own words, not pick from options, because interviews are open-ended and spoken. The tutor commits to the full correct answer before asking and grades against it. Practice problems were already free response. Multiple choice stays available as the **Quizzing** setting. A saved explicit choice still wins.
 - **New: end-of-practice recap.** After the final retests, or when the student says they are done, the tutor writes a short recap:
   - **Solid:** what held up.
   - **Learn next:** misconceptions, wrong-concept errors, and concepts that did not come to mind more than once.
