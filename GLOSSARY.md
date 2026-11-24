@@ -22,6 +22,10 @@ _Avoid_: Report, scorecard
 A mistake the student made once and that does not reflect a gap, so it gets no lesson.
 _Avoid_: Typo, minor error
 
+**Execution slip**:
+A miss where the student picked the right idea but carried it out wrong. It returns in later Practice and is not sent to Learn.
+_Avoid_: Calculation error, careless slip
+
 **Learn session**:
 A session in one Topic that probes for gaps and then teaches them, using LearnHarness's probe-then-teach flow.
 _Avoid_: Lesson, teach session

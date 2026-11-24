@@ -12,7 +12,8 @@ Students mostly learn the same IB material, so each Knowledge Graph starts from 
 - Each Question Bank question is tagged with the curriculum propositions it tests, so the bank tool and the Practice Record match by proposition.
 - The graph view shows only taught propositions at launch. A grayed-out "whole curriculum" progress view belongs to the readiness dashboard.
 - Data export leaves out the Curriculum Graph and the bank text.
-- The Prober filter is a small core change in `src/agent/tools/graph.ts`, a permanent fork point. Like the practice node picker hiding practice sources, it's a read-only view and doesn't change the stored graph.
+- The same filter applies to the Practitioner's graph reads (decided 2026-11-24). Otherwise Practice would treat the whole curriculum as taught material.
+- The filter is a small core change starting in `src/agent/tools/graph.ts`, a permanent fork point. Like the practice node picker hiding practice sources, it's a read-only view and doesn't change the stored graph.
 - **Curriculum revisions ship as numbered changelogs, not re-imports.** Each curriculum proposition has a permanent ID that is never reused. When a student's server starts, it applies any changelogs newer than its recorded curriculum version, in order:
   - **Added:** insert the proposition with the curriculum as its only source. It is not taught.
   - **Reworded** (same meaning): same ID, new text. Provenance, and so the taught mark, is untouched.

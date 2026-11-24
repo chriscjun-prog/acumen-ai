@@ -43,9 +43,9 @@ What the code check found (2026-11-23):
 
 9. Topic sections: home cards with Learn and Practice, Study Set cards, Free for all, sidebar groups, and the Topic instruction.
 10. Recap tool (Solid, Learn next, Careless) with the **Learn these** button. Learn these needs a small core change so Learn sessions can start with attached propositions.
-10a. Prober reads only taught propositions: filter the Curriculum Graph source out of `list_sessions` and `list_propositions` (a small core change in `src/agent/tools/graph.ts`). See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md).
+10a. Prober and Practitioner read only taught propositions: filter the Curriculum Graph source out of `list_sessions`, `list_propositions`, and Practice's graph reads (a small core change, starting in `src/agent/tools/graph.ts`). See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md).
 11. Finance problem plugin with code grading.
-12. IB chart renderer. First the **Statement Flow**: the Accounting Event library, the full statement template with hidden unchanged lines, step-through of multi-event Scenarios, and side-by-side year columns (see [ADR 0003](../adr/0003-statement-flow-uses-a-coded-event-library.md)). Then the EV bridge, DCF, and LBO returns.
+12. IB chart renderer. First the **Statement Flow** (one event per reasoning step in Learn, with a check after each): the Accounting Event library, the full statement template with hidden unchanged lines, step-through of multi-event Scenarios, and side-by-side year columns (see [ADR 0003](../adr/0003-statement-flow-uses-a-coded-event-library.md)). Then the EV bridge, DCF, and LBO returns.
 13. Spoken answers: "walk me through" feedback in Learn and Practice, mainly on correctness, with light notes on structure. Keep it a loose instruction.
 14. IB plugin for Practice: the bank tool for the Practitioner, code checks for numeric bank answers, and the Practice Record (written by the Recap, read by the Prober and the Practitioner) with returning missed Ideas. See [ADR 0001](../adr/0001-practice-record-in-plugin-storage.md).
 15. Study Set upload: a real browser upload stored on the student's server, private, with size and count caps. PDF, text, pasted text, and CSV at launch; Word and Excel later. Reuse the upload and PDF-to-text code from notes import, without its graph extraction.

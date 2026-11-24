@@ -64,7 +64,7 @@ Principle: keep LearnHarness's learning flow and agents. Topics only organize an
 - **Home page:** one card per Topic with **Learn** and **Practice**. Study Sets get their own cards below the Topics. **Free for all** offers Practice only.
 - **Sidebar:** past sessions grouped under Topic or Study Set headings. The Learn/Practice filter stays.
 - **Each session stores its Topic** in an optional field, like the existing practice `kind`. No migration. A session's Topic cannot change after it starts.
-- **Topic instruction:** a short block tells the tutor the session's Topic and to stay within it. If the student asks about another Topic, answer briefly and suggest that Topic.
+- **Topic instruction:** a short block tells the tutor the session's Topic. The Topic limits the session's goal, not the lesson tree: if the goal depends on a prerequisite from another Topic, the tutor teaches it (guard 1 below). If the student asks about another Topic, answer briefly and suggest that Topic.
 - **Free response is the default** (decided and changed in code 2026-11-23). The probe and the checks during teaching ask students to answer in their own words, not pick from options. The tutor commits to the full correct answer before asking and grades against it. Multiple choice stays available as the **Quizzing** setting. A saved explicit choice still wins.
 
 #### Learn
@@ -77,7 +77,7 @@ Principle: keep LearnHarness's learning flow and agents. Topics only organize an
 
 - Practice is the LearnHarness Practitioner, scoped to the Topic. It keeps hints, follow-ups, and retests. There is no card list or question list to browse.
 - **Problems come from our Question Bank and from the student's Knowledge Graph.** The IB plugin adds a tool to the Practitioner, something like `bank_questions(topic, ideas)`, that returns a few bank questions with their model answers, rubrics, and common wrong answers. The Practitioner builds problems from them and grades against the rubric. The whole bank is never put in the prompt.
-- **Practice before Learn is allowed.** If the student has not learned the Topic yet, bank questions are the material, and misses go to the Recap and **Learn these**.
+- **Practice before Learn is allowed.** If the student has not learned the Topic yet, bank questions are the material. They run through the doctrine's outside-problem path, and misses go to the Recap and **Learn these** (guard 4 below).
 - **Pasted questions:** the student can paste a question of their own into a Practice session. The AI grades it. It is not saved to any bank, but its misses go into the Recap.
 - **Numeric answers are checked by code** in every Practice session, not only in the finance problem types. Numeric bank questions store their answers as data. The AI explains misses.
 - **Free for all:** Practice across all Topics, mixed like an interview. It draws only from our Question Bank, never from Study Sets. Its Recap groups Learn next items by Topic, with one **Learn these** button per Topic.
@@ -96,8 +96,10 @@ Principle: keep LearnHarness's learning flow and agents. Topics only organize an
 
 - After the final retests, or when the student says they are done, the Practitioner calls a plugin tool, something like `write_recap`. The tool shows the Recap:
   - **Solid:** what held up.
-  - **Learn next:** misconceptions, wrong-concept errors, and Ideas that did not come to mind more than once.
+  - **Learn next:** structural misses (misconceptions), discrimination errors (the wrong idea won), and cue misses (nothing came to mind) that happened more than once.
   - **Careless:** a slip made once, with no lesson.
+  - Execution slips (right idea, run wrong) and single cue misses are not listed for Learn. They go into the Practice Record and come back in later Practice.
+  - **Solid** is never inflated: only what the session actually demonstrated.
 - The Recap tool is the only writer of the Practice Record, so the record is always structured.
 - A **Learn these** button opens a Learn session in the same Topic with the Learn next Ideas attached, so the probe starts at the gaps. This needs a small core change: today only Practice sessions can start with attached propositions (`graphContext` in `components/new-session.tsx`).
 
@@ -108,6 +110,17 @@ Principle: keep LearnHarness's learning flow and agents. Topics only organize an
 - **Missed Ideas come back** in the next Practice session for that Topic, or in Free for all, once at least a day has passed. Each comes back as a new question on the same Idea, not the same wording. Each time it holds up, the next return is further away (1, 3, 7, then 21 days) until it is solid twice in a row.
 - **Cost:** the Practice Record and the scheduling make no model calls.
 - **Web:** the record lives in each student's data folder, so per-student servers need no change.
+
+#### Guards that keep LearnHarness's method (decided 2026-11-24)
+
+Checked against `docs/teaching-methodology.md`, the probe doctrine, and the practice doctrine. Each guard stops an Acumen change from quietly breaking a doctrine rule.
+
+1. **A Topic limits the goal, not the lesson tree.** The theory says never build on anything not yet held (§5–6). If DCF needs accounting the student doesn't hold, the Teacher teaches it, even though it's another Topic.
+2. **The Practice Record picks targets, never what counts as demonstrated.** It decides which Ideas come up (due misses, least-recently-active first). Within a session, every Idea still starts undemonstrated, as the practice doctrine requires ("what the session has not shown, assume undemonstrated").
+3. **Bank questions are starting points, not scripts.** The bank supplies the target, model answer, and common wrong answers. The Practitioner may use a bank question's wording once. Retests and returning Ideas always get a fresh surface ("never re-ask in the same surface"). A problem never announces its target, and the Practitioner still solves and shortcut-checks every problem before posing it, even with a bank model answer.
+4. **Practice before Learn uses the outside-problem path.** Untaught bank material is handled the way the doctrine handles a problem from outside: solve it, map the propositions it needs, then hints, verdict, and retest. Misconceptions get only surgical nudges, never a re-teach, and go to **Learn these**. The Practitioner never teaches a Topic because the graph is empty.
+5. **The Recap follows the doctrine's miss types, and the Statement Flow keeps the step rhythm.** The Recap routes each miss type as listed above, and Solid is never inflated. In Learn, the Statement Flow shows one Accounting Event per reasoning step, with a check after each, never a whole Scenario followed by one check (§10.3).
+6. **The Practitioner also sees only taught propositions.** The Curriculum Graph filter applies to Practice's graph reads as well as the Prober's. Untaught curriculum propositions enter Practice only through the bank and guard 4.
 
 #### Later
 
