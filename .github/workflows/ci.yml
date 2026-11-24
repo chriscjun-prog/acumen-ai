@@ -33,20 +33,10 @@ jobs:
       - run: npm test
       - run: npm run lint
 
+  # The web app runs only on Linux servers, so the build check runs on Linux only.
   standalone:
-    name: Standalone (${{ matrix.platform }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Standard macos-15 runners are Apple Silicon (not macos-15-intel).
-          - os: macos-15
-            platform: mac-arm64
-          - os: windows-2025
-            platform: windows-x64
-          - os: ubuntu-24.04
-            platform: linux-x64
-    runs-on: ${{ matrix.os }}
+    name: Standalone (linux-x64)
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
       run:

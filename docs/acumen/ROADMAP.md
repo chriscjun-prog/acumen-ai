@@ -25,7 +25,7 @@ What the code check found (2026-11-23):
 1. Form a company and open a business bank account.
 2. Settle the license: AGPL review with a lawyer, or a commercial license from the upstream author.
 3. Rebrand: product name, icons, and the "LearnHarness" text in about 41 files. **Open:** final product name.
-4. Adapt CI and turn GitHub Actions back on. Drop the installer release workflow.
+4. ~~Adapt CI and turn GitHub Actions back on. Drop the installer release workflow.~~ Done 2026-11-24: Linux-only CI.
 5. Security cleanup for a server:
    - Remove the agent file tools and the Claude Code integration.
    - Remove community plugin installation, the Coding Questions plugin, and the Flashcards plugin.

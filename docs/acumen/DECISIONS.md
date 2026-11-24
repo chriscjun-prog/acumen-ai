@@ -17,7 +17,7 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
 ## Repository
 
 - Private repo `chriscjun-prog/acumen-ai`, imported from `amosblomqvist/learnharness` (`upstream` remote, push disabled).
-- GitHub Actions is **disabled** on the repo. The upstream `ci.yml` runs on every push to `main`, and `release.yml` builds installers for every platform on `v*` tags. Upstream tags were not pushed. Enable Actions after adapting `ci.yml`. The installer release workflow is not needed for the web app.
+- GitHub Actions is **on** (2026-11-24). `ci.yml` runs on Linux only: typecheck, tests, lint, then the server build and smoke test. The macOS and Windows build checks, the installer release workflow (`release.yml`), and the upstream website notifier were removed, because the web app runs only on Linux servers.
 - Keep IB features in plugins where possible, so that upstream fixes merge cleanly.
 
 ## License: **Open**
