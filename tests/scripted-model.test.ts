@@ -37,7 +37,14 @@ const writeScript = (name: string, body: string) => {
 };
 process.env.LH_SCRIPTED_MODEL = writeScript("practice.json", JSON.stringify(SCRIPT));
 
-const { parseModelScript, scriptedModel } = await import("../src/agent/scripted-model.ts");
+const { EXHAUSTED_TEXT, SCRIPTED_MODEL, parseModelScript, scriptedModel } = await import("../src/agent/scripted-model.ts");
+const { handleChatRequest } = await import("../src/server/chat-handler.ts");
+const { runningTurn } = await import("../src/server/turn-runs.ts");
+const { readSettingsRecord, writeSettingsRecord } = await import("../src/server/stores.ts");
+const { readSettings } = await import("../src/store/settings.ts");
+const { chatStore } = await import("../src/store/chats.ts");
+const { POST: createChat } = await import("../app/api/chats/route.ts");
+const { activeProblemOf } = await import("../src/core/index.ts");
 
 after(() => fs.rmSync(TMP, { recursive: true, force: true }));
 
@@ -79,5 +86,67 @@ describe("the switch", () => {
 
 	it("is off when unset", () => {
 		assert.equal(scriptedModel({}), null);
+	});
+
+	it("puts the scripted model in every slot and drops role overrides; the stored selection is kept", () => {
+		const stored = {
+			version: 1,
+			models: { strong: { model: { provider: "openrouter", id: "z-ai/glm-5.3-flash" } } },
+			agent: { models: { extractor: { model: { provider: "openrouter", id: "z-ai/glm-5.3-flash" } } } },
+			compaction: { thresholdTokens: 60000 },
+		};
+		fs.mkdirSync(process.env.LH_DATA_DIR!, { recursive: true });
+		fs.writeFileSync(path.join(process.env.LH_DATA_DIR!, "settings.json"), JSON.stringify(stored));
+		const seen = readSettingsRecord()!;
+		for (const slot of ["strong", "cheap", "vision"] as const) assert.deepEqual(seen.models?.[slot]?.model, SCRIPTED_MODEL);
+		assert.equal(seen.agent?.models, undefined);
+		// A write of another section (the read-modify-write every route does)
+		// leaves the stored selection on disk untouched.
+		writeSettingsRecord({ ...seen, compaction: { thresholdTokens: 70000 } });
+		const disk = readSettings()!;
+		assert.deepEqual(disk.models, stored.models);
+		assert.deepEqual(disk.agent?.models, stored.agent.models);
+		assert.equal(disk.compaction?.thresholdTokens, 70000);
+		fs.rmSync(path.join(process.env.LH_DATA_DIR!, "settings.json"));
+	});
+});
+
+describe("a Practice session on the scripted model, with no key", () => {
+	async function turn(chatId: string, input: unknown): Promise<void> {
+		const ack = await handleChatRequest(new Request("http://test/api/chat", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ chatId, input }),
+		}));
+		assert.equal(ack.status, 200, await ack.clone().text());
+		const handle = runningTurn(chatId);
+		if (handle) await new Response(handle.subscribe()).text();
+	}
+	const assistantText = (chatId: string) => chatStore.getChat(chatId)!.messages
+		.filter((m) => m.role === "assistant")
+		.flatMap((m) => (m as { content: Array<{ type: string; text?: string }> }).content)
+		.filter((block) => block.type === "text")
+		.map((block) => block.text);
+
+	it("takes the steps in order, then replies with the error text", async () => {
+		const res = await createChat(new Request("http://test/api/chats", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ title: "depreciation", kind: "practice" }),
+		}));
+		const { id } = (await res.json()) as { id: string };
+		assert.deepEqual(chatStore.getChat(id)!.settings?.model, SCRIPTED_MODEL, "the new session is stamped with the scripted model");
+
+		await turn(id, { type: "text", text: "practice depreciation" });
+		const posed = activeProblemOf(chatStore.getChat(id)!.messages);
+		assert.ok(posed, "step 0 posed a problem");
+		assert.deepEqual(assistantText(id), ["One to start."]);
+
+		await turn(id, { type: "thinking", problemCallId: posed.toolCallId, text: "It falls by 7.50." });
+		assert.equal(activeProblemOf(chatStore.getChat(id)!.messages), null, "step 1 concluded it");
+		assert.deepEqual(assistantText(id), ["One to start.", "Recap: you used the tax shield."]);
+
+		await turn(id, { type: "text", text: "next problem" });
+		assert.deepEqual(assistantText(id).at(-1), EXHAUSTED_TEXT);
 	});
 });
