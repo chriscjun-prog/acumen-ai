@@ -1,0 +1,2 @@
+# per-instance scratch (data dir, auth file, server log, pid) and proof artifacts
+.run/

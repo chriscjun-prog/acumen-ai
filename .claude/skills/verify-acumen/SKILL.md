@@ -1,0 +1,92 @@
+---
+name: verify-acumen
+description: Launch and drive the Acumen AI web app (this repo, package name learnharness, Next.js) in browser-only mode in a normal Chrome, not Electron, and capture screenshot and file evidence. Use when you must prove a UI change, shortcut, settings, sidebar, or knowledge-graph behavior works in the real running app.
+---
+
+# Verify Acumen (browser-only, plain Chrome)
+
+Acumen ships as a **web app**. Verify it as a user would: `next dev` on localhost, opened in Chrome. Never use `desktop:dev` or Electron here. Browser-only mode switches on by itself when Electron did not start the server. It has no login.
+
+All paths are relative to the repo root (`/Users/chrisjun/Acumen AI/app`). Helpers live in `.claude/skills/verify-acumen/scripts/`. Run commands from the repo root.
+
+## What you can and cannot prove
+
+- **Provable with no model key:** home and composer gate, settings, keyboard shortcuts, sidebar sessions (search, filter, open, rename), the knowledge graph and Chains table. See [features/README.md](features/README.md).
+- **Not provable here:** any real Teach or Practice turn. That needs a provider key and spends money. The launcher hides all env keys (`LH_IGNORE_ENV_KEYS=1`) and there is no fake-model switch in the dev server. Report such features as unverified. Do not fake a key.
+- The product is mid-rebrand from LearnHarness. The page title and UI still say "Learning Harness". Roadmap items in `docs/acumen/ROADMAP.md` (Topic cards, Recap, End session) do not exist yet. Do not look for them.
+
+## Launch
+
+```bash
+.claude/skills/verify-acumen/scripts/launch.sh --port 3010          # seeded with golden fixtures (default)
+.claude/skills/verify-acumen/scripts/launch.sh --port 3010 --seed none   # empty data dir
+```
+
+What it does:
+- Refuses ports 3000-3004 (the owner's standing assignments), an occupied port, and any other `next dev` in this checkout (Next 16 allows one dev server per checkout). It never touches an instance it did not start.
+- Runs `npm run plugins:setup` once if `plugins/*/node_modules` is missing (needs network, about 15 seconds). This is verification scaffolding that stays on disk, ignored by git.
+- Creates a scratch data dir and an empty `auth.json` under `.claude/skills/verify-acumen/.run/instances/<port>/`, copies `tests/fixtures/golden-data/` in when seeded, and starts `npm run dev` with `LH_DATA_DIR`, `LH_AUTH_FILE`, `LH_IGNORE_ENV_KEYS=1`, `PORT`.
+- First `next dev` may print a one-time upgrade notice and exit. The launcher retries once by itself.
+- Prints `READY http://localhost:<port>` only when `GET /` and `GET /api/chats` both return 200. Expect 20 to 60 seconds, since `dev` first builds core plugins.
+
+Teardown is `scripts/cleanup.sh` (see Cleanup).
+
+## Doctor
+
+```bash
+.claude/skills/verify-acumen/scripts/doctor.sh --port 3010
+```
+
+Read-only. Exit 0 means: the recorded wrapper is alive, the port is owned by a process whose cwd is this checkout and whose pid matches the one recorded at launch, `/` and `/api/chats` answer 200, the session count is visible (golden seed = 2), Chrome and `puppeteer-core` exist. Run it first whenever anything looks off. If it fails, run cleanup and relaunch instead of driving.
+
+## Drive
+
+Harness: `puppeteer-core` (already a dependency) driving `/Applications/Google Chrome.app` headless. Override with `CHROME_PATH`. One script covers every mapped feature:
+
+```bash
+node .claude/skills/verify-acumen/scripts/drive.mjs <home|settings|shortcuts|sessions|graph|all> --port 3010 [--out DIR]
+```
+
+Each feature takes screenshots of the action and the result, asserts end state (DOM, `/api/*`, and files in the scratch data dir), prints `PASS`/`FAIL` lines, writes `result.json`, and exits 1 on any failure. The `sessions` feature renames a seeded chat, so relaunch (fresh seed) before repeating a full run.
+
+For ad-hoc checks write a throwaway script outside the repo that imports the helpers:
+
+```js
+import { open, chord, domClick, rowTitles, text, ids, W } from "/Users/chrisjun/Acumen AI/app/.claude/skills/verify-acumen/scripts/drive.mjs";
+const { page, goHome, browser } = await open({ port: 3010 });
+await goHome();
+```
+
+Stable handles (all real, from the source):
+- `data-testid`: `new-session`, `new-session-practice`, `session-search`, `session-row`, `kind-filter-teach|practice|all`, `settings-entry`, `settings-dialog`, `settings-nav-<keys|agent|appearance|graph|keyboard|general|core-plugins|plugins>`, `settings-content`, `home-mode-teach|practice`, `setup-cta-keys`, `open-chain-table`, `chain-table`, `chain-table-search`, `chain-table-close`, `cheat-sheet`, `ctx-rename`, `ctx-delete`, `ctx-export-md`, `session-rename-input`, `problem-card`, `user-message`.
+- ARIA: `input[aria-label="Search sessions"]`, `div[aria-label="What do you want to learn?"]` (the composer), `[aria-label="Open sidebar"]` (its `aria-hidden` is `"false"` only when the sidebar is collapsed).
+- Routes: `/` (graph home), `/chat/new`, `/chat/<id>`, `/settings`. Session open is a client navigation: wait for `location.pathname` to start with `/chat/`. First compile can take 30+ seconds.
+- Keys: `Ctrl+,` settings, `Ctrl+B` sidebar, `Ctrl+G` graph, `?` cheat sheet (blur the composer first, it autofocuses). The app accepts Ctrl or Cmd on every platform.
+
+Traps:
+- The Next dev indicator (orange "Insight" pill, bottom-left) covers the Settings entry. A real mouse click there opens Next's own menu. Use `Ctrl+,` or `domClick`.
+- Expected console noise with no keys: `404 /favicon.ico` and `503 /api/stt/token` (no Deepgram key). Anything else is a finding.
+- Do not use `chrome-devtools-axi` here: in this environment `open` left the tab on `about:blank` and `snapshot` failed on a missing page id. `puppeteer-core` is the tested path.
+
+## Evidence
+
+Everything goes to `.claude/skills/verify-acumen/.run/evidence/<timestamp>/<feature>/` (git-ignored): numbered screenshots plus `result.json` with each check and any unexpected HTTP errors. Cleanup never deletes this folder. Name that path in your report.
+
+Proof standards:
+- Drive the real user path: keyboard shortcuts, typing, right-click menus. Do not call internal setters or test-only endpoints.
+- Capture the action and the resulting state, not only the final screen (every feature screenshots both).
+- Check side effects next to what is visible. Example: the rename is confirmed in the sidebar, in `GET /api/chats`, and in a file under the scratch `data/chats/`. "No session created" is confirmed against `/api/chats`.
+- The scratch data dir is the only mutable state. `LH_DATA_DIR` isolates app records, not every external effect. Ambient env keys are hidden, but never point the launcher at a personal profile.
+- If a precondition is missing (seed absent, no key), the feature fails or is reported unverified with the reason. Do not weaken the assertion.
+
+## Cleanup
+
+```bash
+.claude/skills/verify-acumen/scripts/cleanup.sh --port 3010
+```
+
+Stops only the pids recorded at launch (`.run/instances/<port>/pids`), waits for them to exit (SIGKILL only on those pids), refuses to finish if an unrecorded listener still holds the port, then deletes that instance's scratch data. Never kill by process name. Run it after every failed attempt too, so no `next` process or port 3010 is stranded.
+
+## Isolation
+
+One instance per checkout, because Next dev locks the checkout. The launcher refuses to start beside another `next dev` here and never drives a server it did not start. `plugins:build-core` and `public/plugin-authoring` are generated, git-ignored, and shared by the checkout.

@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Start ONE isolated Acumen (learnharness) dev server in browser-only mode.
+#   scripts/launch.sh [--port 3010] [--seed golden|none]
+# Prints "READY http://localhost:<port>" once the UI AND the API answer.
+# --seed golden (default): copy tests/fixtures/golden-data into the scratch data
+#   dir so the sidebar has sessions and the graph has nodes. --seed none: empty.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+SEED=golden
+ARGS=("$@")
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--seed) SEED="$2"; shift 2 ;;
+	--seed=*) SEED="${1#--seed=}"; shift ;;
+	*) shift ;;
+	esac
+done
+parse_port "${ARGS[@]+"${ARGS[@]}"}"
+case "$SEED" in golden | none) ;; *) echo "error: --seed golden|none" >&2; exit 2 ;; esac
+
+[ -z "$(listener_pid "$PORT")" ] || { echo "error: port $PORT already has a listener; refusing to double-drive it" >&2; exit 1; }
+if [ -f "$RUN/pid" ] && alive "$(cat "$RUN/pid")"; then
+	echo "error: instance for $PORT already launched (pid $(cat "$RUN/pid")); run scripts/cleanup.sh --port $PORT" >&2; exit 1
+fi
+# Next 16 allows one `next dev` per checkout (shared .next/dev lock). Refuse if any exists.
+for p in $(pgrep -f "next dev|next-server" 2>/dev/null || true); do
+	cwd="$(lsof -a -p "$p" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')"
+	if [ "$cwd" = "$ROOT" ]; then
+		echo "error: another Next dev server (pid $p) is running in this checkout; it is not ours. Stop it yourself or drive it instead." >&2; exit 1
+	fi
+done
+
+cd "$ROOT"
+# Verification scaffolding: plugin sources need their own node_modules before `npm run dev`.
+if [ ! -d plugins/flashcards/node_modules ]; then
+	echo "plugins not set up; running npm run plugins:setup (needs network, ~15s)"
+	mkdir -p "$SKILL/.run"
+	npm run plugins:setup >"$SKILL/.run/plugins-setup.log" 2>&1 || { echo "plugins:setup failed; see $SKILL/.run/plugins-setup.log"; exit 1; }
+fi
+
+rm -rf "$RUN"; mkdir -p "$RUN/data" "$SKILL/.run/evidence"
+[ "$SEED" = golden ] && cp -R "$ROOT/tests/fixtures/golden-data/." "$RUN/data/"
+echo '{}' >"$RUN/auth.json"
+
+start() {
+	LH_DATA_DIR="$RUN/data" LH_AUTH_FILE="$RUN/auth.json" LH_IGNORE_ENV_KEYS=1 PORT="$PORT" \
+		nohup npm run dev >"$RUN/server.log" 2>&1 &
+	echo $! >"$RUN/pid"
+}
+start
+echo "launched wrapper pid $(cat "$RUN/pid"), port $PORT, seed $SEED, log $RUN/server.log"
+
+retried=0
+for _ in $(seq 1 90); do
+	sleep 2
+	if ! alive "$(cat "$RUN/pid")"; then
+		# `next dev` sometimes exits once after printing an upgrade notice; a plain retry continues.
+		if [ $retried -eq 0 ] && grep -q "Retry the same command" "$RUN/server.log"; then
+			retried=1; echo "next printed a one-time notice and exited; retrying once"; start; continue
+		fi
+		echo "error: server exited; tail of log:" >&2; tail -20 "$RUN/server.log" >&2; exit 1
+	fi
+	h="$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/" || true)"
+	a="$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/api/chats" || true)"
+	if [ "$h" = 200 ] && [ "$a" = 200 ]; then
+		listener_pid "$PORT" >"$RUN/listener.pid"
+		# every process this launch owns, so cleanup can stop exactly these (the wrapper is re-parented away on exit)
+		{ cat "$RUN/pid"; descendants "$(cat "$RUN/pid")"; cat "$RUN/listener.pid"; } | sort -un >"$RUN/pids"
+		echo "READY http://localhost:$PORT  (data $RUN/data)"; exit 0
+	fi
+done
+echo "error: not ready after 180s; tail of log:" >&2; tail -20 "$RUN/server.log" >&2
+exit 1
