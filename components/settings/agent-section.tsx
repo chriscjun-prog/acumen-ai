@@ -80,6 +80,7 @@ import { SettingsGroup, SettingsRow, SettingsMenuTrigger, Toggle, CommitInput } 
 import { ModelMenuList, ThinkingMenuList } from "./model-menu";
 import { ChatGPTBackgroundAccess } from "./chatgpt-connection";
 import { NativeSubscriptionBackgroundAccess } from "./subscription-connections";
+import { useHosted } from "@/components/hosted";
 
 /** One slot's display identity — the tier's roster as the row hint rides
  *  with the resolved default (owner: the hint ALWAYS names the default). */
@@ -348,6 +349,9 @@ export function AgentSection({
 	const [search, setSearch] = useState<{ available: boolean; engine: string | null; reason: string } | null>(null);
 	/** Which search engines have a key (/api/keys) — the no-keys-anywhere
 	 *  state grays the row; per-engine marks ride the menu rows. */
+	// Hosted mode: no prompt overrides and no search-engine choice (both are
+	// ours, server-side); their routes are refused, so never fetch them.
+	const hosted = useHosted();
 	const [engineKeys, setEngineKeys] = useState<Partial<Record<SearchEngineId, boolean>>>({});
 	const [prompts, setPrompts] = useState<PromptView | null>(null);
 	const [openSegment, setOpenSegment] = useState<string | null>(null);
@@ -375,11 +379,12 @@ export function AgentSection({
 	 *  a remount. Keeps the last-good view on a failed re-read (the
 	 *  initial mount fetch below owns the loading/null state). */
 	const readPrompts = useCallback(() => {
+		if (hosted) return;
 		fetch("/api/settings/prompts")
 			.then((r) => r.json())
 			.then((body: PromptView) => setPrompts(body))
 			.catch(() => {});
-	}, []);
+	}, [hosted]);
 
 	// The shared catalog seeds the first frame and refreshes per mount and
 	// keys/models signal. Settings props still own saved selections/levels.
@@ -392,6 +397,7 @@ export function AgentSection({
 	});
 
 	useEffect(() => {
+		if (hosted) return;
 		fetch("/api/settings/prompts")
 			.then((r) => r.json())
 			.then((body: PromptView) => setPrompts(body))
@@ -406,7 +412,7 @@ export function AgentSection({
 				setEngineKeys(present);
 			})
 			.catch(() => {});
-	}, []);
+	}, [hosted]);
 
 	// The reason line re-reads /api/search AFTER an engine write lands —
 	// the write updates the `agent` prop (the dialog's record mirror), so
@@ -664,7 +670,7 @@ export function AgentSection({
 								ref={thisMenuOpen ? menuAnchorRef : undefined}
 								className={`relative flex items-center gap-2 ${advancedModels ? "shrink-0" : ""}`}
 							>
-								{slot !== "strong" && <><ChatGPTBackgroundAccess provider={coord?.provider} /><NativeSubscriptionBackgroundAccess provider={coord?.provider} /></>}
+								{slot !== "strong" && !hosted && <><ChatGPTBackgroundAccess provider={coord?.provider} /><NativeSubscriptionBackgroundAccess provider={coord?.provider} /></>}
 								<MenuTrigger
 									value={modelId ? prettyModel(modelId) : ""}
 									hint={modelId ? `${provider}:${modelId}` : undefined}
@@ -732,7 +738,7 @@ export function AgentSection({
 											}}
 											footer={
 												catalog && catalog.length === 0
-													? "No models — add a provider key in Keys"
+													? hosted ? "No models available" : "No models — add a provider key in Keys"
 													: "Runs every agent of this tier"
 											}
 										/>
@@ -877,7 +883,7 @@ export function AgentSection({
 						/>
 					</SettingsRow>
 				))}
-				{(() => {
+				{!hosted && (() => {
 					const engine = agent?.search?.engine ?? null;
 					const anyKey = SEARCH_ENGINES.some(({ id }) => engineKeys[id] === true);
 					const open = openMenu?.target === "search";
@@ -968,6 +974,7 @@ export function AgentSection({
 				</SettingsRow>
 			</SettingsGroup>
 
+			{!hosted && (
 			<SettingsGroup label="System prompts" testid="group-prompts">
 				{prompts === null ? (
 					<p className="text-xs text-muted-foreground/70">Loading prompt segments…</p>
@@ -988,6 +995,7 @@ export function AgentSection({
 					</div>
 				)}
 			</SettingsGroup>
+			)}
 		</>
 	);
 }

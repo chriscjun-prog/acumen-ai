@@ -6,6 +6,7 @@ import { JobsContext } from "@/components/jobs-context";
 import { ChatActionsContext } from "@/components/chat";
 import { isModelsRefusal, isProviderKeyRefusal, type JobKind, type JobRecord } from "@/src/core";
 import { BrailleSpinner } from "@/components/braille-spinner";
+import { useHosted } from "@/components/hosted";
 
 /**
  * The dispatch card (contracts.ts "THE ASYNC PROTOCOL" §4): the tool-call
@@ -29,6 +30,7 @@ const KIND_LABEL: Record<JobKind, string> = {
 
 export function DispatchCard({ toolCallId, kind }: { toolCallId: string; kind: JobKind }) {
 	const jobs = useContext(JobsContext);
+	const hosted = useHosted();
 	const job = jobs.find((j) => j.toolCallId === toolCallId) ?? null;
 	const label = kind === "plugin" ? job?.plugin?.label || job?.plugin?.toolName || KIND_LABEL.plugin : KIND_LABEL[kind];
 
@@ -45,7 +47,9 @@ export function DispatchCard({ toolCallId, kind }: { toolCallId: string; kind: J
 		return <DispatchRefusedCard label={label} line="needs model setup" button="Set up models" />;
 	}
 	if (isProviderKeyRefusal(job.error)) {
-		return <DispatchRefusedCard label={label} line="needs a provider key" button="Add a key" />;
+		return hosted
+			? <DispatchRefusedCard label={label} line="is unavailable right now" />
+			: <DispatchRefusedCard label={label} line="needs a provider key" button="Add a key" />;
 	}
 	const failed = job.status === "error";
 	return (
@@ -61,7 +65,7 @@ export function DispatchCard({ toolCallId, kind }: { toolCallId: string; kind: J
 }
 
 /** The refused card: quiet info tone — nothing red, nothing "failed". */
-function DispatchRefusedCard({ label, line, button }: { label: string; line: string; button: string }) {
+function DispatchRefusedCard({ label, line, button }: { label: string; line: string; button?: string }) {
 	const ctx = useContext(ChatActionsContext);
 	return (
 		<div
@@ -71,7 +75,7 @@ function DispatchRefusedCard({ label, line, button }: { label: string; line: str
 			<SettingsIcon className="size-3.5" />
 			<span className="font-medium uppercase tracking-wide">{label}</span>
 			<span>{line}</span>
-			{ctx && (
+			{ctx && button && (
 				<button
 					type="button"
 					data-testid="dispatch-setup-link"

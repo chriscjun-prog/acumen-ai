@@ -63,3 +63,4 @@ export { pluginQuestionAvailabilityOf, reconcilePluginQuestionCompatibility, pre
 // No import side effects; the boot sync lives in stores.ts.
 export * from "./custom-provider.ts";
 export { customProviderGet, customProviderMutation } from "./custom-provider-http.ts";
+export { hostedMode } from "../core/hosted.ts";

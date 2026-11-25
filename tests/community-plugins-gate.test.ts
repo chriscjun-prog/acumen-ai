@@ -20,6 +20,7 @@ const env = (value?: string): NodeJS.ProcessEnv => ({ NODE_ENV: "test", ...(valu
 
 test("community plugins load only when the smoke-test gate is exactly \"1\"", () => {
 	assert.equal(communityPluginsForSmokeTest(env("1")), true);
+	assert.equal(communityPluginsForSmokeTest({ ...env("1"), LH_HOSTED: "1" }), false, "hosted mode always wins");
 	for (const value of [undefined, "", "0", "true", "yes", " 1", "1 ", "01"]) {
 		assert.equal(communityPluginsForSmokeTest(env(value)), false, String(value));
 	}

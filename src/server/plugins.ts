@@ -22,13 +22,15 @@ import type { AgentBuildOptions } from "../agent/teacher-agent.ts";
 import { stores } from "./stores.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
 import { compactionInFlight } from "./compaction.ts";
+import { hostedMode } from "../core/hosted.ts";
 
 export const pluginDirectory = path.join(/* turbopackIgnore: true */ PATHS.data, "plugins");
 /** Test-only: the packaged-server smoke test and a few integration tests set
  *  LH_SMOKE_COMMUNITY_PLUGINS=1 to load throwaway community fixtures. Never set
  *  it on a real server. */
 export function communityPluginsForSmokeTest(env: NodeJS.ProcessEnv = process.env): boolean {
-	return env.LH_SMOKE_COMMUNITY_PLUGINS === "1";
+	// A hosted server never loads community code, whatever the test variable says.
+	return env.LH_SMOKE_COMMUNITY_PLUGINS === "1" && !hostedMode(env);
 }
 // Explicitly staged by build-server, not discovered by Next's filesystem tracer.
 const core = {

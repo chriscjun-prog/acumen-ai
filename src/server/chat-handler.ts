@@ -75,6 +75,7 @@ import {
 } from "../core/input-events.ts";
 import { steerDelivered } from "../core/contracts.ts";
 import type {CallUsage} from "../core/contracts.ts";
+import { hostedMode } from "../core/hosted.ts";
 
 /**
  * One chat turn over the server-owned native record. Framework-free (plain
@@ -718,7 +719,8 @@ export async function handleChatInput(
 		// The prompt-override switches (P2, 2026-09-19): same resolution
 		// point as the tool delta — the agent layer composes the system
 		// prompt fresh per turn, swapping in any enabled override segments.
-		promptSwitches: effective.agent.prompts,
+		// Hosted mode (LH_HOSTED=1) ignores overrides: source prompts only.
+		promptSwitches: hostedMode() ? {} : effective.agent.prompts,
 	};
 	// PRACTICE BRANCH (owner design, 2026-10-04): a kind:"practice"
 	// session builds the practitioner from turn 1 — no prober→teacher

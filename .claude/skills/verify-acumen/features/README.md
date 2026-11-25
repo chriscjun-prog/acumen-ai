@@ -28,6 +28,7 @@ The maintained source for verifying user-facing behavior of the Acumen web app i
 - [Keyboard shortcuts](./keyboard-shortcuts.md) covers the cheat sheet and sidebar toggle.
 - [Sessions sidebar](./sessions-sidebar.md) covers listing, search, kind filter, open, and rename.
 - [Knowledge graph](./knowledge-graph.md) covers the graph home, Chains table, search, and Ctrl+G.
+- [Hosted mode](./hosted-mode.md) covers `LH_HOSTED=1`: refused key/sign-in/provider/prompt routes, the unavailable notice and the trimmed Settings. Needs a `--hosted` instance; `all` skips it.
 
 ## Not covered (needs a provider key)
 
