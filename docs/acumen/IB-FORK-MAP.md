@@ -19,7 +19,7 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
   - read saved learning records
   - call models, run managed agents, and run background workers
 - **What plugins cannot do:** replace the builtin prompts or tools, write to the graph, or change providers, billing, or storage.
-- **Bundled "core" plugins:** chosen in `core-plugins.json` (Drawing Pad, Rich Code Blocks; Acumen removed Flashcards and Coding Questions). These are the template for shipping your own IB plugins as built-in features.
+- **Bundled "core" plugins:** chosen in `core-plugins.json` (Drawing Pad, IB technicals, Rich Code Blocks; Acumen removed Flashcards and Coding Questions). These are the template for shipping your own IB plugins as built-in features.
 
 ## The map
 
@@ -50,7 +50,7 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 | --- | --- |
 | Rebrand the name, app ID, and icons | `electron-builder.yml` (`appId`, `productName`, icons in `build/`), `package.json`, and about 41 source files that mention "LearnHarness" |
 | IB-specific teaching method | Rewrite `src/agent/system-prompt.md`, `prompts/teacher/05-method.md`, `10-planning.md`, `prompts/practice/00-base.md`, `10-doctrine.md`. Prefer appending through plugin instructions (Section A) and editing source only where the general "learn anything" framing conflicts. |
-| Make your IB plugins built-in and enabled by default | `core-plugins.json` lists the bundled core plugins. **Core plugins default to disabled**, so turning them on by default is a small host change. |
+| Make your IB plugins built-in and enabled by default | `core-plugins.json` lists the bundled core plugins. Core plugins default to disabled; IDs in `enabledByDefault` (`src/server/plugins.ts`) start enabled. `ib` is listed there. |
 | Onboarding focused on IB (pick a topic, no free-form "learn anything") | `app/page.tsx`, components for session creation |
 | Remove features that don't fit or are unsafe on a server (demos, the agent file tools that read the home directory, the Claude Code integration) | Settings toggles where they exist; otherwise tool registry in `src/agent/tools.ts` |
 | ~~Study Set upload in the browser~~ | Removed from launch 2026-11-24. Notes import is removed too; there are no student uploads. |
