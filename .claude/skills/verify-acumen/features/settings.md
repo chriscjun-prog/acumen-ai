@@ -5,7 +5,7 @@ A dialog with eight tabs (Providers, Agent, Appearance, Graph, Keyboard, General
 ## Sub-features
 
 - `settings-open` opens the dialog by shortcut.
-- `settings-tabs` renders content for each of the eight tabs. The Agent tab has no File access row and no `pdf` tool toggle (both removed); `tool-row-research` is still there.
+- `settings-tabs` renders content for each of the eight tabs. Providers has no External CLI (Claude Code) group. The Agent tab has no File access row and no `pdf` tool toggle (both removed); `tool-row-research` is still there.
 - `settings-close` closes it with Esc.
 
 ## How to get to it (user POV)

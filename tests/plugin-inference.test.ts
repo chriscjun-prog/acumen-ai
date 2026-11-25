@@ -477,6 +477,6 @@ test("Claude Code explicit pins retain host availability gating without forwardi
 	assert.equal(f.calls[0]!.background, false);
 	assert.equal(f.calls[0]!.options.apiKey, undefined); assert.equal(f.calls[0]!.options.sessionId, undefined);
 	f.removeKey();
-	await assert.rejects(f.adapter.inference.complete(request(pin)), /Claude Code is unavailable.*Settings/);
+	await assert.rejects(f.adapter.inference.complete(request(pin)), /Claude Code is not available in this app/);
 	assert.equal(f.calls.length, 1, "unavailable CLI never dispatches or falls back to an API provider");
 });

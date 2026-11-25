@@ -95,6 +95,7 @@ const features = {
 			await W(500);
 			const body = (await text(page, '[data-testid="settings-content"]')).trim();
 			t.ok(body.length > 20 && !/Loading/.test(body.slice(0, 40)), `tab ${tab} rendered (${body.length} chars)`);
+			if (tab === "keys") t.ok(!(await ids(page)).includes("group-external-cli"), "providers tab has no External CLI (Claude Code) group");
 			if (tab === "agent") {
 				const have = await ids(page);
 				for (const gone of ["file-access-row", "tool-row-pdf"]) t.ok(!have.includes(gone), `agent tab has no ${gone}`);
