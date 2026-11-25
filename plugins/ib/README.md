@@ -25,4 +25,11 @@ The bank is never bundled or copied into this repository. In development, set
 the plugin starts with an empty bank and logs one line. Invalid items are skipped, and
 each one is logged with its file, line and ID.
 
+Check the whole bank, with counts, rejects and load time. It exits 1 on any reject or
+when the first load takes longer than 500 ms:
+
+```sh
+LH_CONTENT_DIR="/path/to/content" npx tsx scripts/check-bank.ts
+```
+
 Writable records (from R1 on) live under `<learning data>/core-plugin-data/ib/`.
