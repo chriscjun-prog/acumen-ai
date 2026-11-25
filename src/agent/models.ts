@@ -20,6 +20,7 @@ import { chatGPTStream } from "./chatgpt-stream.ts";
 import type { ChatGPTDispatchLifecycle } from "./chatgpt-request-cycle.ts";
 import { nativeSubscriptionId, nativeSubscriptionModel } from "./subscription-bridge.ts";
 import { nativeSubscriptionStream } from "./subscription-stream.ts";
+import { scriptedModel } from "./scripted-model.ts";
 
 /** App identity is immutable and shared by Models and every native Agent.
  * Agent's default Pi attribution otherwise overrides the Models identity. */
@@ -90,6 +91,8 @@ export function piModels() {
 				: provider);
 		}
 	}
+	const scripted = scriptedModel()?.provider;
+	if (scripted && collection.getProvider(scripted.id) !== scripted) collection.setProvider(scripted);
 	providerSource?.sync(collection);
 	return collection;
 }

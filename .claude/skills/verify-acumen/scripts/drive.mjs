@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Drive the Acumen (learnharness) web UI in a normal Chrome via puppeteer-core.
 //   node .claude/skills/verify-acumen/scripts/drive.mjs <feature|all> [--port 3010] [--out DIR]
-// Features: home settings shortcuts sessions graph
+// Features: home settings shortcuts sessions graph, plus hosted (--hosted instance)
+// and practice-scripted (--script instance), which `all` skips.
 // Each feature screenshots the action and the resulting state, asserts an
 // observable end state (DOM text, API, and files in the scratch data dir),
 // and writes <out>/<feature>/result.json. Exit code 1 if any assertion fails.
@@ -120,6 +121,99 @@ const features = {
 		t.ok(have.includes("section-agent"), "settings opens on Agent");
 		t.ok(!have.includes("group-prompts"), "no System prompts (prompt overrides)");
 		await page.keyboard.press("Escape");
+	},
+
+	// Practice on the scripted model (launch.sh --script model-scripts/practice-basic.json):
+	// the script's problem renders, a typed answer goes through the real dock,
+	// and the script's conclude and recap come back. No provider key exists.
+	// It uses up the script, so relaunch before repeating it.
+	async "practice-scripted"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const scriptFile = path.join(dataDir, "..", "script.json");
+		t.ok(fs.existsSync(scriptFile), "instance was launched with --script");
+		if (!fs.existsSync(scriptFile)) return;
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const block = (i, pred) => steps[i]?.content.find(pred);
+		const opener = block(0, (b) => b.type === "text")?.text;
+		const pose = block(0, (b) => b.type === "toolCall" && b.name === "problem")?.arguments;
+		const conclude = block(1, (b) => b.type === "toolCall" && b.name === "conclude")?.arguments;
+		const recap = block(2, (b) => b.type === "text")?.text;
+		t.ok(opener && pose && conclude && recap, "script has the practice-basic shape (opener + problem, conclude, recap)");
+		if (!(opener && pose && conclude && recap)) return;
+		const serverLog = fs.readFileSync(path.join(dataDir, "..", "server.log"), "utf8");
+		t.ok(serverLog.includes(`[scripted-model] LH_SCRIPTED_MODEL: ${steps.length} step(s)`), "server log confirms the script loaded at startup");
+		const keyed = (await api(base, "/api/models")).providers.filter((p) => p.keyPresent).map((p) => p.id);
+		t.ok(keyed.length === 1 && keyed[0] === "scripted", `GET /api/models: the scripted model is the only keyed provider (${keyed.join(", ")})`);
+
+		await ctx.goHome();
+		const before = await chatsOf(base);
+		await t.shot("1-home-scripted");
+		const have = await ids(page);
+		t.ok(!have.includes("setup-cta-keys") && !have.includes("setup-cta"), "no setup or Add a provider key pill on the composer");
+		await domClick(page, '[data-testid="home-mode-practice"]');
+		await page.waitForSelector('div[aria-label="What do you want to practice?"]', { timeout: 5000 });
+		await page.click('div[aria-label="What do you want to practice?"]');
+		await page.keyboard.type("verify: practice depreciation");
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
+		const chatId = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, pose.statement);
+		const unused = !(await text(page)).includes("Scripted model error");
+		t.ok(unused, "the script still has its steps (it is used up after one run; relaunch to replay it)");
+		if (!unused) return;
+		const settled = async () => {
+			for (let i = 0; i < 60 && (await api(base, `/api/chats/${chatId}`)).turnInFlight; i++) await W(500);
+			await W(800);
+		};
+		await settled();
+		await t.shot("2-problem-posed");
+		let body = await text(page);
+		t.ok(body.includes(opener), "the scripted opener renders");
+		t.ok((await text(page, '[data-testid="problem-card"]')).includes(pose.statement), "the problem card shows the scripted statement");
+		t.ok(!body.includes(pose.modelSolution), "the model solution stays hidden until conclude");
+		const after = await chatsOf(base);
+		const created = after.find((c) => c.id === chatId);
+		t.ok(after.length === before.length + 1 && created?.kind === "practice", `GET /api/chats lists one new practice session (${before.length} -> ${after.length})`);
+		const file = path.join(dataDir, "chats", `${chatId}.json`);
+		let record = JSON.parse(fs.readFileSync(file, "utf8"));
+		t.ok(record.settings?.model?.provider === "scripted", `chats/${chatId}.json is stamped with the scripted model (${JSON.stringify(record.settings?.model)})`);
+		const calls = (r, name) => r.messages.flatMap((m) => (m.role === "assistant" ? m.content : [])).filter((c) => c.type === "toolCall" && c.name === name);
+		t.ok(calls(record, "problem")[0]?.arguments.statement === pose.statement, "the chat file holds the problem call");
+		t.ok(record.messages.some((m) => m.role === "toolResult" && m.toolName === "problem" && !m.isError), "the problem pose was accepted");
+
+		const answer = "verify answer: net income falls by 7.50 dollars after the tax shield";
+		await page.click('[data-testid="practice-thinking-field"] [contenteditable]');
+		await page.keyboard.type(answer);
+		await W(300);
+		await t.shot("3-answer-typed");
+		await page.click('[data-testid="practice-send"]');
+		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, recap);
+		await page.waitForSelector('[data-testid="conclude-card"]', { timeout: 10000 });
+		await settled();
+		await t.shot("4-concluded");
+		body = await text(page);
+		const card = await text(page, '[data-testid="conclude-card"]');
+		t.ok(card.includes(conclude.verdict), "the conclude card shows the scripted verdict");
+		t.ok(card.includes(pose.modelSolution), "the conclude card reveals the committed solution");
+		t.ok(/solved/i.test(card), "the conclude card shows the Solved outcome");
+		t.ok(body.includes(recap), "the scripted recap renders");
+		t.ok(body.includes(answer), "the submitted answer shows in the transcript");
+		t.ok(!(await ids(page)).includes("practice-thinking-field"), "the problem dock closed");
+		t.ok(!body.includes("Scripted model error"), "the script did not run out (no unplanned model call)");
+
+		const served = await api(base, `/api/chats/${chatId}`);
+		t.ok(served.turnInFlight === false && calls(served, "conclude").length === 1, "GET /api/chats/:id: turn settled, one conclude call");
+		record = JSON.parse(fs.readFileSync(file, "utf8"));
+		t.ok(JSON.stringify(record.messages).includes(answer), "the chat file holds the submitted answer");
+		t.ok(calls(record, "conclude")[0]?.arguments.verdict === conclude.verdict, "the chat file holds the conclude call");
+		t.ok(record.messages.some((m) => m.role === "assistant" && m.content.some((c) => c.type === "text" && c.text === recap)), "the chat file holds the recap text");
+
+		// One call past the end of the script: the model answers with its error text, never hangs.
+		await domClick(page, '[data-testid="next-problem-button"]');
+		await page.waitForFunction(() => document.body.innerText.includes("Scripted model error"), { timeout: 30000 });
+		await settled();
+		await t.shot("5-script-exhausted");
+		t.ok((await api(base, `/api/chats/${chatId}`)).turnInFlight === false, "past the end of the script the error text renders and the turn ends");
 	},
 
 	// Settings dialog via Mod+, ; every nav tab renders content.
@@ -307,8 +401,9 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	// `hosted` needs a --hosted instance; `all` covers the normal (local dev) instance.
-	for (const f of name === "all" ? Object.keys(features).filter((f) => f !== "hosted") : [name]) {
+	// `hosted` and `practice-scripted` need their own instance (--hosted, --script);
+	// `all` covers the normal (local dev) instance.
+	for (const f of name === "all" ? Object.keys(features).filter((f) => f !== "hosted" && f !== "practice-scripted") : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });
 		const checks = [];
