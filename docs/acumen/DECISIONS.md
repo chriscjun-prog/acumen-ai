@@ -217,7 +217,7 @@ Do not use copied content from BIWS, WSO, Vault, or M&I. The bank's starting tex
   2. A model pass drafts only the missing fields (kind, rubric, common wrong answers, numeric answers), records them in `review.drafted`, re-derives the numbers, and writes a note when the guide's answer looks wrong (`CHECK`) or depends on current data (`STALE RISK`).
   3. A validator checks the schema, Topics and levels against `content/topics.json`, and unique IDs.
   4. A reviewer with banking experience checks every item before it is approved.
-- **First batch** (2026-11-24): 45 items, 5 per Topic, drafted in a Claude Code session. Status: waiting for owner review. The full run is planned for Opus 5.5 through the Batch API.
+- **First batch** (2026-11-24): 45 items, 5 per Topic, drafted in a Claude Code session. Status: the owner looked it over and approved the approach on 2026-11-24; banker review of each item is still needed. The full run is planned for Opus 5.5 through the Batch API.
 
 ## Pricing: **Open**, starting points to test
 
