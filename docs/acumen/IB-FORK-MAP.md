@@ -10,8 +10,8 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
   - Prober (`probe`/`recall`) finds the learner's gaps.
   - Teacher (`quiz`/`explain`/`plan_init`) teaches along a Mermaid DAG plan.
   - Practitioner (`problem`/`conclude`) runs practice.
-- **Prompts:** Markdown fragments in `src/agent/prompts/{prober,teacher,practice,shared}/`, plus `src/agent/system-prompt.md`. Users can override each fragment from Settings.
-- **Knowledge graph:** an extractor pulls propositions and reasoning chains out of the teacher's text or imported notes (`POST /api/graph/import`). Only the extraction pipeline and the user's own deletions write to the graph. **Plugins cannot write to it.**
+- **Prompts:** Markdown fragments in `src/agent/prompts/{prober,teacher,practice,shared}/`, plus `src/agent/system-prompt.md`. Users can override each fragment from Settings, except in hosted mode (`LH_HOSTED=1`).
+- **Knowledge graph:** an extractor pulls propositions and reasoning chains out of the teacher's text or imported notes (upstream `POST /api/graph/import`; Acumen removed the route and runs imports offline with `scripts/import-notes.ts`). Only the extraction pipeline and the user's own deletions write to the graph. **Plugins cannot write to it.**
 - **Plugins:** trusted local code, API v1, not sandboxed. A plugin can:
   - add instructions and tools to the existing agents
   - add custom question types (with grading) and practice problem types (with processing)
@@ -19,7 +19,7 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
   - read saved learning records
   - call models, run managed agents, and run background workers
 - **What plugins cannot do:** replace the builtin prompts or tools, write to the graph, or change providers, billing, or storage.
-- **Bundled "core" plugins:** chosen in `core-plugins.json` (Flashcards, Coding Questions, Drawing Pad, Rich Code Blocks). These are the template for shipping your own IB plugins as built-in features.
+- **Bundled "core" plugins:** chosen in `core-plugins.json` (Drawing Pad, Rich Code Blocks; Acumen removed Flashcards and Coding Questions). These are the template for shipping your own IB plugins as built-in features.
 
 ## The map
 
@@ -27,8 +27,8 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 
 | Feature | Plugin API | Closest existing example |
 | --- | --- | --- |
-| **Numeric finance problems** (EV bridge, accretion/dilution, LBO IRR, 3-statement flow-through) with deterministic grading | `registerProblemType` + `processSubmission`; `registerQuestionType` + `gradeAnswer` | `plugins/coding-questions` (it runs real tests on submission; you would run a finance calculator instead) |
-| **Mini spreadsheet / model-builder editor** for answers | `registerProblemRenderer` / `registerQuestionRenderer` (controlled editors) | `coding-questions` editor, `drawing-pad` |
+| **Numeric finance problems** (EV bridge, accretion/dilution, LBO IRR, 3-statement flow-through) with deterministic grading | `registerProblemType` + `processSubmission`; `registerQuestionType` + `gradeAnswer` | upstream `plugins/coding-questions` (deleted here 2026-11-24; it runs real tests on submission; you would run a finance calculator instead) |
+| **Mini spreadsheet / model-builder editor** for answers | `registerProblemRenderer` / `registerQuestionRenderer` (controlled editors) | upstream `coding-questions` editor, `drawing-pad` |
 | **IB tutor behavior** (interviewer tone, "walk me through a DCF" style, asking the follow-up questions bankers ask) | `registerInstructions` (appends to each turn) | `examples/plugins/teaching-extension` |
 | **Question Bank in Practice** (the Practitioner draws and grades bank questions) | A tool and instructions targeting `practice` | `examples/plugins/teaching-extension` |
 | **Practice Record and returning missed Ideas** (replaces flashcards, decided 2026-11-24) | Plugin storage; tools for `prober` and `practice`; a Recap tool | none; new build. See [ADR 0001](../adr/0001-practice-record-in-plugin-storage.md) |
@@ -41,7 +41,7 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 | Item | How |
 | --- | --- |
 | **IB curriculum** (accounting, EV/equity value, DCF, comps, precedents, M&A, LBO) | Decided 2026-11-24: write source notes and run them through the import pipeline on our machine to build one pre-built **Curriculum Graph**. The content server delivers it into each student's Knowledge Graph. It never counts as taught. Pre-built ties us to the graph format version. See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md). |
-| **Default IB prompt set** | Edit the source fragments directly in your fork (Section C). User overrides stay available. |
+| **Default IB prompt set** | Edit the source fragments directly in your fork (Section C). User overrides are off in hosted mode. |
 | **Default models** | No model is pinned by default. Leave it unpinned, or pin models in Section D once you manage keys. |
 
 ### C. Small core edits (a fork you maintain, with merge friction)
@@ -67,7 +67,7 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 ## Suggested build order
 
 1. **Fork + rebrand + security cleanup** (Section C). See [ROADMAP.md](ROADMAP.md) for the full web plan.
-2. **Finance problem plugin** (Section A, the first row), forked from `coding-questions`. This is the core value: deterministic answers with AI explanations.
+2. **Finance problem plugin** (Section A, the first row), forked from upstream `coding-questions`. This is the core value: deterministic answers with AI explanations.
 3. **IB instructions plugin + curriculum import** (Section A, Section B). The tutor now actually acts like a banker.
 4. **Managed proxy + sign-in** (Section D). This turns it from "bring your own key" into a paid product.
 5. Question Bank in Practice, the Practice Record, and the dashboard (Section A), driven by alpha feedback.
