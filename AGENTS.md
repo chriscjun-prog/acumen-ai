@@ -13,3 +13,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 All design authority belongs to the human. **Never guess a design or implementation decision.** If anything is ambiguous — naming, behavior, data shapes, UX, defaults, scope boundaries, prompt wording — STOP and ask with the ask-user-question tool before proceeding. If you are "a little unsure," you are unsure: ask. A wrong guess is far more expensive than a question. Ask early, ask specific, one question per call.
 
 Concretely: first investigate and plan rigorously (asking the user design questions along the way), get the plan approved by the user, and only then implement. Implementation should be mechanical execution of an approved plan — not interpretation.
+
+# Keep the verify skill current
+
+When a change adds, renames or removes user-facing UI (a screen, control, route, label or `data-testid`), update `.claude/skills/verify-acumen` (its feature files and `scripts/drive.mjs`) in the same commit, then run it and report the result. Changes that touch no UI, and behavior that needs a model key, don't need it.
