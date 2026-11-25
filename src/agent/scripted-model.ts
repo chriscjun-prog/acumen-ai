@@ -133,8 +133,9 @@ type ScriptedGlobal = { __lhScriptedModel?: { path: string; provider: Provider; 
  * The process-wide scripted provider, or null when LH_SCRIPTED_MODEL is
  * unset. Loads and validates the file once per path; the one provider
  * (and its step queue) lives on globalThis, so every server module
- * instance shares it. Throws on a refused environment or a bad file; the
- * server's startup hook turns that into an exit.
+ * instance shares it. Throws on a refused environment or a bad file. The
+ * first call runs in the startup hook (instrumentation.ts), so the throw
+ * stops the server before it serves a request.
  */
 export function scriptedModel(env: Record<string, string | undefined> = process.env): { provider: Provider; steps: number } | null {
 	const file = env[SCRIPTED_MODEL_ENV];
