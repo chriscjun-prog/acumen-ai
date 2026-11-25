@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Start ONE isolated Acumen (learnharness) dev server in browser-only mode.
-#   scripts/launch.sh [--port 3010] [--seed golden|none] [--hosted]
+#   scripts/launch.sh [--port 3010] [--seed golden|none] [--hosted] [--script FILE]
 # --hosted: start with LH_HOSTED=1 (Acumen hosted mode); drive it with the `hosted` feature.
+# --script FILE: start with LH_SCRIPTED_MODEL (every model call answers from FILE, no key);
+#   drive it with the `practice-scripted` feature. The server refuses it beside --hosted.
 # Prints "READY http://localhost:<port>" once the UI AND the API answer.
 # --seed golden (default): copy tests/fixtures/golden-data into the scratch data
 #   dir so the sidebar has sessions and the graph has nodes. --seed none: empty.
@@ -9,17 +11,24 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 SEED=golden
 HOSTED=
+SCRIPT=
 ARGS=("$@")
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--seed) SEED="$2"; shift 2 ;;
 	--seed=*) SEED="${1#--seed=}"; shift ;;
 	--hosted) HOSTED=1; shift ;;
+	--script) SCRIPT="${2:-}"; shift 2 ;;
+	--script=*) SCRIPT="${1#--script=}"; shift ;;
 	*) shift ;;
 	esac
 done
 parse_port "${ARGS[@]+"${ARGS[@]}"}"
 case "$SEED" in golden | none) ;; *) echo "error: --seed golden|none" >&2; exit 2 ;; esac
+if [ -n "$SCRIPT" ]; then
+	[ -f "$SCRIPT" ] || { echo "error: --script $SCRIPT: no such file" >&2; exit 2; }
+	SCRIPT="$(cd "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")"
+fi
 
 [ -z "$(listener_pid "$PORT")" ] || { echo "error: port $PORT already has a listener; refusing to double-drive it" >&2; exit 1; }
 if [ -f "$RUN/pid" ] && alive "$(cat "$RUN/pid")"; then
@@ -45,14 +54,17 @@ rm -rf "$RUN"; mkdir -p "$RUN/data" "$SKILL/.run/evidence"
 [ "$SEED" = golden ] && cp -R "$ROOT/tests/fixtures/golden-data/." "$RUN/data/"
 echo '{}' >"$RUN/auth.json"
 [ -n "$HOSTED" ] && touch "$RUN/hosted"
+# The server reads this copy, and drive.mjs asserts against the same copy.
+[ -n "$SCRIPT" ] && cp "$SCRIPT" "$RUN/script.json"
 
 start() {
-	LH_DATA_DIR="$RUN/data" LH_AUTH_FILE="$RUN/auth.json" LH_IGNORE_ENV_KEYS=1 LH_HOSTED="${HOSTED:+1}" PORT="$PORT" \
+	LH_DATA_DIR="$RUN/data" LH_AUTH_FILE="$RUN/auth.json" LH_IGNORE_ENV_KEYS=1 LH_HOSTED="${HOSTED:+1}" \
+		LH_SCRIPTED_MODEL="${SCRIPT:+$RUN/script.json}" PORT="$PORT" \
 		nohup npm run dev >"$RUN/server.log" 2>&1 &
 	echo $! >"$RUN/pid"
 }
 start
-echo "launched wrapper pid $(cat "$RUN/pid"), port $PORT, seed $SEED, hosted ${HOSTED:-no}, log $RUN/server.log"
+echo "launched wrapper pid $(cat "$RUN/pid"), port $PORT, seed $SEED, hosted ${HOSTED:-no}, script ${SCRIPT:-none}, log $RUN/server.log"
 
 retried=0
 for _ in $(seq 1 90); do
