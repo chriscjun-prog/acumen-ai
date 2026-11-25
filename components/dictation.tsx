@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2Icon, MicIcon } from "lucide-react";
 import { useSettingsDialog } from "@/components/settings/settings-dialog";
+import { useHosted } from "@/components/hosted";
 import { Hint } from "@/components/ui/hint";
 import { deepgramListenUrl, type DictationLanguage } from "@/src/core";
 import { useDictationLanguage } from "@/components/dictation-preference";
@@ -110,6 +111,8 @@ export const DEEPGRAM_KEY_ID = "DEEPGRAM_API_KEY";
  * instead. Exported for pins; the errored idle button's click recognizes
  * it and deep-links Settings → Keys → the Deepgram row. */
 export const DICTATION_KEYLESS = "Dictation needs a Deepgram key";
+/** Hosted mode shows this for the keyless case instead. */
+export const DICTATION_UNAVAILABLE = "Dictation isn't available right now";
 export const DICTATION_ACTIVE_ELSEWHERE = "Dictation is active elsewhere";
 
 // Mounted controllers do not claim capture. Only start() acquires the single
@@ -764,6 +767,9 @@ export function DictationBar({ dictation, disabled = false }: { dictation: Dicta
 	 *  the error — the surface is clean when the user returns. Any other
 	 *  error keeps the old behavior (click = retry, which clears). */
 	const keyless = error === DICTATION_KEYLESS;
+	// Hosted mode: the Deepgram key is ours, never the learner's. No deep link.
+	const hosted = useHosted();
+	const shownError = hosted && keyless ? DICTATION_UNAVAILABLE : error;
 	const [levels, setLevels] = useState<number[]>(() => new Array(METER_CELLS).fill(0));
 	/** Adaptive cell count (owner round 2): derived from the meter's
 	 *  measured width — narrow rows show fewer bars instead of
@@ -809,7 +815,7 @@ export function DictationBar({ dictation, disabled = false }: { dictation: Dicta
 		return (
 			<Hint
 				// The error line truncates in the button; its tooltip reveals it.
-				label={error ?? "Dictate"}
+				label={shownError ?? "Dictate"}
 				action={error ? undefined : "toggle-dictation"}
 				side="top"
 			>
@@ -818,18 +824,18 @@ export function DictationBar({ dictation, disabled = false }: { dictation: Dicta
 					onClick={() => {
 						if (keyless) {
 							clearError();
-							openSettings("keys", DEEPGRAM_KEY_ID);
+							if (!hosted) openSettings("keys", DEEPGRAM_KEY_ID);
 						} else {
 							toggle();
 						}
 					}}
 					disabled={disabled || blocked}
-					aria-label={error ? `Dictation failed: ${error}` : "Start dictation"}
+					aria-label={shownError ? `Dictation failed: ${shownError}` : "Start dictation"}
 					data-testid="dictation-toggle"
 					className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-border/50 bg-card/50 text-xs text-muted-foreground/70 shadow-lg backdrop-blur transition-colors hover:border-border hover:text-muted-foreground"
 				>
 					<MicIcon className="size-3.5" />
-					<span className="max-w-full truncate">{error ?? "Dictate"}</span>
+					<span className="max-w-full truncate">{shownError ?? "Dictate"}</span>
 				</button>
 			</Hint>
 		);

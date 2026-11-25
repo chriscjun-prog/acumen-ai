@@ -11,7 +11,7 @@ All paths are relative to the repo root (`/Users/chrisjun/Acumen AI/app`). Helpe
 
 ## What you can and cannot prove
 
-- **Provable with no model key:** home and composer gate, settings, keyboard shortcuts, sidebar sessions (search, filter, open, rename), the knowledge graph and Chains table. See [features/README.md](features/README.md).
+- **Provable with no model key:** home and composer gate, settings, keyboard shortcuts, sidebar sessions (search, filter, open, rename), the knowledge graph and Chains table, and hosted mode (`LH_HOSTED=1`). See [features/README.md](features/README.md).
 - **Not provable here:** any real Teach or Practice turn. That needs a provider key and spends money. The launcher hides all env keys (`LH_IGNORE_ENV_KEYS=1`) and there is no fake-model switch in the dev server. Report such features as unverified. Do not fake a key.
 - The product is mid-rebrand from LearnHarness. The page title and UI still say "Learning Harness". Roadmap items in `docs/acumen/ROADMAP.md` (Topic cards, Recap, End session) do not exist yet. Do not look for them.
 
@@ -20,11 +20,12 @@ All paths are relative to the repo root (`/Users/chrisjun/Acumen AI/app`). Helpe
 ```bash
 .claude/skills/verify-acumen/scripts/launch.sh --port 3010          # seeded with golden fixtures (default)
 .claude/skills/verify-acumen/scripts/launch.sh --port 3010 --seed none   # empty data dir
+.claude/skills/verify-acumen/scripts/launch.sh --port 3011 --hosted      # LH_HOSTED=1 (Acumen hosted mode)
 ```
 
 What it does:
 - Refuses ports 3000-3004 (the owner's standing assignments), an occupied port, and any other `next dev` in this checkout (Next 16 allows one dev server per checkout). It never touches an instance it did not start.
-- Runs `npm run plugins:setup` once if `plugins/*/node_modules` is missing (needs network, about 15 seconds). This is verification scaffolding that stays on disk, ignored by git.
+- Runs `npm run plugins:setup` once if `plugins/drawing-pad/node_modules` is missing (needs network, about 15 seconds). This is verification scaffolding that stays on disk, ignored by git.
 - Creates a scratch data dir and an empty `auth.json` under `.claude/skills/verify-acumen/.run/instances/<port>/`, copies `tests/fixtures/golden-data/` in when seeded, and starts `npm run dev` with `LH_DATA_DIR`, `LH_AUTH_FILE`, `LH_IGNORE_ENV_KEYS=1`, `PORT`.
 - First `next dev` may print a one-time upgrade notice and exit. The launcher retries once by itself.
 - Prints `READY http://localhost:<port>` only when `GET /` and `GET /api/chats` both return 200. Expect 20 to 60 seconds, since `dev` first builds core plugins.
@@ -44,10 +45,10 @@ Read-only. Exit 0 means: the recorded wrapper is alive, the port is owned by a p
 Harness: `puppeteer-core` (already a dependency) driving `/Applications/Google Chrome.app` headless. Override with `CHROME_PATH`. One script covers every mapped feature:
 
 ```bash
-node .claude/skills/verify-acumen/scripts/drive.mjs <home|settings|shortcuts|sessions|graph|all> --port 3010 [--out DIR]
+node .claude/skills/verify-acumen/scripts/drive.mjs <home|settings|shortcuts|sessions|graph|hosted|all> --port 3010 [--out DIR]
 ```
 
-Each feature takes screenshots of the action and the result, asserts end state (DOM, `/api/*`, and files in the scratch data dir), prints `PASS`/`FAIL` lines, writes `result.json`, and exits 1 on any failure. The `sessions` feature renames a seeded chat, so relaunch (fresh seed) before repeating a full run.
+`all` runs every feature except `hosted`, which needs an instance launched with `--hosted` (one instance per checkout, so run the two one after the other). Each feature takes screenshots of the action and the result, asserts end state (DOM, `/api/*`, and files in the scratch data dir), prints `PASS`/`FAIL` lines, writes `result.json`, and exits 1 on any failure. The `sessions` feature renames a seeded chat, so relaunch (fresh seed) before repeating a full run.
 
 For ad-hoc checks write a throwaway script outside the repo that imports the helpers:
 
@@ -58,7 +59,7 @@ await goHome();
 ```
 
 Stable handles (all real, from the source):
-- `data-testid`: `new-session`, `new-session-practice`, `session-search`, `session-row`, `kind-filter-teach|practice|all`, `settings-entry`, `settings-dialog`, `settings-nav-<keys|agent|appearance|graph|keyboard|general|core-plugins|plugins>`, `settings-content`, `home-mode-teach|practice`, `setup-cta-keys`, `open-chain-table`, `chain-table`, `chain-table-search`, `chain-table-close`, `cheat-sheet`, `ctx-rename`, `ctx-delete`, `ctx-export-md`, `session-rename-input`, `problem-card`, `user-message`.
+- `data-testid`: `new-session`, `new-session-practice`, `session-search`, `session-row`, `kind-filter-teach|practice|all`, `settings-entry`, `settings-dialog`, `settings-nav-<keys|agent|appearance|graph|keyboard|general|core-plugins>`, `settings-content`, `home-mode-teach|practice`, `setup-cta-keys`, `open-chain-table`, `chain-table`, `chain-table-search`, `chain-table-close`, `cheat-sheet`, `ctx-rename`, `ctx-delete`, `ctx-export-md`, `session-rename-input`, `problem-card`, `user-message`.
 - ARIA: `input[aria-label="Search sessions"]`, `div[aria-label="What do you want to learn?"]` (the composer), `[aria-label="Open sidebar"]` (its `aria-hidden` is `"false"` only when the sidebar is collapsed).
 - Routes: `/` (graph home), `/chat/new`, `/chat/<id>`, `/settings`. Session open is a client navigation: wait for `location.pathname` to start with `/chat/`. First compile can take 30+ seconds.
 - Keys: `Ctrl+,` settings, `Ctrl+B` sidebar, `Ctrl+G` graph, `?` cheat sheet (blur the composer first, it autofocuses). The app accepts Ctrl or Cmd on every platform.

@@ -19,7 +19,6 @@ const { persistCustomAuth, customAuthState } = await import("../src/server/custo
 const { authorizeFixture } = await import("./helpers/custom-provider-auth.ts");
 const { modelCatalog, catalogContextLimits } = await import("../src/server/model-catalog.ts");
 const { callCost } = await import("../src/server/pricing.ts");
-const { createReadTool } = await import("../src/agent/tools/read.ts");
 const { installCustomProviderSource } = await import("../src/server/custom-provider.ts");
 let requests: { url: string; auth: string | null; body: Record<string, unknown> }[];
 function configure(baseUrl = "http://first/v1", reasoning = false, maxTokens = 512, authMode: "keyless" | "apiKey" = "apiKey") {
@@ -102,13 +101,6 @@ test("actual native encoder preserves USER and tool-result images under missing 
 		assert.ok(!body.includes("image omitted"));
 	}
 	assert.deepEqual(piModels().getModel("custom", "m")!.input, ["text"]);
-});
-test("teacher-bound read returns image without contradictory omission note", async () => {
-	const file = path.join(scratch, "synthetic.png"); fs.writeFileSync(file, Buffer.from(image.data, "base64"));
-	const engine = piEngineForSpec({ provider: "custom", id: "m" });
-	const result = await createReadTool(engine.model).execute("read-1", { path: file });
-	assert.ok(result.content.some((block) => block.type === "image"));
-	assert.ok(!JSON.stringify(result).includes("image will be omitted"));
 });
 test("backend image rejection surfaces once, never retries without images", async () => {
 	globalThis.fetch = async (url, init) => { capture(url, init); return Response.json({ error: { message: "images rejected by backend" } }, { status: 400 }); };

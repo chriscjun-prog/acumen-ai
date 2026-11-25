@@ -32,7 +32,6 @@ import { BACKGROUND_MODEL_ROLES, CACHE_RETENTIONS, COMPACTION_THRESHOLD_FLOOR, C
 import { WRITABLE_TOOL_KEYS } from "../core/pending.ts";
 import { isSearchEngineId, SEARCH_ENGINES } from "../core/search.ts";
 import { isDictationLanguage } from "../core/dictation.ts";
-import { parseFileAccessSettings } from "../core/file-access.ts";
 
 /** Parsed-or-rejected — `ok: false` carries the 400's error message. */
 export type SettingsBodyResult<T> =
@@ -95,15 +94,6 @@ export function parseGeneralSettingsBody(body: unknown): SettingsBodyResult<Gene
 		settings.autoUpdate = raw.autoUpdate;
 	}
 	return { ok: true, settings };
-}
-
-/** claudeCode: explicit app-wide opt-in. Empty section resets to off. */
-export function parseClaudeCodeSettingsBody(body: unknown): SettingsBodyResult<{ enabled?: boolean }> {
-	const raw = asRecord(body);
-	if (!raw) return { ok: false, error: "Invalid JSON body" };
-	if (raw.enabled === undefined) return { ok: true, settings: {} };
-	if (typeof raw.enabled !== "boolean") return { ok: false, error: "enabled must be a boolean" };
-	return { ok: true, settings: { enabled: raw.enabled } };
 }
 
 /** agent.models: only the six known background roles; each override's
@@ -217,14 +207,6 @@ export function parseAgentSettingsBody(body: unknown): SettingsBodyResult<AgentS
 			return { ok: false, error: "graphTools.enabled must be a boolean" };
 		}
 		settings.graphTools = graphTools.enabled === undefined ? {} : { enabled: graphTools.enabled };
-	}
-	if (raw.fileAccess !== undefined) {
-		const parsed = parseFileAccessSettings(raw.fileAccess);
-		if (!parsed.ok) return parsed;
-		if (parsed.settings.folders.some((folder) => folder !== "~" && !folder.startsWith("~/") && !path.isAbsolute(folder))) {
-			return { ok: false, error: "fileAccess.folders must be absolute on the server filesystem (or start with ~/)" };
-		}
-		settings.fileAccess = parsed.settings;
 	}
 	return { ok: true, settings };
 }
@@ -498,7 +480,6 @@ export const SETTINGS_SECTIONS = {
 	compaction: parseCompactionSettingsBody,
 	models: parseModelsSettingsBody,
 	dictation: parseDictationSettingsBody,
-	claudeCode: parseClaudeCodeSettingsBody,
 } as const;
 
 export type SettingsSectionName = keyof typeof SETTINGS_SECTIONS;

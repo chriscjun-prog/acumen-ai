@@ -3,8 +3,6 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute } from "../tool-execute.ts";
 import type { JobRecord } from "../../core/contracts.ts";
 import type { JobStore } from "../../core/ports.ts";
-import { checkLearnerImage } from "./learner-image.ts";
-import { resolveSourcePath } from "./fs-shared.ts";
 
 /**
  * Async sub-agent job tools (vision §2.5; W2/W6 kinds + the pi-model
@@ -24,7 +22,7 @@ export interface JobToolContext {
 	/** Fire the background runner for a fresh job — fire-and-forget. The
 	 *  input rides along because the spawn happens MID-STREAM, before
 	 *  onFinish persists the tool part — a transcript scan would race it. */
-	spawn: (job: JobRecord, input: ResearchInput | DemoInput | VisualInput | PdfInput) => void;
+	spawn: (job: JobRecord, input: ResearchInput | DemoInput | VisualInput) => void;
 	/** Search-provider availability, retained for existing composition seams.
 	 *  Research dispatch does not depend on it: web_fetch is keyless and
 	 *  web_search reports a missing provider as a recoverable tool result. */
@@ -55,24 +53,7 @@ export const visualInputSchema = Type.Object({
 	brief: Type.String({
 		description:
 			"Precise brief for ONE static figure: exactly what it must show — coordinates, labels, proportions, orientation. " +
-			"The maker sees NOTHING else of the lesson; a wrong or vague brief produces a wrong figure. " +
-			"With an image: which features to mark and what each label says.",
-	}),
-	image: Type.Optional(
-		Type.String({
-			description:
-				"Path to one of the learner's image files (jpg, png, gif, webp, bmp) to annotate — the maker draws on top of it " +
-				"instead of drawing from scratch.",
-		}),
-	),
-});
-
-export const pdfInputSchema = Type.Object({
-	path: Type.String({ description: "Path to the learner's PDF (relative or absolute), exactly as they gave it." }),
-	question: Type.String({
-		description:
-			"What you need from the document — the specific content, explanation, or answer to extract and brief. " +
-			"The reader sees NOTHING else of the lesson.",
+			"The maker sees NOTHING else of the lesson; a wrong or vague brief produces a wrong figure.",
 	}),
 });
 
@@ -85,7 +66,7 @@ function dispatch(
 	kind: JobRecord["kind"],
 	toolCallId: string,
 	ack: string,
-	input: ResearchInput | DemoInput | VisualInput | PdfInput,
+	input: ResearchInput | DemoInput | VisualInput,
 ): string {
 	const existing = ctx.jobStore.findJobByToolCallId(ctx.chatId, toolCallId);
 	const job = existing ?? ctx.jobStore.createJob({ kind, chatId: ctx.chatId, toolCallId, input });
@@ -102,9 +83,6 @@ const DEMO_ACK =
 const VISUAL_ACK =
 	"This call is fire-and-forget: continue your turn and keep teaching — do not wait, poll, or mention waiting. " +
 	"The verified figure arrives as a new message when ready and is rendered in the lesson; reference it then.";
-const PDF_ACK =
-	"This call is fire-and-forget: continue your turn and keep teaching — do not wait, poll, or mention waiting. " +
-	"The document brief arrives as a new message when ready; weave it into the lesson and cite its pages.";
 
 const RESEARCH_DESCRIPTION =
 	"Dispatch a background web-research agent: fact verification, current data, or niche specifics you are not certain about. " +
@@ -121,15 +99,8 @@ const VISUAL_DESCRIPTION =
 	"Dispatch a background sub-agent that hand-authors ONE precise SVG figure, renders it, LOOKS at the render, and iterates " +
 	"until correct. Use it for exact spatial pictures auto-layout diagrams can't do: coordinate geometry, number lines, vectors, " +
 	"function plots, physical layouts. For flows/relations/taxonomies write mermaid inline instead. " +
-	"Pass `image` (a learner image file) to have the maker annotate that picture — arrows, outlines, labels — instead. Local image paths follow File access settings; use ls to discover allowed folders. " +
 	"The call is ASYNC and fire-and-forget — it resolves immediately and your turn continues; the verified figure arrives later " +
 	"as a new message.";
-const PDF_DESCRIPTION =
-	"Dispatch a background sub-agent that READS a learner-provided PDF on your behalf (triage, targeted extraction, visual page " +
-	"reading for equations and diagrams) and returns a brief with page citations. Use it when the learner gives you a PDF path " +
-	"and you need its CONTENT for the lesson. The call is ASYNC and fire-and-forget — it resolves immediately and your turn " +
-	"continues; the brief arrives later as a new message. For quick looks at plain text or image files, use the read tool " +
-	"directly instead of dispatching. Local PDF paths follow File access settings; use ls to discover allowed folders.";
 
 /**
  * Per-request job tool registry: each tool closes over the composition root's
@@ -162,25 +133,9 @@ export function jobTools(ctx: JobToolContext): Record<string, AgentTool<any>> {
 			label: "visual",
 			description: VISUAL_DESCRIPTION,
 			parameters: visualInputSchema,
-			// An unusable image path fails the CALL (no job is created), so the
-			// teacher corrects the path in the same turn.
-			execute: serverExecute("visual", visualInputSchema, async (input, { toolCallId, signal }) => {
-				if (!ctx.jobStore.findJobByToolCallId(ctx.chatId, toolCallId) && input.image !== undefined) await checkLearnerImage(input.image);
-				signal?.throwIfAborted();
-				return dispatch(ctx, "visual", toolCallId, VISUAL_ACK, input);
-			}),
-		},
-		pdf: {
-			name: "pdf",
-			label: "pdf",
-			description: PDF_DESCRIPTION,
-			parameters: pdfInputSchema,
-			execute: serverExecute("pdf", pdfInputSchema, (input, { toolCallId }) => {
-				// Admission uses the current boundary; the queued reader checks
-				// again at job start. Preserve raw args/history and replay IDs.
-				if (!ctx.jobStore.findJobByToolCallId(ctx.chatId, toolCallId)) resolveSourcePath(input.path);
-				return dispatch(ctx, "pdf", toolCallId, PDF_ACK, input);
-			}),
+			execute: serverExecute("visual", visualInputSchema, (input, { toolCallId }) =>
+				dispatch(ctx, "visual", toolCallId, VISUAL_ACK, input),
+			),
 		},
 	};
 }
@@ -188,4 +143,3 @@ export function jobTools(ctx: JobToolContext): Record<string, AgentTool<any>> {
 export type ResearchInput = Static<typeof researchInputSchema>;
 export type DemoInput = Static<typeof demoInputSchema>;
 export type VisualInput = Static<typeof visualInputSchema>;
-export type PdfInput = Static<typeof pdfInputSchema>;

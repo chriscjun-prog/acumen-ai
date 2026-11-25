@@ -36,6 +36,10 @@ explain the exact shapes. Neither requires importing private app runtime modules
 The primary source-development workflow is to **clone into the app's plugins directory
 and build there**. No LearnHarness repository clone is required.
 
+> **Acumen:** the hosted app does not load Community plugins, and Settings has no
+> Community plugins page. The steps below describe upstream LearnHarness; Acumen's own
+> plugins ship as Core plugins (`core-plugins.json`).
+
 1. Open **Settings → Community plugins** and copy the plugins directory path.
 2. Clone the plugin's repository into `<plugins-directory>/<plugin-id>`. The folder
    name must match `id` in its manifest, which may differ from the repository name.
@@ -62,7 +66,7 @@ explains agent setup. The included SDK works without a LearnHarness checkout; pl
 build tools/dependencies are installed separately.
 
 Start with **Hello** for the smallest plugin. Then use [the example reading routes](plugin-examples.md)
-to explore **UI Showcase**, **Drawing Pad**, **Coding Questions**, **Flashcards** and
+to explore **UI Showcase**, **Drawing Pad** and
 **Rich Code Blocks**. The skill includes their actual source projects, not parallel
 example implementations. Managed Agent and Teaching Extension are focused recipes for
 capabilities the larger projects do not demonstrate as directly.
@@ -147,14 +151,13 @@ paths into source or data. Malformed/incompatible packages are reported without 
   development registration, legacy-layout fallback, or hot code replacement.
 
 Core and community plugins use the same APIs, but have separate code/data locations.
-The app ships Flashcards, Coding Questions, Drawing Pad and Rich Code Blocks as flat
+The app ships Drawing Pad and Rich Code Blocks as flat
 built packages in app `core-plugins/<id>/`, loaded directly without a user-data code
 copy. Their writable settings/records live in `<learning data>/core-plugin-data/<id>/`.
 Always use `ctx.directory` for code and `ctx.dataDirectory` for writable records; do not
 infer one from the other. Core plugins update with the app and are managed in
-**Settings → Core plugins**; all four start disabled, existing explicit choices survive
-updates, and disabling never deletes data. Their IDs (`flashcards`, `coding-questions`,
-`drawing-pad`, `rich-code-blocks`) are reserved even if a core package is broken/missing.
+**Settings → Core plugins**; all start disabled, existing explicit choices survive
+updates, and disabling never deletes data. Their IDs (`drawing-pad`, `rich-code-blocks`) are reserved even if a core package is broken/missing.
 Conflicting community folders are skipped with a diagnostic and are not modified.
 
 Repository source stays in `plugins/`. `npm run plugins:build-core` builds the selected

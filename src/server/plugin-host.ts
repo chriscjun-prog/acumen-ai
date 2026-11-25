@@ -36,6 +36,10 @@ export function isPluginHostError(error: unknown): error is { status: number; me
 
 export interface PluginHostDependencies {
 	directory: string;
+	/** Discover community packages under `directory`. Default true (tests use
+	 *  temporary community fixtures). Acumen's server passes false: no
+	 *  third-party code is ever discovered or loaded. */
+	community?: boolean;
 	/** App-owned flat built packages and a separate writable data root. */
 	core?: { directory: string; dataDirectory: string; ids: readonly string[] };
 	appVersion: string;
@@ -350,7 +354,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 	async function discover(state: State): Promise<void> {
 		const installationErrors = deps.installationErrors ?? {};
 		const failed = (id: string) => Object.hasOwn(installationErrors, id);
-		const communityIds = fs.readdirSync(/* turbopackIgnore: true */ directory).filter(id => {
+		const communityIds = deps.community === false ? [] : fs.readdirSync(/* turbopackIgnore: true */ directory).filter(id => {
 			const stat = fs.lstatSync(path.join(/* turbopackIgnore: true */ directory, id));
 			return stat.isDirectory() || stat.isSymbolicLink();
 		});
@@ -393,8 +397,10 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		assertOpen();
 		if (initialized) return;
 		const state = readState(stateFile); // Never hide corrupt/future state or execute code first.
-		fs.mkdirSync(directory, { recursive: true });
-		if (!fs.lstatSync(directory).isDirectory() || fs.lstatSync(directory).isSymbolicLink()) throw new Error("Unsafe plugins directory");
+		if (deps.community !== false) {
+			fs.mkdirSync(directory, { recursive: true });
+			if (!fs.lstatSync(directory).isDirectory() || fs.lstatSync(directory).isSymbolicLink()) throw new Error("Unsafe plugins directory");
+		}
 		await discover(state);
 		initialized = true; change();
 	}

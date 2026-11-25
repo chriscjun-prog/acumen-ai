@@ -66,7 +66,6 @@ import {
 	MODEL_SLOTS,
 	SEARCH_ENGINES,
 	resolveSettings,
-	isFileAccessFolder,
 	type AgentSettings,
 	type CompactionSettings,
 	type GraphSettings,
@@ -81,18 +80,19 @@ import { SettingsGroup, SettingsRow, SettingsMenuTrigger, Toggle, CommitInput } 
 import { ModelMenuList, ThinkingMenuList } from "./model-menu";
 import { ChatGPTBackgroundAccess } from "./chatgpt-connection";
 import { NativeSubscriptionBackgroundAccess } from "./subscription-connections";
+import { useHosted } from "@/components/hosted";
 
 /** One slot's display identity — the tier's roster as the row hint rides
  *  with the resolved default (owner: the hint ALWAYS names the default). */
 const SLOT_META: Record<ModelSlotName, { label: string; roster: string }> = {
 	strong: { label: "Strong", roster: "The main model for your sessions" },
 	cheap: { label: "Cheap", roster: "The assistants that research, build demos, and grade your work" },
-	vision: { label: "Vision", roster: "The assistants that draw and read PDFs" },
+	vision: { label: "Vision", roster: "The assistant that draws figures" },
 };
 
 /** The owner's final toggleable-tool list (confirm with the user before
  *  changing — the Teacher stream settled this 2026-09-19). */
-export const TOGGLE_TOOLS = ["research", "demo", "visual", "pdf"] as const;
+export const TOGGLE_TOOLS = ["research", "demo", "visual"] as const;
 
 const THINKING_LEVELS: readonly ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
@@ -112,30 +112,6 @@ type PromptRow = SegmentInfo & { usageHint?: string };
  *  Pure — exported for tests. */
 export function composeTool(agent: AgentSettings | undefined, id: string, on: boolean): AgentSettings {
 	return { ...agent, tools: { ...agent?.tools, [id]: on } };
-}
-
-/** A file-access folder entry the server will accept: absolute (POSIX or
- *  Windows drive/UNC) or "~"-anchored. Pure — exported for tests. */
-export function isFolderEntry(folder: string): boolean { return isFileAccessFolder(folder); }
-
-/** The switch changes ONLY restriction, never discards saved folders. */
-export function composeFileRestriction(agent: AgentSettings | undefined, restricted: boolean): AgentSettings {
-	return { ...agent, fileAccess: { restricted, folders: agent?.fileAccess?.folders ?? [] } };
-}
-
-/** Compose: add one allowed folder (trimmed; duplicates and invalid entries
- *  are no-ops). Pure — exported for tests. */
-export function composeAddFolder(agent: AgentSettings | undefined, folder: string): AgentSettings {
-	const next = folder.trim();
-	const folders = agent?.fileAccess?.folders ?? [];
-	const restricted = agent?.fileAccess?.restricted ?? false;
-	if (!isFolderEntry(next) || folders.includes(next)) return { ...agent, fileAccess: { restricted, folders } };
-	return { ...agent, fileAccess: { restricted, folders: [...folders, next] } };
-}
-
-/** Removing the last folder NEVER changes the restriction switch. */
-export function composeRemoveFolder(agent: AgentSettings | undefined, folder: string): AgentSettings {
-	return { ...agent, fileAccess: { restricted: agent?.fileAccess?.restricted ?? false, folders: (agent?.fileAccess?.folders ?? []).filter((f) => f !== folder) } };
 }
 
 /** Parse the numeric draft and compose the WHOLE agent section. Empty
@@ -342,7 +318,6 @@ function MenuTrigger({
 
 export function AgentSection({
 	agent,
-	fileAccessError,
 	models,
 	graph,
 	compaction,
@@ -351,7 +326,6 @@ export function AgentSection({
 	onCompactionChange,
 }: {
 	agent: AgentSettings | undefined;
-	fileAccessError?: string | null;
 	/** The `models` section (slot pins — engine-level, PUT /api/settings/models). */
 	models: ModelsSettings | undefined;
 	/** The `graph` section — READ ONLY here: the graphTools row composes its
@@ -372,11 +346,12 @@ export function AgentSection({
 	const catalog = body?.models;
 	const slots = body?.slots;
 	/** The live search state (/api/search) — the row's reason line. */
-	const [folderInput, setFolderInput] = useState("");
-	const [folderError, setFolderError] = useState<string | null>(null);
 	const [search, setSearch] = useState<{ available: boolean; engine: string | null; reason: string } | null>(null);
 	/** Which search engines have a key (/api/keys) — the no-keys-anywhere
 	 *  state grays the row; per-engine marks ride the menu rows. */
+	// Hosted mode: no prompt overrides and no search-engine choice (both are
+	// ours, server-side); their routes are refused, so never fetch them.
+	const hosted = useHosted();
 	const [engineKeys, setEngineKeys] = useState<Partial<Record<SearchEngineId, boolean>>>({});
 	const [prompts, setPrompts] = useState<PromptView | null>(null);
 	const [openSegment, setOpenSegment] = useState<string | null>(null);
@@ -404,11 +379,12 @@ export function AgentSection({
 	 *  a remount. Keeps the last-good view on a failed re-read (the
 	 *  initial mount fetch below owns the loading/null state). */
 	const readPrompts = useCallback(() => {
+		if (hosted) return;
 		fetch("/api/settings/prompts")
 			.then((r) => r.json())
 			.then((body: PromptView) => setPrompts(body))
 			.catch(() => {});
-	}, []);
+	}, [hosted]);
 
 	// The shared catalog seeds the first frame and refreshes per mount and
 	// keys/models signal. Settings props still own saved selections/levels.
@@ -421,6 +397,7 @@ export function AgentSection({
 	});
 
 	useEffect(() => {
+		if (hosted) return;
 		fetch("/api/settings/prompts")
 			.then((r) => r.json())
 			.then((body: PromptView) => setPrompts(body))
@@ -435,7 +412,7 @@ export function AgentSection({
 				setEngineKeys(present);
 			})
 			.catch(() => {});
-	}, []);
+	}, [hosted]);
 
 	// The reason line re-reads /api/search AFTER an engine write lands —
 	// the write updates the `agent` prop (the dialog's record mirror), so
@@ -693,7 +670,7 @@ export function AgentSection({
 								ref={thisMenuOpen ? menuAnchorRef : undefined}
 								className={`relative flex items-center gap-2 ${advancedModels ? "shrink-0" : ""}`}
 							>
-								{slot !== "strong" && <><ChatGPTBackgroundAccess provider={coord?.provider} /><NativeSubscriptionBackgroundAccess provider={coord?.provider} /></>}
+								{slot !== "strong" && !hosted && <><ChatGPTBackgroundAccess provider={coord?.provider} /><NativeSubscriptionBackgroundAccess provider={coord?.provider} /></>}
 								<MenuTrigger
 									value={modelId ? prettyModel(modelId) : ""}
 									hint={modelId ? `${provider}:${modelId}` : undefined}
@@ -761,7 +738,7 @@ export function AgentSection({
 											}}
 											footer={
 												catalog && catalog.length === 0
-													? "No models — add a provider key in Keys"
+													? hosted ? "No models available" : "No models — add a provider key in Keys"
 													: "Runs every agent of this tier"
 											}
 										/>
@@ -906,49 +883,7 @@ export function AgentSection({
 						/>
 					</SettingsRow>
 				))}
-				{(() => {
-					const folders = agent?.fileAccess?.folders ?? [];
-					const restricted = Boolean(fileAccessError) || agent?.fileAccess?.restricted === true;
-					const effectiveAgent = fileAccessError ? { ...agent, fileAccess: { restricted: true, folders } } : agent;
-					const addFolder = () => {
-						const next = folderInput.trim();
-						if (!isFolderEntry(next)) { setFolderError("Enter an absolute path or ~/folder."); return; }
-						if (!folders.includes(next)) onSectionChange(composeAddFolder(effectiveAgent, next));
-						setFolderInput("");
-						setFolderError(null);
-					};
-					return (
-						<div data-testid="file-access-row" className="flex flex-col gap-2">
-							<SettingsRow label="File access" hint={!restricted
-								? "Broad local source access, except protected locations"
-								: folders.length ? "Only listed folders and subfolders."
-									: "Restricted: no folders allowed. Add a folder to enable access."}>
-								<div className="flex items-center gap-2 text-xs">
-									<span>Restrict to listed folders</span>
-									<Toggle checked={restricted} label="Restrict to listed folders" onChange={(on) => onSectionChange(composeFileRestriction(effectiveAgent, on))} />
-								</div>
-							</SettingsRow>
-							{fileAccessError && <p role="alert" data-testid="file-access-config-error" className="text-xs text-error">{fileAccessError}</p>}
-							<div className="flex gap-2 pl-3">
-								<input value={folderInput} aria-label="Allowed folder path" data-testid="file-access-add" placeholder="Absolute path or ~/folder"
-									onChange={(event) => { setFolderInput(event.target.value); setFolderError(null); }}
-									onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addFolder(); } }}
-									className="min-w-0 flex-1 rounded-sm border border-border bg-background px-2 py-1 font-ui text-xs" />
-								<button type="button" data-testid="file-access-add-button" disabled={!folderInput.trim()} onClick={addFolder} className="rounded-sm border border-border px-2 text-xs disabled:opacity-40">Add folder</button>
-							</div>
-							{folderError && <p role="alert" data-testid="file-access-input-error" className="pl-3 text-xs text-error">{folderError}</p>}
-							{folders.map((folder) => (
-								<div key={folder} data-testid="file-access-folder" className="flex items-center justify-between gap-4 pl-3 text-xs">
-									<span title={folder} className="min-w-0 truncate font-ui text-muted-foreground">{folder}</span>
-									<button type="button" aria-label={`Remove ${folder}`} data-testid="file-access-remove"
-										onClick={() => onSectionChange(composeRemoveFolder(effectiveAgent, folder))}
-										className="rounded-sm px-1.5 text-muted-foreground hover:text-foreground">Remove</button>
-								</div>
-							))}
-						</div>
-					);
-				})()}
-				{(() => {
+				{!hosted && (() => {
 					const engine = agent?.search?.engine ?? null;
 					const anyKey = SEARCH_ENGINES.some(({ id }) => engineKeys[id] === true);
 					const open = openMenu?.target === "search";
@@ -1039,6 +974,7 @@ export function AgentSection({
 				</SettingsRow>
 			</SettingsGroup>
 
+			{!hosted && (
 			<SettingsGroup label="System prompts" testid="group-prompts">
 				{prompts === null ? (
 					<p className="text-xs text-muted-foreground/70">Loading prompt segments…</p>
@@ -1059,6 +995,7 @@ export function AgentSection({
 					</div>
 				)}
 			</SettingsGroup>
+			)}
 		</>
 	);
 }

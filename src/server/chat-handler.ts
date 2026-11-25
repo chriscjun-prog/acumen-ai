@@ -28,8 +28,6 @@ import {
 	unregisterLiveAgent,
 } from "./jobs.ts";
 import { runPiTurn } from "./pi/ui-stream.ts";
-import { setFileAccessPolicy } from "../agent/tools/file-access.ts";
-import { fileAccessPolicy } from "./file-access.ts";
 import { collectToolCallIds } from "./pi/call-ids.ts";
 import { providerEventNote } from "../agent/provider-events.ts";
 import { effectiveSettings, stores } from "./stores.ts";
@@ -77,6 +75,7 @@ import {
 } from "../core/input-events.ts";
 import { steerDelivered } from "../core/contracts.ts";
 import type {CallUsage} from "../core/contracts.ts";
+import { hostedMode } from "../core/hosted.ts";
 
 /**
  * One chat turn over the server-owned native record. Framework-free (plain
@@ -175,10 +174,6 @@ function retentionForSlot(slot: ModelSlotName) {
 }
 
 setJobRespawn((jobId) => void jobRunner.runJob(jobId));
-// The learner-filesystem policy (file-access wave): every tool registry is
-// built in this composition root, so the seam is installed here — the
-// tools read it fresh per call (allowed folders + the app's private paths).
-setFileAccessPolicy(fileAccessPolicy);
 
 /** The route-facing entry: parse {chatId, input} and run one turn. */
 export async function handleChatRequest(
@@ -724,7 +719,8 @@ export async function handleChatInput(
 		// The prompt-override switches (P2, 2026-09-19): same resolution
 		// point as the tool delta — the agent layer composes the system
 		// prompt fresh per turn, swapping in any enabled override segments.
-		promptSwitches: effective.agent.prompts,
+		// Hosted mode (LH_HOSTED=1) ignores overrides: source prompts only.
+		promptSwitches: hostedMode() ? {} : effective.agent.prompts,
 	};
 	// PRACTICE BRANCH (owner design, 2026-10-04): a kind:"practice"
 	// session builds the practitioner from turn 1 — no prober→teacher

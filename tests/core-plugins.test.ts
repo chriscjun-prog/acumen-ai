@@ -72,6 +72,29 @@ test("reserved IDs cannot be shadowed even with missing/invalid core code; confl
 	assert.deepEqual(f.host.conflicts().map(p => p.id), ["missing"]);
 });
 
+test("community: false never discovers, conflicts with, or creates the community directory while core plugins still list", async t => {
+	const f = fixture(t); f.pkg("official", "core");
+	const planted = f.pkg("planted", "community", "throw Error('community code evaluated')");
+	f.pkg("official", "community", "throw Error('shadow code evaluated')");
+	const host = createPluginHost({ ...f.deps, community: false }); t.after(() => host.dispose());
+	await host.initialize();
+	assert.deepEqual(host.list().map(p => [p.id, p.origin]), [["missing", "core"], ["official", "core"]]);
+	assert.deepEqual(host.conflicts(), []);
+	await assert.rejects(host.setEnabled("planted", true), /Unknown plugin/);
+	await host.refresh();
+	assert.deepEqual(host.list().map(p => p.id), ["missing", "official"]);
+	assert.deepEqual(host.conflicts(), []);
+	assert.equal(fs.existsSync(path.join(planted, "data")), false);
+	await host.setEnabled("official", true);
+	assert.equal(host.list().find(p => p.id === "official")!.status, "active");
+
+	const absent = path.join(f.root, "fresh", "plugins");
+	const fresh = createPluginHost({ ...f.deps, directory: absent, community: false }); t.after(() => fresh.dispose());
+	await fresh.initialize();
+	assert.deepEqual(fresh.list().map(p => p.id), ["missing", "official"]);
+	assert.equal(fs.existsSync(absent), false, "the community directory is never created");
+});
+
 test("core provenance/configuration is captured, and replacing the core root with a symlink revokes assets", async t => {
 	const f = fixture(t); const code = f.pkg("official", "core"), data = f.core.dataDirectory, root = f.core.directory;
 	f.core.ids.splice(0, f.core.ids.length, "impostor"); f.core.directory = path.join(f.root, "wrong-code"); f.core.dataDirectory = path.join(f.root, "wrong-data");

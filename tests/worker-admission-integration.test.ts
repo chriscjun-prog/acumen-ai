@@ -26,7 +26,6 @@ globalThis.fetch = async () => { throw new Error("CLOSED: unexpected network req
 const { configureWorkerRequestAdmission } = await import("../src/agent/worker-request-admission.ts");
 const { runSubagent } = await import("../src/agent/subagents/pi-run.ts");
 const { runVisualMaker } = await import("../src/agent/subagents/visual-maker.ts");
-const { runPdfReaderAgent } = await import("../src/agent/subagents/pdf-reader.ts");
 const { createTeacherAgent, createProberAgent, createPracticeAgent } = await import("../src/agent/teacher-agent.ts");
 const { kickCompaction, awaitCompaction } = await import("../src/server/compaction.ts");
 const { activeCompactionOf, newUserMessage } = await import("../src/core/index.ts");
@@ -172,18 +171,18 @@ test("shared injected engine: each request releases before tools, and continuati
 	assert.equal(usage, 3, "money channel still sees one admitted step per request");
 });
 
-test("raw PDF + visual loops share request admission with the native worker runner", { timeout: 8_000 }, async () => {
+test("raw visual loops share request admission with each other and the native worker runner", { timeout: 8_000 }, async () => {
 	configureWorkerRequestAdmission(() => 1);
 	const gate = deferred(), entered = deferred();
-	let active = 0, peak = 0, visualCalls = 0, nativeCalls = 0, pdfUsage = 0, visualUsage = 0;
+	let active = 0, peak = 0, visualCalls = 0, nativeCalls = 0, heldUsage = 0, visualUsage = 0;
 	const observed = (onCall: () => void, hold?: Promise<void>) => scripted([async () => {
 		onCall(); active++; peak = Math.max(peak, active);
 		try { await hold; return answer(); } finally { active--; }
 	}]);
-	const pdf = runPdfReaderAgent({ path: path.join(import.meta.dirname, "fixtures/sample-3page.pdf"), question: "Synthetic?" }, {
-		engine: observed(() => entered.resolve(), gate.promise), headless, maxIterations: 1, onUsage: () => { pdfUsage++; },
+	const held = runVisualMaker({ brief: "Synthetic held" }, {
+		engine: observed(() => entered.resolve(), gate.promise), headless, maxIterations: 1, onUsage: () => { heldUsage++; },
 	});
-	const work: Promise<unknown>[] = [pdf];
+	const work: Promise<unknown>[] = [held];
 	try {
 		await entered.promise;
 		work.push(runVisualMaker({ brief: "Synthetic" }, { engine: observed(() => { visualCalls++; }), headless, maxIterations: 1, onUsage: () => { visualUsage++; } }));
@@ -196,7 +195,7 @@ test("raw PDF + visual loops share request admission with the native worker runn
 		assert.equal(peak, 1);
 		assert.equal(visualCalls, 1);
 		assert.equal(nativeCalls, 1);
-		assert.equal(pdfUsage, 1);
+		assert.equal(heldUsage, 1);
 		assert.equal(visualUsage, 1);
 	} finally { gate.resolve(); await Promise.allSettled(work); }
 });

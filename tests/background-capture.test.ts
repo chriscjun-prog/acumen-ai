@@ -33,7 +33,6 @@ const { streamSimple } = await import("@earendil-works/pi-ai/api/openai-completi
 const { createFauxCore, fauxAssistantMessage, fauxText, fauxToolCall } = await import("@earendil-works/pi-ai");
 const model = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "../node_modules/@earendil-works/pi-ai/dist/providers/data/nvidia.json"), "utf8"))["openai-completions"]["chat:deepseek-ai/deepseek-v4.1-flash"] as Model<"openai-completions">;
 const identity = { provider: model.provider, id: model.id, api: model.api };
-const { runPdfReaderAgent } = await import("../src/agent/subagents/pdf-reader.ts");
 const { runVisualMaker } = await import("../src/agent/subagents/visual-maker.ts");
 const { createCanvas } = await import("@napi-rs/canvas");
 const fixturePng = createCanvas(8, 8).toBuffer("image/png");
@@ -281,30 +280,22 @@ test("unselected background roles produce no captures while running normally", a
 	assert.deepEqual(fs.readdirSync(dir), []);
 });
 
-for (const role of ["pdfReader", "visualMaker"] as const) {
+for (const role of ["visualMaker"] as const) {
 	for (const selection of [role, "all", "auditor"]) {
 		test(`${role} actual entrypoint honors ${selection} and records its rendered-image session`, async (t) => {
 			const dir = setup(t, selection);
 			const faux = createFauxCore({});
 			const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"></svg>';
 			faux.setResponses([
-				fauxAssistantMessage(role === "pdfReader"
-					? [fauxToolCall("pdf_render", { pages: "1" }, { id: "render" })]
-					: [fauxToolCall("write_svg", { svg }, { id: "write" }), fauxToolCall("render_svg", {}, { id: "render" })], { stopReason: "toolUse" }),
+				fauxAssistantMessage([fauxToolCall("write_svg", { svg }, { id: "write" }), fauxToolCall("render_svg", {}, { id: "render" })], { stopReason: "toolUse" }),
 				fauxAssistantMessage([fauxText(`FINAL_${role}_REPLY`)]),
 			]);
 			const engine = { model: faux.getModel(), streamFn: faux.streamSimple };
 			let calls = 0;
 			const opts = { engine, headless, chatId: `fixture_${role}`, onUsage: () => { calls++; } };
-			if (role === "pdfReader") {
-				const result = await runPdfReaderAgent({ path: path.join(import.meta.dirname, "fixtures/sample-3page.pdf"), question: "Synthetic figure?" }, opts);
-				assert.equal(result.brief, "FINAL_pdfReader_REPLY");
-				assert.deepEqual(result.pagesRead, [1]);
-			} else {
-				const result = await runVisualMaker({ brief: "Synthetic figure." }, opts);
-				assert.equal(result.svg, svg);
-				assert.equal(result.notes, "FINAL_visualMaker_REPLY");
-			}
+			const result = await runVisualMaker({ brief: "Synthetic figure." }, opts);
+			assert.equal(result.svg, svg);
+			assert.equal(result.notes, "FINAL_visualMaker_REPLY");
 			assert.equal(calls, 2, "Instrumentation never adds model calls");
 			if (selection === "auditor") { assert.deepEqual(fs.readdirSync(dir), []); return; }
 			const record = readCapture(dir);
@@ -314,7 +305,7 @@ for (const role of ["pdfReader", "visualMaker"] as const) {
 			assert.equal(record.request.format, "context");
 			assert.ok(record.request.payload.messages.some((message: { role: string; content: { type: string }[] }) =>
 				message.role === "user" && Array.isArray(message.content) && message.content.some((part) => part.type === "image")));
-			assert.match(JSON.stringify(record.request.payload), role === "pdfReader" ? /pdf_render/ : /render_svg/);
+			assert.match(JSON.stringify(record.request.payload), /render_svg/);
 			assert.match(JSON.stringify(record.response), new RegExp(`FINAL_${role}_REPLY`));
 			assert.equal(record.error, null);
 			assert.ok(record.finishedAt >= record.startedAt);
@@ -323,9 +314,7 @@ for (const role of ["pdfReader", "visualMaker"] as const) {
 	test(`${role} actual entrypoint retains provider failures`, async (t) => {
 		const dir = setup(t, role);
 		const opts = { engine: fakeEngine(true), headless };
-		const result = role === "pdfReader"
-			? await runPdfReaderAgent({ path: path.join(import.meta.dirname, "fixtures/sample-3page.pdf"), question: "Fixture?" }, opts)
-			: await runVisualMaker({ brief: "Fixture" }, opts);
+		const result = await runVisualMaker({ brief: "Fixture" }, opts);
 		assert.match(JSON.stringify(result), /waiting for response headers/);
 		const record = readCapture(dir);
 		assert.equal(record.request.turn, 2);

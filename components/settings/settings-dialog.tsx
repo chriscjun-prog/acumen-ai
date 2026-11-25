@@ -33,7 +33,7 @@ import {
 	type ReactNode,
 	type RefObject,
 } from "react";
-import { BotIcon, KeyIcon, KeyboardIcon, PaletteIcon, PlugIcon, PuzzleIcon, SettingsIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
+import { BotIcon, KeyIcon, KeyboardIcon, PaletteIcon, PlugIcon, SettingsIcon, WaypointsIcon, type LucideIcon } from "lucide-react";
 import { HostDialog } from "@/components/host-dialog";
 import { useInteractionLayers, type CloseOutcome } from "@/components/interaction-layers";
 import {
@@ -56,6 +56,7 @@ import { Hint } from "@/components/ui/hint";
 import { AppearanceSection, GraphSection } from "./appearance-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
 import { PluginsSection } from "./plugins-section.tsx";
+import { useHosted } from "@/components/hosted";
 import { PluginSettingsPage } from "./plugin-settings-page.tsx";
 import { usePlugins } from "@/components/plugins";
 import { ChatGPTUIProvider } from "./chatgpt-connection.tsx";
@@ -72,7 +73,7 @@ const SECTIONS = [
 	{ id: "keyboard", label: "Keyboard", icon: KeyboardIcon, hint: "Stored on this device" },
 	{ id: "general", label: "General", icon: SettingsIcon },
 ] as const;
-type SectionId = (typeof SECTIONS)[number]["id"] | "plugins" | "core-plugins" | `plugin:${string}`;
+type SectionId = (typeof SECTIONS)[number]["id"] | "core-plugins" | `plugin:${string}`;
 
 /** `open(section?, row?)` — the optional ROW deep-links into the Keys
  *  section with that row unfolded (zero-keys wave: the dictation error's
@@ -86,8 +87,7 @@ interface SettingsWriteOrder {
 	issued: number;
 	acknowledged: number;
 	record?: UserSettings;
-	fileAccessError?: string | null;
-	listeners: Set<(record: UserSettings, fileAccessError: string | null) => void>;
+	listeners: Set<(record: UserSettings) => void>;
 }
 const WriteOrderContext = createContext<RefObject<SettingsWriteOrder> | null>(null);
 
@@ -186,6 +186,10 @@ export function SettingsDialogBody({
 	initialRow?: string | null;
 }) {
 	const { onAppearanceChange } = useAppearance();
+	// Hosted mode has no Providers section: any request for it (the default
+	// open, an "add a key" deep link) lands on Agent instead.
+	const hosted = useHosted();
+	const startSection: SectionId = hosted && initialSection === "keys" ? "agent" : initialSection;
 	const inheritedWriteOrder = useContext(WriteOrderContext);
 	const standaloneWriteOrder = useRef<SettingsWriteOrder>({ issued: 0, acknowledged: 0, listeners: new Set() });
 	const writeOrder = inheritedWriteOrder ?? standaloneWriteOrder;
@@ -194,7 +198,6 @@ export function SettingsDialogBody({
 		undefined,
 	);
 	const [error, setError] = useState<string | null>(null);
-	const [fileAccessError, setFileAccessError] = useState<string | null>(null);
 	// MenuShell open-count — drives the content column's scroll lock.
 	const [openMenus, setOpenMenus] = useState(0);
 	const contentRef = useRef<HTMLDivElement | null>(null);
@@ -227,15 +230,15 @@ export function SettingsDialogBody({
 			window.removeEventListener(MENU_CLOSE_EVENT, onClose);
 		};
 	}, []);
-	const [active, setActive] = useState<SectionId>(initialSection);
+	const [active, setActive] = useState<SectionId>(startSection);
 	// A deep-link fired while the dialog is ALREADY open (first exercised by
 	// the wave-6 embedding picker's "Add a provider key first…" link — the
 	// picker itself died with wave 7, the mechanism is general) changes
 	// initialSection under our feet — follow it, or the link silently does
 	// nothing.
 	useEffect(() => {
-		setActive(initialSection);
-	}, [initialSection, navigationRequest]);
+		setActive(startSection);
+	}, [startSection, navigationRequest]);
 
 	const enabledPlugins = snapshot.plugins.filter(plugin => plugin.info.enabled);
 	const activePluginId = active.startsWith("plugin:") ? active.slice("plugin:".length) : null;
@@ -243,15 +246,15 @@ export function SettingsDialogBody({
 	// Keep a deep link pending while discovery loads. Once discovery settles,
 	// disabled/uninstalled destinations return to management, never stale DOM.
 	const missingPlugin = activePluginId !== null && !activePlugin && !snapshot.loading;
-	const management = snapshot.plugins.find(plugin => plugin.info.id === activePluginId)?.info.origin === "core" ? "core-plugins" : "plugins";
+	// Acumen: community plugins are not loaded, so management is always Core plugins.
+	const management = "core-plugins";
 	useEffect(() => {
 		if (missingPlugin) setActive(management);
 	}, [missingPlugin, management]);
 	const selected = missingPlugin ? management : active;
 	const navSections: { id: SectionId; label: string; icon?: LucideIcon }[] = [
-		...SECTIONS,
+		...SECTIONS.filter(section => !(hosted && section.id === "keys")),
 		{ id: "core-plugins", label: "Core plugins", icon: PlugIcon },
-		{ id: "plugins", label: "Community plugins", icon: PuzzleIcon },
 		...enabledPlugins.map(plugin => ({ id: `plugin:${plugin.info.id}` as const, label: plugin.info.manifest?.name ?? plugin.info.id })),
 	];
 
@@ -259,9 +262,8 @@ export function SettingsDialogBody({
 	// acknowledged snapshot to whichever Settings instance is mounted now.
 	useEffect(() => {
 		const authority = writeOrder.current;
-		const apply = (record: UserSettings, fileAccessError: string | null) => {
+		const apply = (record: UserSettings) => {
 			setRecord(record);
-			setFileAccessError(fileAccessError);
 		};
 		authority.listeners.add(apply);
 		return () => { authority.listeners.delete(apply); };
@@ -273,18 +275,17 @@ export function SettingsDialogBody({
 		const authority = writeOrder.current;
 		const acknowledgedAtRead = authority.acknowledged;
 		let alive = true;
-		const applyLoaded = (loaded: UserSettings | null, fileAccessError: string | null = null) => {
+		const applyLoaded = (loaded: UserSettings | null) => {
 			if (!alive) return;
 			const unchanged = authority.acknowledged === acknowledgedAtRead;
 			setRecord(unchanged ? loaded : authority.record ?? loaded);
-			setFileAccessError(unchanged ? fileAccessError : authority.fileAccessError ?? null);
 		};
 		fetch("/api/settings")
 			.then((r) =>
 				r.ok ? r.json() : Promise.reject(new Error(`status ${r.status}`)),
 			)
-			.then((body: { settings: UserSettings | null; fileAccessError?: string }) =>
-				applyLoaded(body.settings ?? { version: CURRENT_SETTINGS_VERSION }, body.fileAccessError ?? null),
+			.then((body: { settings: UserSettings | null }) =>
+				applyLoaded(body.settings ?? { version: CURRENT_SETTINGS_VERSION }),
 			)
 			.catch(() => applyLoaded(null));
 		return () => { alive = false; };
@@ -315,7 +316,7 @@ export function SettingsDialogBody({
 				}
 				// Only the acknowledged record is canonical: never substitute the
 				// request body, including when normalization leaves the old value.
-				const reply = (await res.json().catch(() => null)) as { settings?: UserSettings; fileAccessError?: string } | null;
+				const reply = (await res.json().catch(() => null)) as { settings?: UserSettings } | null;
 				const stored = reply?.settings;
 				if (!stored || typeof stored !== "object" || Array.isArray(stored) || stored.version !== 1 ||
 					!stored[section] || typeof stored[section] !== "object" || Array.isArray(stored[section])) {
@@ -325,8 +326,7 @@ export function SettingsDialogBody({
 				if (ticket >= writeOrder.current.acknowledged) {
 					writeOrder.current.acknowledged = ticket;
 					writeOrder.current.record = stored;
-					writeOrder.current.fileAccessError = reply?.fileAccessError ?? null;
-					for (const apply of writeOrder.current.listeners) apply(stored, writeOrder.current.fileAccessError);
+					for (const apply of writeOrder.current.listeners) apply(stored);
 					// Every accepted response is a full canonical record, including
 					// appearance saved by an earlier, still-pending section request.
 					onAppearanceChange(stored.appearance);
@@ -405,7 +405,7 @@ export function SettingsDialogBody({
 								{s.icon && <s.icon aria-hidden="true" focusable="false" className="size-3.5 shrink-0" />}
 								<span className="min-w-0">{s.label}</span>
 							</button>
-							{s.id === "plugins" && <hr className="my-2 border-border" />}
+							{s.id === "core-plugins" && <hr className="my-2 border-border" />}
 						</div>
 					))}
 				</nav>
@@ -421,7 +421,7 @@ export function SettingsDialogBody({
 					className="min-w-0 flex-1 overflow-y-auto"
 					data-testid="settings-content"
 				>
-					{error && !activePluginId && selected !== "plugins" && selected !== "core-plugins" && (
+					{error && !activePluginId && selected !== "core-plugins" && (
 						<p
 							role="alert"
 							className="m-4 rounded-sm border border-error/40 px-3 py-2 text-xs text-error"
@@ -430,7 +430,7 @@ export function SettingsDialogBody({
 							{error}
 						</p>
 					)}
-					{selected === "plugins" || selected === "core-plugins" ? <PluginsSection origin={selected === "core-plugins" ? "core" : "community"} onOpenSettings={pluginId => setActive(`plugin:${pluginId}`)} />
+					{selected === "core-plugins" ? <PluginsSection onOpenSettings={pluginId => setActive(`plugin:${pluginId}`)} />
 						: activePlugin ? <PluginSettingsPage key={`${activePlugin.info.id}/${activePlugin.info.revision}`} plugin={activePlugin} />
 							: activePluginId !== null ? <p role="status" className="px-6 py-5 text-xs text-muted-foreground">Loading plugins…</p>
 								: record === undefined ? (
@@ -456,7 +456,7 @@ export function SettingsDialogBody({
 									/>
 								</SettingsSection>
 							)}
-							{active === "keys" && (
+							{active === "keys" && !hosted && (
 								<SettingsSection title="Providers" testid="section-keys">
 									<KeysSection initialRow={initialRow ?? undefined} />
 								</SettingsSection>
@@ -468,7 +468,6 @@ export function SettingsDialogBody({
 								>
 									<AgentSection
 										agent={record.agent}
-										fileAccessError={fileAccessError}
 										models={record.models}
 										graph={record.graph}
 										compaction={record.compaction}

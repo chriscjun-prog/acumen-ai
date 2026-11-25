@@ -14,8 +14,7 @@ plugin API is not a filesystem/network sandbox or resource-isolation guarantee.
 The host owns package identity/compatibility, enable state, lifetimes, native session
 contracts, persistence/admission and credential transport. Plugins own feature data,
 prompts, tools, presentation, algorithms and product policy. Official and externally
-installed plugins use the same host/APIs. No special Flashcards, Coding Questions or
-Drawing Pad domain logic belongs in host infrastructure.
+installed plugins use the same host/APIs. No special Drawing Pad or other plugin domain logic belongs in host infrastructure.
 
 Backend learning APIs share native record interpretation and are read-only, not mandatory
 filesystem access control. Cross-file reads are not transactional. Native user-driven
@@ -62,7 +61,7 @@ Code/data locations are explicit:
 | Community code | `<learning data>/plugins/<id>/dist/manifest.json` and built assets |
 | Community writable records | `<learning data>/plugins/<id>/data/` |
 
-`core-plugins.json` selects Flashcards, Coding Questions, Drawing Pad and Rich Code Blocks.
+`core-plugins.json` selects Drawing Pad and Rich Code Blocks (Acumen removed Flashcards and Coding Questions).
 `plugins:build-core` builds/stages those packages, assets and licenses before supported
 web/desktop dev and production builds. UI Showcase stays a developer example. Staging
 validates before replacing old generated output; failed builds preserve the previous
@@ -104,7 +103,7 @@ The host owns view shells, titles, top-bar overflow and settings gear. Views mou
 feature bodies. Registering actions/views creates no implicit navigation: placements
 explicitly target sidebar, graph or selected session/plugin-view top bars. Async action
 busy/repeat/error handling is host-owned. Each enabled plugin has its own Settings page;
-package management is split between Settings → Core plugins and Community plugins.
+package management is Settings → Core plugins. Acumen's server does not load Community plugins (`community: false` in `src/server/plugins.ts`).
 Core management omits installation/trust preambles, directory, refresh and routine
 versions; community management retains them and shows reserved-ID conflicts.
 

@@ -62,8 +62,8 @@ it("dedicated plugin settings pages cover schema/custom/empty/loading/error, dee
 		await act(async () => { root.render(shell(<SettingsDialogBody initialSection="plugin:schema" onClose={() => {}} />)); });
 		assert.ok(page()?.textContent?.includes("Feature enabled"), "deep link renders while core settings are pending");
 		const nav = document.querySelector('[data-testid="settings-nav"]')!;
-		assert.deepEqual([...nav.querySelectorAll("button")].map(button => button.textContent), ["Providers", "Agent", "Appearance", "Graph", "Keyboard", "General", "Core plugins", "Community plugins", "Plugin schema", "Plugin custom", "Plugin backend", "Plugin loading", "Plugin broken"]);
-		assert.equal(nav.querySelectorAll("svg").length, 8, "only built-in navigation entries receive icons");
+		assert.deepEqual([...nav.querySelectorAll("button")].map(button => button.textContent), ["Providers", "Agent", "Appearance", "Graph", "Keyboard", "General", "Core plugins", "Plugin schema", "Plugin custom", "Plugin backend", "Plugin loading", "Plugin broken"]);
+		assert.equal(nav.querySelectorAll("svg").length, 7, "only built-in navigation entries receive icons");
 		for (const button of nav.querySelectorAll("button")) {
 			if (button.getAttribute("data-testid")?.startsWith("settings-nav-plugin:")) {
 				assert.equal(button.querySelector("svg"), null, "individual plugin entries remain unchanged");
@@ -75,9 +75,8 @@ it("dedicated plugin settings pages cover schema/custom/empty/loading/error, dee
 		const corePage = page()!.textContent!;
 		assert.ok(corePage.includes("Plugin schema"));
 		for (const absent of ["Plugin custom", "trusted local code", "Refresh plugins", "/fixtures/plugins", "1.0.0", "reserved Core plugin ID"]) assert.ok(!corePage.includes(absent), absent);
-		await click('[data-testid="settings-nav-plugins"]');
-		assert.ok(page()!.textContent!.includes("Plugin custom")); assert.ok(!page()!.querySelector('[data-testid="plugin-schema"]'));
-		assert.ok(page()!.textContent!.includes("reserved Core plugin ID")); assert.ok(page()!.textContent!.includes("1.0.0"));
+		assert.equal(nav.querySelector('[data-testid="settings-nav-plugins"]'), null, "no Community plugins management page");
+		assert.equal(nav.querySelector('[data-testid="settings-nav-core-plugins"]')?.nextElementSibling?.tagName, "HR", "the separator follows Core plugins");
 		await click('[data-testid="settings-nav-plugin:schema"]');
 		await click('[data-testid="section-plugin-schema"] [role="switch"]');
 		assert.deepEqual(changes, [true]);
@@ -100,10 +99,10 @@ it("dedicated plugin settings pages cover schema/custom/empty/loading/error, dee
 		await click('[data-testid="settings-nav-plugin:custom"]');
 		await act(async () => { owner.manager.reconcile([info("schema"), info("backend")]); });
 		assert.equal(customCleanups, 2);
-		assert.ok(page()?.querySelector('[data-testid="section-plugins"]'), "uninstall active plugin returns to management");
+		assert.ok(page()?.querySelector('[data-testid="section-core-plugins"]'), "uninstall active plugin returns to management");
 		assert.equal(document.querySelector('[data-testid="settings-nav-plugin:custom"]'), null);
 		await act(async () => { root.render(shell(<SettingsDialogBody initialSection="plugin:not-installed" onClose={() => {}} />)); });
-		assert.ok(page()?.querySelector('[data-testid="section-plugins"]'), "missing deep link falls back to management");
+		assert.ok(page()?.querySelector('[data-testid="section-core-plugins"]'), "missing deep link falls back to management");
 
 		await act(async () => { root.render(shell(<SettingsDialogBody initialSection="plugin:schema" onClose={() => {}} />)); });
 		await act(async () => { owner.manager.reconcile([info("schema", false), info("backend")]); });

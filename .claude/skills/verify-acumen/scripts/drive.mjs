@@ -65,6 +65,8 @@ const features = {
 		const have = await ids(page);
 		for (const id of ["new-session", "new-session-practice", "session-search", "settings-entry", "home-mode-teach", "home-mode-practice", "setup-cta-keys"])
 			t.ok(have.includes(id), `testid ${id} present`);
+		// Security cleanup: no file attachment anywhere (no paperclip, no path drop).
+		t.ok(!(await page.$('[aria-label="Attach files"]')), "no Attach files button");
 		await domClick(page, '[data-testid="home-mode-practice"]');
 		await W(300);
 		await domClick(page, '[data-testid="home-mode-teach"]');
@@ -80,6 +82,46 @@ const features = {
 		t.ok(page.url() === base + "/", "stayed on /");
 	},
 
+	// Hosted mode (launch.sh --hosted, LH_HOSTED=1): no keys, sign-in, custom
+	// provider or prompt overrides anywhere; their routes answer 404.
+	async hosted(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const marked = fs.existsSync(path.join(dataDir, "..", "hosted"));
+		t.ok(marked, "instance was launched with --hosted");
+		if (!marked) return;
+		for (const [method, route] of [["GET", "/api/keys"], ["PUT", "/api/keys/OPENAI_API_KEY"], ["GET", "/api/subscriptions"], ["POST", "/api/custom-provider"], ["GET", "/api/settings/prompts"]]) {
+			const res = await fetch(base + route, { method, headers: { "content-type": "application/json", "x-learnharness-subscriptions": "1" }, body: method === "GET" ? undefined : "{}" });
+			t.ok(res.status === 404, `${method} ${route} -> 404 (${res.status})`);
+		}
+		t.ok((await fetch(base + "/api/chats")).status === 200, "GET /api/chats still 200");
+		await ctx.goHome();
+		const before = (await chatsOf(base)).length;
+		await t.shot("1-hosted-home");
+		t.ok(!(await ids(page)).includes("setup-cta-keys"), "no Add a provider key pill");
+		await page.click('div[aria-label="What do you want to learn?"]');
+		await page.keyboard.type("verify: what is enterprise value?");
+		await page.keyboard.press("Enter");
+		await page.waitForSelector('[data-testid="setup-hosted-unavailable"]', { timeout: 15000 });
+		await t.shot("2-hosted-submit-without-model");
+		const notice = await text(page, '[data-testid="setup-hosted-unavailable"]');
+		t.ok(notice.includes("The tutor isn't available right now. Please try again later."), `unavailable notice shown (${notice})`);
+		const dialog = await text(page, '[data-testid="setup-dialog"]');
+		t.ok(dialog.includes("Tutor unavailable") && !/provider key|API key|Subscriptions/i.test(dialog), "dialog offers no key entry or sign-in");
+		t.ok(!(await page.$('[data-testid="setup-key-input"]')), "no key input");
+		await page.keyboard.press("Escape");
+		await W(500);
+		t.ok((await chatsOf(base)).length === before, "no session was created");
+		await chord(page, ",");
+		await page.waitForSelector('[data-testid="settings-dialog"]', { timeout: 15000 });
+		await W(800);
+		await t.shot("3-hosted-settings");
+		const have = await ids(page);
+		t.ok(!have.includes("settings-nav-keys"), "no Providers tab");
+		t.ok(have.includes("section-agent"), "settings opens on Agent");
+		t.ok(!have.includes("group-prompts"), "no System prompts (prompt overrides)");
+		await page.keyboard.press("Escape");
+	},
+
 	// Settings dialog via Mod+, ; every nav tab renders content.
 	async settings(ctx, t) {
 		const { page } = ctx;
@@ -87,12 +129,28 @@ const features = {
 		await chord(page, ",");
 		await page.waitForSelector('[data-testid="settings-dialog"]', { timeout: 15000 });
 		await t.shot("1-settings-open");
-		const tabs = ["keys", "agent", "appearance", "graph", "keyboard", "general", "core-plugins", "plugins"];
+		const tabs = ["keys", "agent", "appearance", "graph", "keyboard", "general", "core-plugins"];
+		// Security cleanup: no Community plugins tab; Core plugins lists only Drawing Pad and Rich Code Blocks.
+		t.ok(!(await ids(page)).includes("settings-nav-plugins"), "no Community plugins tab");
 		for (const tab of tabs) {
 			await domClick(page, `[data-testid="settings-nav-${tab}"]`);
 			await W(500);
 			const body = (await text(page, '[data-testid="settings-content"]')).trim();
 			t.ok(body.length > 20 && !/Loading/.test(body.slice(0, 40)), `tab ${tab} rendered (${body.length} chars)`);
+			if (tab === "core-plugins") {
+				const have = await ids(page);
+				for (const id of ["plugin-drawing-pad", "plugin-rich-code-blocks"]) t.ok(have.includes(id), `core plugin ${id} listed`);
+				for (const id of ["plugin-flashcards", "plugin-coding-questions", "plugin-directory", "download-plugin-authoring"]) t.ok(!have.includes(id), `no ${id}`);
+				const catalog = await (await fetch(ctx.base + "/api/plugins")).json();
+				t.ok(!("directory" in catalog) && catalog.plugins.every((p) => p.origin === "core"), "GET /api/plugins: core only, no server directory");
+				t.ok((await fetch(ctx.base + "/api/plugins", { method: "POST", headers: { "content-type": "application/json" }, body: "{\"action\":\"refresh\"}" })).status === 405, "POST /api/plugins (refresh) is gone");
+			}
+			if (tab === "keys") t.ok(!(await ids(page)).includes("group-external-cli"), "providers tab has no External CLI (Claude Code) group");
+			if (tab === "agent") {
+				const have = await ids(page);
+				for (const gone of ["file-access-row", "tool-row-pdf"]) t.ok(!have.includes(gone), `agent tab has no ${gone}`);
+				t.ok(have.includes("tool-row-research"), "agent tab still has tool-row-research");
+			}
 			await t.shot(`2-tab-${tab}`);
 		}
 		await page.keyboard.press("Escape");
@@ -192,6 +250,11 @@ const features = {
 		await ctx.goHome();
 		await W(2500);
 		await t.shot("1-graph-home");
+		// Security cleanup: notes import is gone (no button, no route).
+		t.ok(!(await ids(page)).includes("import-notes"), "no Extract files (notes import) control");
+		// JSON, not multipart: Next treats a multipart POST to a missing route as a Server Action (409).
+		const importRoute = await fetch(base + "/api/graph/import", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+		t.ok(importRoute.status === 404, `POST /api/graph/import is gone (${importRoute.status})`);
 		const g = await api(base, "/api/graph");
 		const nodeCount = (g.nodes ?? []).length;
 		t.ok(nodeCount > 100, `graph API returns the seeded nodes (${nodeCount})`);
@@ -233,7 +296,8 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	for (const f of name === "all" ? Object.keys(features) : [name]) {
+	// `hosted` needs a --hosted instance; `all` covers the normal (local dev) instance.
+	for (const f of name === "all" ? Object.keys(features).filter((f) => f !== "hosted") : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });
 		const checks = [];

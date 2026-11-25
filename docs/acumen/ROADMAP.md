@@ -15,10 +15,9 @@ Steps inside a phase can run in parallel. Items marked **Open** need a decision.
 What the code check found (2026-11-23):
 - The interface already runs in a plain browser. Every Electron bridge call is optional, and browser-only mode switches on when Electron does not launch the server.
 - Browser-only mode blocks cross-site requests and unknown host names, but it has **no login**.
-- Notes import already uses a browser upload (`/api/graph/import`).
+- Notes import used a browser upload (`/api/graph/import`). Removed in step 5.
 - Dictation uses Deepgram. The server holds the key and gives the browser a short-lived token.
-- The attachment picker needs Electron. In a browser it is turned off, because attachments are paths on the user's disk.
-- The agent file tools (`read`, `ls`, `find`, `grep`) and the Claude Code integration work from the server's home folder.
+- The attachment picker needed Electron. Removed in step 5, with the agent file tools (`read`, `ls`, `find`, `grep`) and the Claude Code integration, which worked from the server's home folder.
 
 ## Phase 1: Foundations
 
@@ -26,11 +25,12 @@ What the code check found (2026-11-23):
 2. Settle the license: AGPL review with a lawyer, or a commercial license from the upstream author.
 3. Rebrand: product name, icons, and the "LearnHarness" text in about 41 files. **Open:** final product name.
 4. ~~Adapt CI and turn GitHub Actions back on. Drop the installer release workflow.~~ Done 2026-11-24: Linux-only CI.
-5. Security cleanup for a server:
-   - Remove the agent file tools and the Claude Code integration.
-   - Remove community plugin installation, the Coding Questions plugin, and the Flashcards plugin.
-   - Remove notes import into the Knowledge Graph (`/api/graph/import` and its UI) and the PDF reading tools.
-   - Hide bring-your-own-key, subscription sign-in, custom providers, and prompt overrides.
+5. ~~Security cleanup for a server.~~ Done 2026-11-24 (branch `security-cleanup`):
+   - Removed every agent tool that reads server paths (`read`, `ls`, `find`, `grep`, `show_image`, the `pdf` job, the visual job's image path), the file-access setting and the attachment picker; and the Claude Code integration.
+   - Community plugins are never loaded; the Coding Questions and Flashcards plugins are deleted.
+   - Removed notes import (`/api/graph/import` and its UI). The pipeline still runs offline (`scripts/import-notes.ts`).
+   - Hosted mode, `LH_HOSTED=1`: hides and refuses (404) bring-your-own-key (including Deepgram and search keys), subscription sign-in, the custom provider and prompt overrides, and ignores stored overrides. With no model, the student sees "The tutor isn't available right now."
+   - Still needed in Phase 4: a server-side way to configure the proxy as the custom provider, since its route is refused in hosted mode (step 18).
 
 ## Phase 2: Content
 

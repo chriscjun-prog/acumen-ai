@@ -28,14 +28,19 @@ describe("streamingToolActivity (the turn-activity label)", () => {
 	});
 
 	it("local tools name their actual activity", () => {
-		assert.equal(streamingToolActivity([msg("assistant", [toolPart("grep", "input-streaming")])]), "Searching file contents…");
-		assert.equal(streamingToolActivity([msg("assistant", [toolPart("read", "input-streaming")])]), "Reading a file…");
-		assert.equal(streamingToolActivity([msg("assistant", [toolPart("find", "input-streaming")])]), "Finding files…");
-		assert.equal(streamingToolActivity([msg("assistant", [toolPart("ls", "input-streaming")])]), "Listing a directory…");
+		assert.equal(streamingToolActivity([msg("assistant", [toolPart("plan_init", "input-streaming")])]), "Drawing up the plan…");
+		assert.equal(streamingToolActivity([msg("assistant", [toolPart("probe_done", "input-streaming")])]), "Concluding the assessment…");
 	});
 
-	it("job dispatch tools get their own labels; unknown tools stay generic", () => {
-		assert.equal(streamingToolActivity([msg("assistant", [toolPart("pdf", "input-streaming")])]), "Reading a PDF…");
+	it("job dispatch tools get their own labels; unknown and removed tools stay generic", () => {
+		assert.equal(streamingToolActivity([msg("assistant", [toolPart("research", "input-streaming")])]), "Dispatching research…");
+		assert.equal(streamingToolActivity([msg("assistant", [toolPart("demo", "input-streaming")])]), "Building a demo…");
+		assert.equal(streamingToolActivity([msg("assistant", [toolPart("visual", "input-streaming")])]), "Making a visual…");
+		// read/ls/find/grep/pdf are removed (hosted server): an old record's
+		// live part falls back to the generic label.
+		for (const removed of ["pdf", "read", "grep"]) {
+			assert.equal(streamingToolActivity([msg("assistant", [toolPart(removed, "input-streaming")])]), "Working…");
+		}
 		assert.equal(
 			streamingToolActivity([msg("assistant", [toolPart("mystery_tool", "input-streaming")])]),
 			"Working…",
@@ -45,7 +50,7 @@ describe("streamingToolActivity (the turn-activity label)", () => {
 	it("no activity once the call settles or the turn ends", () => {
 		// output-available = done executing → no shimmer (the transcript
 		// shows the settled card instead).
-		assert.equal(streamingToolActivity([msg("assistant", [toolPart("grep", "output-available")])]), null);
+		assert.equal(streamingToolActivity([msg("assistant", [toolPart("research", "output-available")])]), null);
 		// the last message being the user's = nothing running.
 		assert.equal(streamingToolActivity([msg("user", [{ type: "text", text: "hi" }])]), null);
 		assert.equal(streamingToolActivity([]), null);
@@ -53,7 +58,7 @@ describe("streamingToolActivity (the turn-activity label)", () => {
 
 	it("the SECOND streaming part wins only if the first settles — parts scan forward", () => {
 		// A settled call followed by a live one: the live one is the activity.
-		const parts = [toolPart("read", "output-available"), toolPart("grep", "input-streaming")];
-		assert.equal(streamingToolActivity([msg("assistant", parts)]), "Searching file contents…");
+		const parts = [toolPart("research", "output-available"), toolPart("demo", "input-streaming")];
+		assert.equal(streamingToolActivity([msg("assistant", parts)]), "Building a demo…");
 	});
 });

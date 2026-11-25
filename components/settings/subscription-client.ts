@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import type { ChatGPTControlBridge, ChatGPTStatus, NativeSubscriptionControlBridge, NativeSubscriptionProviderId, NativeSubscriptionStatus } from "@/src/core";
 import { useNotifyHub, type createNotifyHub } from "@/components/server-events";
+import { useHosted } from "@/components/hosted";
 
 type Hub = ReturnType<typeof createNotifyHub> | null;
 type Reply<T> = { value: T; browserAction?: string; error?: string };
@@ -67,11 +68,15 @@ export function createWebNativeBridge(hub: Hub): NativeSubscriptionControlBridge
 		onChange: (listener) => onChange(hub, listener),
 	};
 }
+// Hosted mode (LH_HOSTED=1): no subscription sign-in, so no bridge and no
+// status polling of the refused /api/subscriptions route.
 export function useChatGPTBridge(): ChatGPTControlBridge | undefined {
 	const hub = useNotifyHub();
-	return useMemo(() => typeof window === "undefined" ? undefined : window.lh?.subscriptionTransport !== "web" && window.lh?.chatgpt ? window.lh.chatgpt : createWebChatGPTBridge(hub), [hub]);
+	const hosted = useHosted();
+	return useMemo(() => typeof window === "undefined" || hosted ? undefined : window.lh?.subscriptionTransport !== "web" && window.lh?.chatgpt ? window.lh.chatgpt : createWebChatGPTBridge(hub), [hub, hosted]);
 }
 export function useNativeSubscriptionBridge(): NativeSubscriptionControlBridge | undefined {
 	const hub = useNotifyHub();
-	return useMemo(() => typeof window === "undefined" ? undefined : window.lh?.subscriptionTransport !== "web" && window.lh?.subscriptions ? window.lh.subscriptions : createWebNativeBridge(hub), [hub]);
+	const hosted = useHosted();
+	return useMemo(() => typeof window === "undefined" || hosted ? undefined : window.lh?.subscriptionTransport !== "web" && window.lh?.subscriptions ? window.lh.subscriptions : createWebNativeBridge(hub), [hub, hosted]);
 }

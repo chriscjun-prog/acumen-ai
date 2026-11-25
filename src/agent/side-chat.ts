@@ -1,9 +1,7 @@
 /**
  * The SIDE-QUESTION model call: #487's tool-less streamed generation,
  * using the session's conversation model. No agent loop, no tools, no
- * session identity — a Claude Code
- * call without a session id never retains or reuses the lesson's live
- * CLI process (docs/claude-code.md "Questions, reuse, and cancellation").
+ * session identity.
  *
  * Instructions: the side-chat base, then the curated shared appendix the
  * practice agent also composes (voice, accuracy, formatting — one law

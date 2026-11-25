@@ -76,9 +76,9 @@ describe("parseAgentSettingsBody: tool keys validate at write time", () => {
 			| { ok: false; error: string };
 
 	it("a valid job-tool delta parses", () => {
-		const r = parse({ research: false, pdf: false });
+		const r = parse({ research: false, visual: false });
 		assert.equal(r.ok, true);
-		assert.deepEqual(r.ok && r.settings.tools, { research: false, pdf: false });
+		assert.deepEqual(r.ok && r.settings.tools, { research: false, visual: false });
 	});
 
 	it("the quizzing-mechanics key (explain) is writable (owner 2026-09-27)", () => {
@@ -90,7 +90,11 @@ describe("parseAgentSettingsBody: tool keys validate at write time", () => {
 	it("unknown keys are rejected with the supported list (the quiz wedge never persists)", () => {
 		const r = parse({ quiz: false });
 		assert.equal(r.ok, false);
-		assert.match(!r.ok && r.error, /unknown tool "quiz" \(supported: research, demo, visual, pdf, explain\)/);
+		assert.match(!r.ok && r.error, /unknown tool "quiz" \(supported: research, demo, visual, explain\)/);
+		// pdf is no longer a toggle (PDF reading removed): writes reject it.
+		const pdf = parse({ pdf: false });
+		assert.equal(pdf.ok, false);
+		assert.match(!pdf.ok && pdf.error, /unknown tool "pdf"/);
 		const typo = parse({ reasearch: false });
 		assert.equal(typo.ok, false);
 		assert.match(!typo.ok && typo.error, /unknown tool "reasearch"/);

@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { CUSTOM_PROVIDER, MODEL_SLOTS, type AuthKeyStatus, type ModelCatalogResponse } from "@/src/core";
 import { classifyKeys, type ProviderKeyInfo } from "@/components/settings/keys-section";
 import { useModelCatalog } from "@/components/model-catalog";
+import { useHosted } from "@/components/hosted";
 
 /** Pure: does a MODEL-PROVIDER key exist among the statuses? Reuses
  *  classifyKeys (the keys section's own classification — no drift):
@@ -79,6 +80,10 @@ export function useZeroKeys(): boolean {
  *  chain's copy. testid "setup-cta-keys" (the models CTA keeps
  *  "setup-cta"; probes can tell them apart). */
 export function ZeroKeysPill({ onOpen, inline = false }: { onOpen: () => void; inline?: boolean }) {
+	// Hosted mode: learners never add keys. A submit still opens the setup
+	// dialog, which then says the tutor is unavailable.
+	const hosted = useHosted();
+	if (hosted) return null;
 	const button = (
 		<button
 			type="button"

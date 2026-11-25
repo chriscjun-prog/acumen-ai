@@ -145,6 +145,8 @@ registerHooks({resolve(specifier,context,next){ const result=next(specifier,cont
 			HOSTNAME: "127.0.0.1",
 			LH_DATA_DIR: dataDir,
 			LH_AUTH_FILE: authFile,
+			// Community loading is off in the app; the plugin-runtime fixtures need it.
+			LH_SMOKE_COMMUNITY_PLUGINS: "1",
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	});

@@ -162,9 +162,11 @@ Prober, Teacher with plan, Practitioner, knowledge graph, compaction, rich code 
 
 ### Cut or hide
 
+Done 2026-11-24 (ROADMAP step 5). Hiding uses hosted mode (`LH_HOSTED=1`): the UI is hidden and the routes refuse with 404, while local development keeps everything. Also cut, as server-path readers: `show_image`, the visual job's image path, the file-access setting and the attachment picker. Kept: the researcher's web-PDF tools, which only fetch from the web. Leftover data from removed features stays on disk and is ignored.
+
 - Bring-your-own-key, subscription sign-in, Claude Code CLI, and custom providers in the user interface.
 - Prompt overrides in Settings.
-- Community plugin installation and the Coding Questions plugin (fork its structure, then remove it).
+- Community plugin installation and the Coding Questions plugin. Fork its structure from upstream LearnHarness, where it still lives.
 - Agent file tools (`read`, `ls`, `find`, `grep`) and the Claude Code integration. On a server they would read our machine.
 - User-facing cost meter (keep it internally).
 - Free-form "learn anything" sessions.

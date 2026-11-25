@@ -22,7 +22,6 @@ process.env.LH_AUTH_FILE = path.join(TMP, "auth.json");
 // Import AFTER the env redirect — module-load-bound seam.
 const { authStore } = await import("../src/store/auth.ts");
 const { AUTH_FILE } = await import("../config.ts");
-const { isSensitivePath, resolveSourcePath } = await import("../src/agent/tools/fs-shared.ts");
 
 after(() => {
 	fs.rmSync(TMP, { recursive: true, force: true });
@@ -72,7 +71,7 @@ describe("AuthStore adapter", () => {
 		assert.deepEqual(authStore.authVars(), { B: "2" });
 	});
 
-	it("the actual auth writer's complete 0600 temp is denied before replacement", (t) => {
+	it("the actual auth writer stages a complete 0600 temp before replacement", (t) => {
 		const rename = fs.renameSync;
 		let observed = false;
 		t.mock.method(fs, "renameSync", (...[tmp, destination]: Parameters<typeof rename>) => {
@@ -81,8 +80,6 @@ describe("AuthStore adapter", () => {
 			assert.match(name, /auth\.json\.tmp-[0-9a-f-]{36}$/);
 			assert.equal(JSON.parse(fs.readFileSync(tmp, "utf8")).TEMP_CONTRACT, "synthetic-key");
 			if (process.platform !== "win32") assert.equal(fs.statSync(tmp).mode & 0o777, 0o600);
-			assert.equal(isSensitivePath(name), true);
-			assert.throws(() => resolveSourcePath(name), /Access denied/);
 			observed = true;
 			return rename(tmp, destination);
 		});
