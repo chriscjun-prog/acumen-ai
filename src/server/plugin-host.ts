@@ -40,8 +40,10 @@ export interface PluginHostDependencies {
 	 *  temporary community fixtures). Acumen's server passes false: no
 	 *  third-party code is ever discovered or loaded. */
 	community?: boolean;
-	/** App-owned flat built packages and a separate writable data root. */
-	core?: { directory: string; dataDirectory: string; ids: readonly string[] };
+	/** App-owned flat built packages and a separate writable data root.
+	 *  `enabledByDefault` lists catalog IDs that start enabled until the user
+	 *  makes an explicit choice; every other plugin starts disabled. */
+	core?: { directory: string; dataDirectory: string; ids: readonly string[]; enabledByDefault?: readonly string[] };
 	appVersion: string;
 	createServices(info: { manifest: PluginManifest; directory: string; dataDirectory: string; signal: AbortSignal; cleanup: (fn: PluginCleanup) => void }): {
 		learning: PluginLearningData; inference: PluginInference; agents: PluginAgentService; workers: PluginWorkerService;
@@ -188,6 +190,8 @@ export function createPluginHost(deps: PluginHostDependencies) {
 	const core = deps.core ? { ...deps.core, ids: Object.freeze([...deps.core.ids]) } : undefined;
 	const coreIds = new Set(core?.ids ?? []);
 	if (core && (coreIds.size !== core.ids.length || core.ids.some(id => typeof id !== "string" || !PLUGIN_ID_PATTERN.test(id)))) throw new Error("Invalid core plugin catalog");
+	const enabledByDefault = new Set(core?.enabledByDefault ?? []);
+	if ([...enabledByDefault].some(id => !coreIds.has(id))) throw new Error("Invalid core plugin catalog: a default-enabled ID is not a core plugin");
 	if (core) {
 		const code = path.resolve(/* turbopackIgnore: true */ core.directory);
 		const data = path.resolve(/* turbopackIgnore: true */ core.dataDirectory);
@@ -384,7 +388,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 				}
 				continue;
 			}
-			candidate.info.enabled = state.enabled[id] === true;
+			candidate.info.enabled = state.enabled[id] ?? enabledByDefault.has(id);
 			packages.set(id, candidate);
 			if (candidate.info.enabled && !candidate.blocked) await activate(candidate);
 		}

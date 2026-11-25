@@ -156,8 +156,8 @@ built packages in app `core-plugins/<id>/`, loaded directly without a user-data 
 copy. Their writable settings/records live in `<learning data>/core-plugin-data/<id>/`.
 Always use `ctx.directory` for code and `ctx.dataDirectory` for writable records; do not
 infer one from the other. Core plugins update with the app and are managed in
-**Settings → Core plugins**; all start disabled, existing explicit choices survive
-updates, and disabling never deletes data. Their IDs (`drawing-pad`, `rich-code-blocks`) are reserved even if a core package is broken/missing.
+**Settings → Core plugins**; all start disabled unless the app lists them as enabled by
+default, existing explicit choices survive updates, and disabling never deletes data. Their IDs (`drawing-pad`, `rich-code-blocks`) are reserved even if a core package is broken/missing.
 Conflicting community folders are skipped with a diagnostic and are not modified.
 
 Repository source stays in `plugins/`. `npm run plugins:build-core` builds the selected
