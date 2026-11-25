@@ -29,7 +29,7 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
 
 ## Product scope (decided 2026-11-22)
 
-- **Technicals only:** business intuition, accounting, enterprise value, valuation, DCF, merger model, LBO, restructuring. No behavioral prep, other tracks, or firm-specific questions.
+- **Technicals, plus market knowledge and technology banking** (Topic list revised 2026-11-24, see Topics below): accounting, enterprise and equity value, valuation, DCF, merger model, LBO, restructuring and distressed, market knowledge, technology banking. No behavioral prep or brain teasers. Business intuition was dropped as a Topic.
 - **Individual students** are the first buyers. No group licenses or admin views. Self-serve sign-up, checkout, and trial come first.
 - **Typed and spoken answers** both at launch.
 - **No uploads at launch** (decided 2026-11-24). Students study our Question Bank. They can still paste a single question into a Practice session.
@@ -55,7 +55,11 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
 
 Principle: keep LearnHarness's learning flow and agents. Topics only organize and scope sessions. Terms are defined in [GLOSSARY.md](../../GLOSSARY.md).
 
-- **Topics:** about eight IB technical areas: Business intuition, Accounting, Enterprise value, Valuation, DCF, Merger model, LBO, Restructuring. The final list comes from the question-bank import. Each bank question has exactly one Topic tag. The list is then fixed in one config file, and the app never regroups Topics while it runs.
+- **Topics** (final list decided 2026-11-24, from the question-bank import): Accounting, Enterprise & equity value, Valuation, DCF, Merger model, LBO, Restructuring & distressed, Market knowledge, Technology banking. Each bank question has exactly one Topic tag. The app never regroups Topics while it runs.
+  - **Config file:** `content/topics.json` in this repo, outside any plugin, so the core home page and the IB plugin read the same file. It holds `version`, `levels` and `topics` (`id`, `label`). Array order is home-page order. Topic and level IDs are permanent, because bank items and sessions store them. Topic names are not secret; only the bank goes to the content server.
+  - **Levels:** each Topic has a **Basic** and an **Advanced** section, taken from the guide's Basic/Advanced tags. Each bank question has exactly one level. **Open:** how the sections appear on the Topic card and in Learn and Practice.
+  - Left out of the Topics: brain teasers (finance and general), industry-group questions other than Technology banking, Private capital advisory (4 guide cards) and Strategic defense & shareholder advisory (1 card).
+  - Market knowledge and some Technology banking answers depend on current market data or are personal ("a company you admire"). The bank flags these items as stale risks; **Open:** how the Practitioner grades them (for example, reasoning only, or against a dated fact sheet).
 - **Home page:** one card per Topic with **Learn** and **Practice**, and a one-line **progress line** (below). **Free for all** offers Practice only.
 - **Progress line** (launch, decided 2026-11-24): each Topic card shows one line from the Practice Record, for example "4 Ideas to revisit · last practiced 3 days ago." The home page is core and the Practice Record lives in the IB plugin, so this needs a small host API that lets a plugin supply a line for each Topic card (see ADR 0001). **Open:** exact wording, and what a Topic never practiced shows.
 - **Sidebar:** past sessions grouped under Topic headings. The Learn/Practice filter stays.
@@ -200,7 +204,19 @@ Prompt caching, shorter IB-specific prompts, earlier compaction, lower thinking 
 ## Question-bank evaluation
 
 Use 100–200 bank questions with realistic right, wrong, and partly right student answers. Measure the grading agreement and the explanation error rate of each candidate model. For each task, choose the cheapest model that meets the accuracy target. Use a high accuracy target for explanations.
-Write all content ourselves. Do not use copied content from BIWS, WSO, Vault, or M&I.
+Do not use copied content from BIWS, WSO, Vault, or M&I. The bank's starting text comes from the IB Vine flashcard export; the owner confirmed on 2026-11-24 that they own or have licensed it for this use. Get that license in writing before launch, alongside the AGPL review.
+
+## Question Bank (decided 2026-11-24)
+
+- **Source:** the IB Vine flashcard export (2,143 cards with Question, Tags and Answer). Each card has exactly one category tag, which maps to one Topic; 1,877 cards fall in the nine Topics, and 266 are left out.
+- **Where it lives:** a separate private content repo (local at `Acumen AI/content`, intended as `chriscjun-prog/acumen-content`; not yet on GitHub). It is never bundled in this app's source. The content server (ROADMAP step 21) serves it later.
+- **Item format:** one JSON object per question, one JSONL file per Topic (`bank/<topic>.jsonl`). Fields: `id` (permanent, Topic prefix plus number, for example `acc-0003`), `topic`, `level` (basic or advanced), `kind` (conceptual, numeric or walkthrough), `question`, `modelAnswer`, `rubric` (points, each required or optional), `commonWrongAnswers` (answer and why), `numeric` (labeled values with unit and tolerance, so code can check them; null for non-numeric items), `ideas` (Curriculum Graph proposition IDs; an empty placeholder until the graph exists), `source` (guide card number, fundamentals flag, firms that reportedly asked it, interview round) and `review` (status draft, approved or needs-fix; the fields a model drafted; reviewer; notes). The content repo's README has the full shape.
+- **Conversion:**
+  1. A script converts the guide mechanically: question and answer copied as-is, Topic from the category tag, level from Basic/Advanced, source from the interview tags. Rerunning it keeps existing items untouched.
+  2. A model pass drafts only the missing fields (kind, rubric, common wrong answers, numeric answers), records them in `review.drafted`, re-derives the numbers, and writes a note when the guide's answer looks wrong (`CHECK`) or depends on current data (`STALE RISK`).
+  3. A validator checks the schema, Topics and levels against `content/topics.json`, and unique IDs.
+  4. A reviewer with banking experience checks every item before it is approved.
+- **First batch** (2026-11-24): 45 items, 5 per Topic, drafted in a Claude Code session. Status: waiting for owner review. The full run is planned for Opus 5.5 through the Batch API.
 
 ## Pricing: **Open**, starting points to test
 

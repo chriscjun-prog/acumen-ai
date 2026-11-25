@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "levels": [
+    { "id": "basic", "label": "Basic" },
+    { "id": "advanced", "label": "Advanced" }
+  ],
+  "topics": [
+    { "id": "accounting", "label": "Accounting" },
+    { "id": "ev-equity", "label": "Enterprise & equity value" },
+    { "id": "valuation", "label": "Valuation" },
+    { "id": "dcf", "label": "DCF" },
+    { "id": "merger-model", "label": "Merger model" },
+    { "id": "lbo", "label": "LBO" },
+    { "id": "restructuring", "label": "Restructuring & distressed" },
+    { "id": "market", "label": "Market knowledge" },
+    { "id": "tech-banking", "label": "Technology banking" }
+  ]
+}

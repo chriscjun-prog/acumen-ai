@@ -34,8 +34,9 @@ What the code check found (2026-11-23):
 
 ## Phase 2: Content
 
-6. Topic outline and Curriculum Graph: the concepts in each Topic, built into one pre-built Curriculum Graph with the import pipeline on our machine. Assign every proposition a permanent ID from the first version. Finalize the Topic list from the question-bank import and fix it in one config file.
+6. Topic outline and Curriculum Graph: the concepts in each Topic, built into one pre-built Curriculum Graph with the import pipeline on our machine. Assign every proposition a permanent ID from the first version. Finalize the Topic list from the question-bank import and fix it in one config file. Topic list and config done 2026-11-24: nine Topics with Basic and Advanced levels, in `content/topics.json`. The Curriculum Graph is not started.
 7. Question bank: about 200 questions to start (conceptual, numeric, and "walk me through"). Draft with a strong model, then a reviewer with banking experience checks every item. Tag each question with exactly one Topic. Give each question a model answer, a rubric, and the common wrong answers. Store numeric answers as data so code can check them. Tag each question with the Curriculum Graph propositions it tests.
+   - 2026-11-24: bank format decided and the guide converted (1,877 items in the private content repo); a first batch of 45 has drafted rubrics and wrong answers, waiting for review. Proposition tags wait for the Curriculum Graph.
 7a. Accounting Event library content: list the 40–60 events and their rules for every statement line. A reviewer with banking experience checks each one.
 8. Model test: run the cheap candidate models on the bank. Pick the cheapest model that meets the accuracy targets.
 

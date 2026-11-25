@@ -7,8 +7,12 @@ Interview prep for investment banking technicals, built on LearnHarness. Student
 ### Study structure
 
 **Topic**:
-One of about eight IB technical areas a student studies, such as Accounting, DCF or LBO. Each Topic has a card on the home page with Learn and Practice.
+One of nine IB interview areas a student studies, such as Accounting, DCF or LBO, listed in `content/topics.json`. Each Topic has a card on the home page with Learn and Practice.
 _Avoid_: Section, track, module
+
+**Level**:
+One of a Topic's two difficulty sections, Basic or Advanced. Each Question Bank question has exactly one level.
+_Avoid_: Difficulty, tier
 
 **Free for all**:
 Practice across every Topic at once, with questions mixed like a real interview. It is not a Topic and has no Learn session.
