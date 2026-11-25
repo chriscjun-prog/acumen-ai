@@ -210,6 +210,10 @@ const features = {
 		await ctx.goHome();
 		await W(2500);
 		await t.shot("1-graph-home");
+		// Security cleanup: notes import is gone (no button, no route).
+		t.ok(!(await ids(page)).includes("import-notes"), "no Extract files (notes import) control");
+		const importRoute = await fetch(base + "/api/graph/import", { method: "POST", body: new FormData() });
+		t.ok(importRoute.status === 404, `POST /api/graph/import is gone (${importRoute.status})`);
 		const g = await api(base, "/api/graph");
 		const nodeCount = (g.nodes ?? []).length;
 		t.ok(nodeCount > 100, `graph API returns the seeded nodes (${nodeCount})`);

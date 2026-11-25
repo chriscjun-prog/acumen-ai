@@ -31,4 +31,4 @@ The maintained source for verifying user-facing behavior of the Acumen web app i
 
 ## Not covered (needs a provider key)
 
-Teach turns, Practice problems and conclude/recap, Pick ideas, research/demo/visual jobs, dictation (Deepgram key), notes import via Extract files. Roadmap items such as Topic cards and End session are not built yet.
+Teach turns, Practice problems and conclude/recap, Pick ideas, research/demo/visual jobs, dictation (Deepgram key). Notes import, file attachment, flashcards, coding questions, community plugins and Claude Code were removed in the security cleanup; their absence is asserted by `home`, `settings` and `graph`. Roadmap items such as Topic cards and End session are not built yet.

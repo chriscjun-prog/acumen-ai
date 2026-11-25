@@ -2,7 +2,7 @@
 
 ## User guides
 
-- [Getting started](getting-started.md) — connections, models, sessions, dictation, files, and notes imports.
+- [Getting started](getting-started.md) — connections, models, sessions, dictation, and files.
 - [Keyboard shortcuts](keyboard.md) — defaults, rebinding, and navigation.
 - [Custom and local models](custom-providers.md) — configure an OpenAI-compatible endpoint.
 - [Context, caching, and costs](compaction-accounting.md) — understand the session meters and advanced cache preferences.
