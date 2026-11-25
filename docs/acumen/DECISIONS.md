@@ -125,6 +125,7 @@ Principle: keep LearnHarness's learning flow and agents. Topics only organize an
 - Keep LearnHarness's **thinking fields** (raw, unfiltered reasoning on nearly every answer, plus "thinking while reading" in teaching) and the **confidence slider**. They are the agents' main evidence: the probe brackets from them and the Practitioner diagnoses hints from the thinking, not the final answer.
 - The thinking field stays optional, and the interface encourages using it.
 - Dictation works in both the answer box and the thinking field. A spoken "walk me through" answer counts as both answer and thinking, so the student never explains twice.
+- **Key terms for dictation** (decided 2026-11-24): each Topic has a short list of finance terms (for example D&A, PP&E, WACC, NOPAT, IRR, MOIC), and dictation sends it to Deepgram Nova-3's keyterm prompting, which accepts up to about 100 terms per request. Free for all sends a combined list. Keep each list focused, since long lists may raise errors. Draft the lists from the Question Bank. No speech-to-text service specialized for finance technicals was found, so this is the accuracy lever. Check term accuracy in the alpha.
 
 #### Research and demos (decided 2026-11-24)
 
