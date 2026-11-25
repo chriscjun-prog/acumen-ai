@@ -86,8 +86,7 @@ interface SettingsWriteOrder {
 	issued: number;
 	acknowledged: number;
 	record?: UserSettings;
-	fileAccessError?: string | null;
-	listeners: Set<(record: UserSettings, fileAccessError: string | null) => void>;
+	listeners: Set<(record: UserSettings) => void>;
 }
 const WriteOrderContext = createContext<RefObject<SettingsWriteOrder> | null>(null);
 
@@ -194,7 +193,6 @@ export function SettingsDialogBody({
 		undefined,
 	);
 	const [error, setError] = useState<string | null>(null);
-	const [fileAccessError, setFileAccessError] = useState<string | null>(null);
 	// MenuShell open-count — drives the content column's scroll lock.
 	const [openMenus, setOpenMenus] = useState(0);
 	const contentRef = useRef<HTMLDivElement | null>(null);
@@ -259,9 +257,8 @@ export function SettingsDialogBody({
 	// acknowledged snapshot to whichever Settings instance is mounted now.
 	useEffect(() => {
 		const authority = writeOrder.current;
-		const apply = (record: UserSettings, fileAccessError: string | null) => {
+		const apply = (record: UserSettings) => {
 			setRecord(record);
-			setFileAccessError(fileAccessError);
 		};
 		authority.listeners.add(apply);
 		return () => { authority.listeners.delete(apply); };
@@ -273,18 +270,17 @@ export function SettingsDialogBody({
 		const authority = writeOrder.current;
 		const acknowledgedAtRead = authority.acknowledged;
 		let alive = true;
-		const applyLoaded = (loaded: UserSettings | null, fileAccessError: string | null = null) => {
+		const applyLoaded = (loaded: UserSettings | null) => {
 			if (!alive) return;
 			const unchanged = authority.acknowledged === acknowledgedAtRead;
 			setRecord(unchanged ? loaded : authority.record ?? loaded);
-			setFileAccessError(unchanged ? fileAccessError : authority.fileAccessError ?? null);
 		};
 		fetch("/api/settings")
 			.then((r) =>
 				r.ok ? r.json() : Promise.reject(new Error(`status ${r.status}`)),
 			)
-			.then((body: { settings: UserSettings | null; fileAccessError?: string }) =>
-				applyLoaded(body.settings ?? { version: CURRENT_SETTINGS_VERSION }, body.fileAccessError ?? null),
+			.then((body: { settings: UserSettings | null }) =>
+				applyLoaded(body.settings ?? { version: CURRENT_SETTINGS_VERSION }),
 			)
 			.catch(() => applyLoaded(null));
 		return () => { alive = false; };
@@ -315,7 +311,7 @@ export function SettingsDialogBody({
 				}
 				// Only the acknowledged record is canonical: never substitute the
 				// request body, including when normalization leaves the old value.
-				const reply = (await res.json().catch(() => null)) as { settings?: UserSettings; fileAccessError?: string } | null;
+				const reply = (await res.json().catch(() => null)) as { settings?: UserSettings } | null;
 				const stored = reply?.settings;
 				if (!stored || typeof stored !== "object" || Array.isArray(stored) || stored.version !== 1 ||
 					!stored[section] || typeof stored[section] !== "object" || Array.isArray(stored[section])) {
@@ -325,8 +321,7 @@ export function SettingsDialogBody({
 				if (ticket >= writeOrder.current.acknowledged) {
 					writeOrder.current.acknowledged = ticket;
 					writeOrder.current.record = stored;
-					writeOrder.current.fileAccessError = reply?.fileAccessError ?? null;
-					for (const apply of writeOrder.current.listeners) apply(stored, writeOrder.current.fileAccessError);
+					for (const apply of writeOrder.current.listeners) apply(stored);
 					// Every accepted response is a full canonical record, including
 					// appearance saved by an earlier, still-pending section request.
 					onAppearanceChange(stored.appearance);
@@ -468,7 +463,6 @@ export function SettingsDialogBody({
 								>
 									<AgentSection
 										agent={record.agent}
-										fileAccessError={fileAccessError}
 										models={record.models}
 										graph={record.graph}
 										compaction={record.compaction}

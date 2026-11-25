@@ -29,10 +29,8 @@ import type { ModelRole } from "../../../config.ts";
 import { ROLE_SLOT, modelsNotConfigured, type ModelSlotName, type ProviderKeyMissing } from "../../core/settings.ts";
 import type { ChatStore, JobStore } from "../../core/ports.ts";
 import { runDemoBuilder } from "./demo-builder.ts";
-import { runPdfReaderAgent } from "./pdf-reader.ts";
 import { runResearcherAgent } from "./researcher.ts";
 import { runVisualMaker } from "./visual-maker.ts";
-import { loadLearnerImage, type LearnerImage } from "../tools/learner-image.ts";
 
 /**
  * The background job runner (contracts.ts "THE ASYNC PROTOCOL" §2–3), created
@@ -188,7 +186,9 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
 		research: (jobId, engine, input, loop) => runResearchJob(jobId, engine, input, loop),
 		demo: (jobId, engine, input, loop) => runDemoJob(jobId, engine, input, loop),
 		visual: (jobId, engine, input, loop) => runVisualJob(jobId, engine, input, loop),
-		pdf: (jobId, engine, input, loop) => runPdfJob(jobId, engine, input, loop),
+		// Acumen: PDF reading (server paths) is removed. A pdf job left over
+		// from an older build fails honestly instead of reading a path.
+		pdf: (jobId, _engine, input) => failRemovedPdfJob(jobId, input),
 	};
 
 	async function runJob(jobId: string, input?: JobToolInput): Promise<void> {
@@ -202,6 +202,12 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
 		if (!run) {
 			console.error(`[job ${jobId}] unknown kind: ${job.kind}`);
 			jobStore.updateJob(jobId, { status: "error", error: `unknown kind ${job.kind}`, activity: "failed" });
+			return;
+		}
+		// A leftover pdf job needs no engine: it fails with the removal reason,
+		// never a misleading "models not configured".
+		if (job.kind === "pdf") {
+			await failRemovedPdfJob(jobId, input);
 			return;
 		}
 		const engine = pickEngine(job.kind);
@@ -457,19 +463,13 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
 
 		const input = (passedInput ?? resolveInput(job, passedInput)) as VisualToolInput | undefined;
 		const brief = typeof input?.brief === "string" ? input.brief : "";
-		const imagePath = typeof input?.image === "string" ? input.image : undefined;
 
 		try {
-			// Annotation (issue #363): the learner image is read once, here,
-			// and rides into the maker bounded for storage.
-			let image: LearnerImage | undefined;
-			if (imagePath !== undefined) {
-				jobStore.updateJob(jobId, { activity: "loading image" });
-				image = await loadLearnerImage(imagePath, loop.abortSignal);
-			}
-			jobStore.updateJob(jobId, { activity: image ? "annotating image" : "drawing figure" });
+			// Acumen: annotating a learner image read from a server path is
+			// removed; an `image` left in an older job record is ignored.
+			jobStore.updateJob(jobId, { activity: "drawing figure" });
 			const result = await runVisualMaker(
-				{ brief, image },
+				{ brief },
 				{
 					engine: model,
 					abortSignal: loop.abortSignal,
@@ -478,7 +478,6 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
 					onActivity: (line) => jobStore.updateJob(jobId, { activity: line }),
 				},
 			);
-			if (image && result.svg && stillRunning(jobId)) chatStore.saveImageSnapshot(job.chatId, image.snapshotId, image);
 			if (isVisualFailure(result) && stillRunning(jobId))
 				jobStore.updateJob(jobId, { error: result.notes ?? "visual build failed" });
 			await finishJob(jobId, result);
@@ -490,43 +489,17 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
 		}
 	}
 
-	// ─── pdf reading (sources v0) ────────────────────────────────────────────
+	// ─── pdf reading: removed (Acumen hosted server) ─────────────────────────
 
-	async function runPdfJob(
-		jobId: string,
-		model: PiEngine | undefined,
-		passedInput: JobToolInput | undefined,
-		loop: LoopContext,
-	): Promise<void> {
+	async function failRemovedPdfJob(jobId: string, passedInput: JobToolInput | undefined): Promise<void> {
 		const ctx = jobContext(jobId);
 		if (!ctx) return;
-		const { job } = ctx;
-
-		const input = (passedInput ?? resolveInput(job, passedInput)) as PdfToolInput | undefined;
-		const path = typeof input?.path === "string" && input.path.trim() ? input.path.trim() : "";
+		const input = (passedInput ?? resolveInput(ctx.job, passedInput)) as PdfToolInput | undefined;
+		const path = typeof input?.path === "string" ? input.path.trim() : "";
 		const question = typeof input?.question === "string" ? input.question : "";
-
-		try {
-			jobStore.updateJob(jobId, { activity: "reading pdf" });
-			const result = await runPdfReaderAgent(
-				{ path, question },
-			{
-				engine: model,
-				abortSignal: loop.abortSignal,
-				chatId: loop.chatId,
-				onUsage: (usage) => loop.onUsage(piUsageToStep(usage)),
-				onActivity: (line) => jobStore.updateJob(jobId, { activity: line }),
-			},
-			);
-			if (isPdfFailure(result) && stillRunning(jobId))
-				jobStore.updateJob(jobId, { error: result.brief.replace(/^PDF failed:\s*/i, "") });
-			await finishJob(jobId, result);
-		} catch (err) {
-			if (loop.abortSignal.aborted) return;
-			const reason = err instanceof Error ? err.message : String(err);
-			if (stillRunning(jobId)) jobStore.updateJob(jobId, { error: reason });
-			await finishJob(jobId, { path, question, brief: `PDF failed: ${reason}`, pagesRead: [], pagesConsulted: [] });
-		}
+		const reason = "PDF reading is not available in this app";
+		if (stillRunning(jobId)) jobStore.updateJob(jobId, { error: reason });
+		await finishJob(jobId, { path, question, brief: `PDF failed: ${reason}`, pagesRead: [], pagesConsulted: [] });
 	}
 
 	return { runJob };
@@ -541,11 +514,6 @@ function isDemoFailure(result: DemoResult): boolean {
 
 function isVisualFailure(result: VisualResult): boolean {
 	return typeof result.svg !== "string" || result.svg.length === 0;
-}
-
-/** The pdf-reader's failure brief (mirrors the research failure shape). */
-function isPdfFailure(result: PdfResult): boolean {
-	return /^PDF failed:/i.test(result.brief);
 }
 
 /** The activity line shown in the UI: `web_search: "query"` / `web_fetch: host`. */

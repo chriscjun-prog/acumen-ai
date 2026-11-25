@@ -65,6 +65,8 @@ const features = {
 		const have = await ids(page);
 		for (const id of ["new-session", "new-session-practice", "session-search", "settings-entry", "home-mode-teach", "home-mode-practice", "setup-cta-keys"])
 			t.ok(have.includes(id), `testid ${id} present`);
+		// Security cleanup: no file attachment anywhere (no paperclip, no path drop).
+		t.ok(!(await page.$('[aria-label="Attach files"]')), "no Attach files button");
 		await domClick(page, '[data-testid="home-mode-practice"]');
 		await W(300);
 		await domClick(page, '[data-testid="home-mode-teach"]');
@@ -93,6 +95,11 @@ const features = {
 			await W(500);
 			const body = (await text(page, '[data-testid="settings-content"]')).trim();
 			t.ok(body.length > 20 && !/Loading/.test(body.slice(0, 40)), `tab ${tab} rendered (${body.length} chars)`);
+			if (tab === "agent") {
+				const have = await ids(page);
+				for (const gone of ["file-access-row", "tool-row-pdf"]) t.ok(!have.includes(gone), `agent tab has no ${gone}`);
+				t.ok(have.includes("tool-row-research"), "agent tab still has tool-row-research");
+			}
 			await t.shot(`2-tab-${tab}`);
 		}
 		await page.keyboard.press("Escape");

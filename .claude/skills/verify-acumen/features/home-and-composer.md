@@ -4,7 +4,7 @@ Home is the knowledge graph with a composer at the bottom. The user picks Teach 
 
 ## Sub-features
 
-- `home-load` renders the sidebar, graph area, composer, and mode switch.
+- `home-load` renders the sidebar, graph area, composer, and mode switch, with no Attach files button (file attachment was removed).
 - `home-mode` switches between Teach and Practice.
 - `home-nokey-gate` shows "Set up your models" on submit and creates no session.
 

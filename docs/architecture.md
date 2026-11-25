@@ -69,9 +69,11 @@ A side answer is **not an application turn**. [`server/side-chat.ts`](../src/ser
 
 | Agent | Interaction | Other tools |
 | --- | --- | --- |
-| Prober | `probe` or `recall`, `ask_user_question`, `probe_done` | Read-only files, research/PDF dispatch; gated graph readers |
-| Teacher | `quiz` or `explain`, `ask_user_question`, `plan_init` | Read-only files, research/PDF/demo/visual dispatch; `show_image` |
-| Practitioner | `problem`, `conclude` | Read-only files, research/PDF dispatch; gated graph readers |
+| Prober | `probe` or `recall`, `ask_user_question`, `probe_done` | Research dispatch; gated graph readers |
+| Teacher | `quiz` or `explain`, `ask_user_question`, `plan_init` | Research/demo/visual dispatch |
+| Practitioner | `problem`, `conclude` | Research dispatch; gated graph readers |
+
+Acumen removed the read-only file tools (`read`, `ls`, `find`, `grep`), `show_image`, the PDF job and the visual job's image input, because on a hosted server they would read the server's files. Saved results from older sessions still render.
 
 Mechanic choices, settings toggles, and readiness affect availability. Practice side tools are composed separately from teaching toggles. Claude-family agents can receive `send_to_user`. Argument healing precedes semantic validation; invalid calls return errors the model can correct.
 
@@ -101,7 +103,7 @@ Core extractor/auditor/research/demo/visual/PDF requests and all detached `ctx.w
 
 ### Learner-image snapshots
 
-`show_image` displays a local raster picture; `visual` with an image path annotates it. Both use the file-access policy and shared processing: input bounds of 25 MiB, 16 megapixels, and 8192px per side; off-thread orientation/metadata cleanup; stored PNG/JPEG bounded to 1600px per side and below 1 MiB of base64.
+Acumen removed `show_image` and the visual job's image input, which read pictures from server paths. Sessions saved earlier keep their image snapshots, and the visual maker's annotation code is unchanged.
 
 [`learner-image.ts`](../src/agent/tools/learner-image.ts) stores processed bytes under SHA-256 identities in `ChatRecord.imageSnapshots`, deduplicated per session. Cards and annotation SVGs reference snapshots, so moving the original does not break saved results. Session-scoped image reads resolve references; SVG downloads embed their image. The annotator edits a placeholder href, not base64, and uses static native rendering. Ordinary visual SVGs retain their existing behavior. Offline regression tests exercise snapshot storage, display, and payload delivery, not model-driven annotation quality.
 
@@ -173,11 +175,9 @@ API environment values override saved keys. Packaged subscription refresh creden
 
 ### File access and external services
 
-Read-only file tools default to the server user's home, not a selected project or app data root. Walk exclusions reduce noise; they are not access authority. Session attachments carry local paths rather than uploads.
+Acumen agents have no file tools and cannot attach files: nothing reads the server's filesystem on a learner's behalf. Dropping a file on the app shows a notice instead.
 
-The **sensitive-path guard** refuses known private home locations, `.env` files, configured auth/subscription files, and recognized credential temporary files. It checks named/canonical paths and aliases; walks skip protected locations. It is path-based defense in depth, not a content scanner, sandbox, or allowed-folders setting. Other sensitive files and learning records can remain readable. See [`fs-shared.ts`](../src/agent/tools/fs-shared.ts).
-
-File/PDF/visual images share image postprocessing. Search supports Tavily, Brave, Exa, Firecrawl, and hosted Ollama adapters; page fetching is independent and does not need a search key. Dictation mints short-lived tokens server-side and streams audio browser → Deepgram. These external effects are not isolated by a scratch data directory alone.
+Research PDFs and visual renders share image postprocessing. Search supports Tavily, Brave, Exa, Firecrawl, and hosted Ollama adapters; page fetching is independent and does not need a search key. Dictation mints short-lived tokens server-side and streams audio browser → Deepgram. These external effects are not isolated by a scratch data directory alone.
 
 ## Trusted local plugins (API v1)
 

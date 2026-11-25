@@ -70,7 +70,7 @@ import { beginTurn, endTurn, isTurnRunning } from "../src/server/turn-liveness.t
 import { persistTurn } from "../src/server/turn-service.ts";
 import { chatStore } from "../src/store/chats.ts";
 import { jobStore } from "../src/store/jobs.ts";
-import { createJobRunner, pdfModelOverride, researchModelOverride } from "../src/agent/subagents/runner.ts";
+import { createJobRunner, researchModelOverride } from "../src/agent/subagents/runner.ts";
 import { providerKeyMissing, type ModelSlotName } from "../src/core/settings.ts";
 import type { PiEngine } from "../src/agent/models.ts";
 import type { SearchProvider } from "../src/core/search.ts";
@@ -728,152 +728,34 @@ describe("research runner (async protocol §3)", () => {
 // ─── the researcher agent construction (model resolution seam) ──────────────
 
 
-describe("pdf runner (sources v0)", () => {
-	const PDF_FIXTURE = path.join(import.meta.dirname, "fixtures", "sample-3page.pdf");
-	const PDF_INPUT = { path: PDF_FIXTURE, question: "What is the integral of x dx?" };
-	const relativePath = path.join("Course notes", "sample document.pdf");
-	let home: string;
-	let homeAlias: string;
-	const originalHome = process.env.HOME;
-	const originalUserProfile = process.env.USERPROFILE;
-
-	before(() => {
-		home = fs.mkdtempSync(path.join(os.tmpdir(), "lh-pdf-job-home-"));
-		const target = path.join(home, relativePath);
-		fs.mkdirSync(path.dirname(target), { recursive: true });
-		fs.copyFileSync(PDF_FIXTURE, target);
-		// Exercise a genuine alias even when the outer test HOME/TMPDIR are
-		// canonical. Callers need not canonicalize their environment first.
-		homeAlias = `${home}-alias`;
-		fs.symlinkSync(home, homeAlias, process.platform === "win32" ? "junction" : "dir");
-		process.env.HOME = homeAlias;
-		process.env.USERPROFILE = homeAlias;
-	});
-
-	after(() => {
-		if (originalHome === undefined) delete process.env.HOME;
-		else process.env.HOME = originalHome;
-		if (originalUserProfile === undefined) delete process.env.USERPROFILE;
-		else process.env.USERPROFILE = originalUserProfile;
-		fs.unlinkSync(homeAlias);
-		fs.rmSync(home, { recursive: true, force: true });
-	});
-
-	/** A pdf-reader that triages, extracts pages 1-2, then briefs. */
-	function pdfReaderModel(): PiEngine {
-		return fauxEngine([
-			fauxAssistantMessage([fauxToolCall("pdf_info", {}, { id: "i1" })], { stopReason: "toolUse" }),
-			fauxAssistantMessage([fauxToolCall("pdf_extract", { pages: "1-2" }, { id: "e1" })], { stopReason: "toolUse" }),
-			fauxAssistantMessage([fauxText("The integral rule appears on page 1 (p. 1): x dx integrates to x^2/2.")]),
-		]);
-	}
-
-	it("runJob completes a pdf job: brief + pagesConsulted land on the record, citation steer delivered", async () => {
-		const chat = chatStore.createChat("Test: pdf runner");
+describe("leftover pdf jobs (PDF reading removed)", () => {
+	it("runJob fails an old pdf job with the honest brief, reads nothing, and the steer flags the gap", async () => {
+		const chat = chatStore.createChat("Test: leftover pdf job");
 		trackChat(chat.id);
-		chatStore.saveMessages(chat.id, nativeToolMessages("read this pdf", "pdf", "call-pdf1", PDF_INPUT));
-
-		const job = jobStore.createJob({ kind: "pdf", chatId: chat.id, toolCallId: "call-pdf1" });
+		const input = { path: "/tmp/old-course/notes.pdf", question: "What is the integral of x dx?" };
+		chatStore.saveMessages(chat.id, nativeToolMessages("read this pdf", "pdf", "call-pdf-old", input));
+		const job = jobStore.createJob({ kind: "pdf", chatId: chat.id, toolCallId: "call-pdf-old" });
 		trackJob(job.id);
 
 		const delivery = fakeDeliver();
 		const runner = createJobRunner({ chatStore, jobStore, deliver: delivery.deliver });
-		pdfModelOverride.current = pdfReaderModel();
-		try {
-			await runner.runJob(job.id);
-		} finally {
-			pdfModelOverride.current = undefined;
-		}
+		// No engine is configured: the removal reason must win over
+		// "models not configured", and no model call is made.
+		await runner.runJob(job.id);
 
 		const done = jobStore.getJob(job.id)!;
-		assert.equal(done.status, "done");
-		assert.equal(done.activity, "finished");
+		assert.equal(done.status, "error", "the failure brief is a subagent failure");
+		assert.equal(done.error, "PDF reading is not available in this app");
 		const result = done.result as PdfResult;
-		assert.equal(result.path, PDF_FIXTURE);
-		assert.match(result.brief, /integral rule/);
-		assert.deepEqual(result.pagesRead, [1, 2], "extracted pages are READ pages");
-		assert.deepEqual(result.pagesConsulted, [1, 2]);
+		assert.equal(result.brief, "PDF failed: PDF reading is not available in this app");
+		assert.equal(result.path, input.path, "the old record keeps its original arguments");
+		assert.equal(result.question, input.question);
+		assert.deepEqual(result.pagesRead, []);
+		assert.deepEqual(result.pagesConsulted, []);
 
 		assert.equal(delivery.steers.length, 1, "one job, one steer");
 		const steer = delivery.steers[0]!;
 		assert.equal((steer.details as { kind: string }).kind, "pdf");
-		assert.ok(steer.content.includes("integral rule"), "steer text carries the brief");
-	});
-
-	for (const mode of ["dispatch", "recovery"] as const) {
-		it(`resolves a home-relative PDF through aliased HOME from ${mode} input without rewriting history`, async () => {
-			assert.equal(os.homedir(), homeAlias);
-			assert.notEqual(homeAlias, fs.realpathSync.native(homeAlias));
-			const chat = chatStore.createChat(`Test: relative PDF ${mode}`);
-			trackChat(chat.id);
-			const toolCallId = `call-pdf-relative-${mode}`;
-			const input = { ...PDF_INPUT, path: relativePath };
-			const messages = nativeToolMessages("read this pdf", "pdf", toolCallId, input);
-			const before = structuredClone(messages);
-			chatStore.saveMessages(chat.id, messages);
-			const job = jobStore.createJob({ kind: "pdf", chatId: chat.id, toolCallId });
-			trackJob(job.id);
-			const delivery = fakeDeliver();
-			const runner = createJobRunner({ chatStore, jobStore, deliver: delivery.deliver });
-			pdfModelOverride.current = pdfReaderModel();
-			try {
-				await runner.runJob(job.id, mode === "dispatch" ? input : undefined);
-			} finally {
-				pdfModelOverride.current = undefined;
-			}
-
-			// Worker completion is not the delivery barrier: wait for canonical
-			// acceptance before asserting the history prefix and appended result.
-			await waitFor(() => jobStore.getJob(job.id)?.delivery?.status === "delivered", 8000, "canonical PDF delivery acknowledgement");
-			const done = jobStore.getJob(job.id)!;
-			assert.equal(done.status, "done");
-			assert.deepEqual(done.delivery, { kind: "result", status: "delivered" });
-			const result = done.result as PdfResult;
-			assert.equal(result.path, fs.realpathSync.native(path.join(home, relativePath)));
-			assert.match(result.brief, /integral rule/);
-			assert.deepEqual(result.pagesRead, [1, 2]);
-			assert.deepEqual(result.pagesConsulted, [1, 2]);
-			assert.equal(delivery.steers.length, 1);
-			assert.equal(input.path, relativePath, "dispatch input remains relative");
-			const persisted = chatStore.getChat(chat.id)!.messages;
-			assert.deepEqual(persisted.slice(0, before.length), before, "original history and tool-call arguments remain as supplied");
-			const steer = delivery.steers[0]!;
-			assert.equal(steer.id, `steer_${job.id}`);
-			assert.equal(steer.role, "custom");
-			assert.equal(steer.customType, "subagent-steer");
-			const details = steer.details as { jobId: string; kind: string; toolCallId: string; result: PdfResult };
-			assert.equal(details.jobId, job.id);
-			assert.equal(details.kind, "pdf");
-			assert.equal(details.toolCallId, toolCallId);
-			assert.deepEqual(details.result, result, "the canonical steer carries the resolved PDF result");
-			assert.deepEqual(persisted.slice(before.length), [steer], "exactly one captured result is appended after the unchanged history");
-		});
-	}
-
-	it("an unreadable source: the job lands error with the PDF failed: brief and the steer flags the gap", async () => {
-		const chat = chatStore.createChat("Test: pdf runner failure");
-		trackChat(chat.id);
-		const badPath = path.join(import.meta.dirname, "fixtures", "not-a-pdf.txt");
-		const job = jobStore.createJob({ kind: "pdf", chatId: chat.id, toolCallId: "call-pdf2" });
-		trackJob(job.id);
-
-		const delivery = fakeDeliver();
-		const runner = createJobRunner({ chatStore, jobStore, deliver: delivery.deliver });
-		pdfModelOverride.current = pdfReaderModel();
-		try {
-			await runner.runJob(job.id, { path: badPath, question: "anything" });
-		} finally {
-			pdfModelOverride.current = undefined;
-		}
-
-		const done = jobStore.getJob(job.id)!;
-		assert.equal(done.status, "error", "the failure brief is a subagent failure");
-		const result = done.result as PdfResult;
-		assert.match(result.brief, /^PDF failed:/);
-		assert.deepEqual(result.pagesRead, []);
-		assert.deepEqual(result.pagesConsulted, []);
-
-		const steer = delivery.steers[0]!;
 		assert.ok(steer.content.includes("flag the gap"), "the teacher learns to flag the gap");
 	});
 });
@@ -887,14 +769,6 @@ describe("researcher agent", () => {
 		assert.equal(Object.keys(webTools).length, 2, "ONLY the web tools — no question/plan tools");
 		// reset any accidental global override
 		researchModelOverride.current = undefined;
-	});
-
-	it("the pdf-reader declares exactly the four skill tools (sources v0)", async () => {
-		const { createPdfTools } = await import("../src/agent/subagents/pdf-reader.ts");
-		const tools = createPdfTools(path.join(import.meta.dirname, "fixtures", "sample-3page.pdf"));
-		assert.deepEqual(Object.keys(tools).sort(), ["pdf_extract", "pdf_info", "pdf_render", "pdf_search"]);
-		// reset any accidental global override
-		pdfModelOverride.current = undefined;
 	});
 });
 
@@ -1488,28 +1362,17 @@ describe("prompt composition", () => {
 		assert.ok(!prober.includes("predict → teach → check"), "the teaching cycle stays out of the prober");
 	});
 
-	it("the sources-v0 prompt lines compose: read/pdf doctrine in the teacher, the read line in the prober", () => {
+	it("the source-file prompt lines compose without file tools: both agents ask the learner to paste", () => {
 		const teacher = composeInstructions("teacher");
-		assert.ok(teacher.includes("Learner source files"), "the teacher carries the source-files section");
-		assert.ok(teacher.includes("brief with page citations"), "the pdf brief's citation duty is stated");
+		assert.ok(teacher.includes("## Learner source files"), "the teacher carries the source-files section");
+		assert.ok(teacher.includes("You cannot open his files or PDFs"), "the teacher knows it cannot open files");
+		assert.ok(teacher.includes("ask him to paste the part that matters"), "the teacher asks for pasted text");
 		const prober = composeInstructions("prober");
-		assert.ok(prober.includes("the `read` tool can inspect it directly"), "the prober knows it can read learner files");
-	});
-
-	it("the sources-v1 shared fragment composes into BOTH agents (find/ls/grep doctrine)", () => {
-		for (const kind of ["teacher", "prober"] as const) {
-			const instructions = composeInstructions(kind);
-			assert.ok(instructions.includes("## Learner files"), `${kind} carries the shared learner-files fragment`);
-			assert.ok(instructions.includes("find it yourself with `find`"), `${kind} knows to locate files itself`);
-			assert.ok(instructions.includes("home directory"), `${kind} knows the home-anchored path rule`);
+		assert.ok(prober.includes("You cannot open his files"), "the prober knows it cannot open files");
+		for (const [kind, instructions] of [["teacher", teacher], ["prober", prober]] as const) {
+			assert.ok(!instructions.includes("## Learner files"), `${kind} no longer carries the learner-files fragment`);
+			assert.ok(!/`(read|ls|find|grep|show_image)`/.test(instructions), `${kind} names no removed file tool`);
 		}
-		// the agent's OWN fragments compose before the shared appendix
-		// (the reorder's order rule, 2026-09-27: job and method lead)
-		const teacher = composeInstructions("teacher");
-		assert.ok(
-			teacher.indexOf("## Learner source files") < teacher.indexOf("## Learner files"),
-			"the teacher's own 40-jobs section precedes the shared learner-files fragment",
-		);
 	});
 
 	it("guards prompt size — no fragment can silently balloon (the README-leak class)", () => {
