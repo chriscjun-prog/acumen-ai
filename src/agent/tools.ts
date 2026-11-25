@@ -414,15 +414,14 @@ export interface TeacherToolContext extends PlanToolContext {
  * future toggleables (question-tool variants, …) need no change here.
  * Absent/undefined = enabled — tests and old records see today's set.
  */
-/** The quizzing mechanics (owner 2026-09-27; Acumen default flipped
- *  2026-11-23): `tools.explain === false` in the resolved settings ⇒
- *  multiple choice — anything else (absent included) ⇒ free-recall checks
- *  (explain armed, quiz dropped). Mechanics-
+/** The quizzing mechanics (owner 2026-09-27): `tools.explain === true` in
+ *  the resolved settings ⇒ free-recall checks (explain armed, quiz dropped)
+ *  — anything else ⇒ multiple choice, exactly today's set. Mechanics-
  *  managed, NOT individually toggleable: quiz/explain never pass through
  *  filterEnabledTools (the 2026-09-19 wedge ruling stands — a quiz-less
  *  prober collapses its assessment flow). */
 export function quizMechanics(enabled?: EnabledTools): "choice" | "free" {
-	return enabled?.explain === false ? "choice" : "free";
+	return enabled?.explain === true ? "free" : "choice";
 }
 
 /** Strip the mechanics keys so filterEnabledTools can never drop the

@@ -199,8 +199,7 @@ describe("the prober's quiz: no nodeId field at all", () => {
 
 	it("the prober's tool registry carries the nodeId-less quiz, probe_done, and the learner-filesystem set", () => {
 		const chatId = newChat("Prober: registry");
-		// Multiple choice is an explicit opt-in (Acumen default: free recall, 2026-11-23).
-		const tools = createProberTools({ chatId, chatStore, deliver: () => {}, jobStore, spawn: () => {} }, { explain: false });
+		const tools = createProberTools({ chatId, chatStore, deliver: () => {}, jobStore, spawn: () => {} });
 		// Fix wave (2026-09-20): the owner ruling adds research + pdf dispatch
 		// to the probe phase's registry (demo/visual stay teach-only).
 		assert.deepEqual(Object.keys(tools).sort(), [
@@ -264,25 +263,21 @@ describe("tool toggles (core/pending.ts + factories)", () => {
 		assert.deepEqual(TOGGLEABLE_TOOLS, ["research", "demo", "visual", "pdf"]);
 	});
 
-	it("createProberTools: absent record = full free-recall set; explicit false drops exactly that tool; probe_done survives everything", () => {
+	it("createProberTools: absent record = full set; explicit false drops exactly that tool; probe_done survives everything", () => {
 		const chatId = newChat("Prober: toggles");
 		const ctx = { chatId, chatStore, deliver: () => {}, jobStore, spawn: () => {} };
-		// Acumen default (2026-11-23): an absent mechanics key arms free recall.
 		assert.deepEqual(Object.keys(createProberTools(ctx)).sort(), [
-			"ask_user_question", "find", "grep", "ls", "pdf", "probe_done", "read", "recall", "research",
-		]);
-		assert.deepEqual(Object.keys(createProberTools(ctx, { explain: false })).sort(), [
 			"ask_user_question", "find", "grep", "ls", "pdf", "probe", "probe_done", "read", "research",
 		]);
 
-		const noAsk = createProberTools(ctx, { explain: false, ask_user_question: false });
+		const noAsk = createProberTools(ctx, { ask_user_question: false });
 		assert.deepEqual(Object.keys(noAsk).sort(), ["find", "grep", "ls", "pdf", "probe", "probe_done", "read", "research"]);
 
 		// Quizzing is mechanics-managed now (owner 2026-09-27): quiz/explain
 		// NEVER pass through the generic filter — hand-written quiz:false is a
 		// no-op (the wedge danger stands: a quiz-less prober collapses its
 		// assessment flow). probe_done is never droppable — it ends the phase.
-		const noQuiz = createProberTools(ctx, { explain: false, quiz: false });
+		const noQuiz = createProberTools(ctx, { quiz: false });
 		assert.deepEqual(Object.keys(noQuiz).sort(), ["ask_user_question", "find", "grep", "ls", "pdf", "probe", "probe_done", "read", "research"]);
 		// The mechanic switch (owner 2026-09-27): tools.explain === true arms
 		// free-recall — explain in, quiz out, exactly one quizzing tool.
@@ -299,25 +294,22 @@ describe("tool toggles (core/pending.ts + factories)", () => {
 			jobStore,
 			spawn: () => {},
 		};
-		const full = Object.keys(createTeacherTools(ctx, { explain: false })).sort();
+		const full = Object.keys(createTeacherTools(ctx)).sort();
 		assert.deepEqual(full, ["ask_user_question", "demo", "find", "grep", "ls", "pdf", "plan_init", "quiz", "read", "research", "show_image", "visual"]);
 
-		const noResearch = Object.keys(createTeacherTools(ctx, { explain: false, research: false })).sort();
+		const noResearch = Object.keys(createTeacherTools(ctx, { research: false })).sort();
 		assert.deepEqual(noResearch, ["ask_user_question", "demo", "find", "grep", "ls", "pdf", "plan_init", "quiz", "read", "show_image", "visual"]);
+
+		// absent = enabled: an empty record and undefined behave identically
+		assert.deepEqual(
+			Object.keys(createTeacherTools(ctx, {})).sort(),
+			full,
+			"absent keys mean enabled — old records behave exactly as today",
+		);
 
 		// The mechanic switch (owner 2026-09-27): free-recall swaps the teach
 		// quiz for the teach explain — one quizzing tool, whichever is armed.
 		const freeFull = ["ask_user_question", "demo", "explain", "find", "grep", "ls", "pdf", "plan_init", "read", "research", "show_image", "visual"];
-
-		// absent = enabled, and an absent mechanics key = free recall (Acumen
-		// default, 2026-11-23): an empty record and undefined behave identically.
-		assert.deepEqual(Object.keys(createTeacherTools(ctx)).sort(), freeFull);
-		assert.deepEqual(
-			Object.keys(createTeacherTools(ctx, {})).sort(),
-			freeFull,
-			"absent keys mean enabled and free recall",
-		);
-
 		assert.deepEqual(Object.keys(createTeacherTools(ctx, { explain: true })).sort(), freeFull);
 		assert.deepEqual(
 			Object.keys(createTeacherTools(ctx, { explain: true, research: false })).sort(),

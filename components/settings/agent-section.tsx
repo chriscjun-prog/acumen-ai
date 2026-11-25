@@ -856,9 +856,9 @@ export function AgentSection({
 				{/* The quizzing mechanic (owner 2026-09-27): segmented — exactly one
 				    of Multiple choice / Free recall is active; the choice swaps which
 				    quizzing tool BOTH agents carry (prober checks + teach checks).
-				    Persisted as agent.tools.explain; absent = Free recall (Acumen default, 2026-11-23). */}
+				    Persisted as agent.tools.explain; absent = Multiple choice. */}
 				{(() => {
-					const free = agent?.tools?.explain !== false;
+					const free = agent?.tools?.explain === true;
 					return (
 						<SettingsRow
 							label="Quizzing"
