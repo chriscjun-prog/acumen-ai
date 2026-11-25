@@ -52,6 +52,11 @@ describe("hostedRouteRefused", () => {
 			"/api/settings/prompts", "/api/settings/prompts/teacher/05-method.md",
 		]) assert.equal(hostedRouteRefused(path, hosted), true, path);
 	});
+	it("normalizes encoded, doubled-slash and mixed-case paths before matching", () => {
+		for (const path of ["/api/%6Beys", "/api/k%65ys/OPENAI_API_KEY", "//api//keys", "/api/settings//prompts/", "/API/Keys", "/api/subscriptions%2Fbrowser", "/api/%E0%A4%A"]) {
+			assert.equal(hostedRouteRefused(path, hosted), true, path);
+		}
+	});
 	it("leaves every other route alone, including lookalikes", () => {
 		for (const path of ["/api/chats", "/api/models", "/api/settings", "/api/settings/agent", "/api/settings/models", "/api/stt/token", "/api/keysmith", "/api/settings/promptsx", "/api/plugins"]) {
 			assert.equal(hostedRouteRefused(path, hosted), false, path);
