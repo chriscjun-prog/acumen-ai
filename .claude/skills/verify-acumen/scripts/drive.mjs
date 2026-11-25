@@ -89,12 +89,22 @@ const features = {
 		await chord(page, ",");
 		await page.waitForSelector('[data-testid="settings-dialog"]', { timeout: 15000 });
 		await t.shot("1-settings-open");
-		const tabs = ["keys", "agent", "appearance", "graph", "keyboard", "general", "core-plugins", "plugins"];
+		const tabs = ["keys", "agent", "appearance", "graph", "keyboard", "general", "core-plugins"];
+		// Security cleanup: no Community plugins tab; Core plugins lists only Drawing Pad and Rich Code Blocks.
+		t.ok(!(await ids(page)).includes("settings-nav-plugins"), "no Community plugins tab");
 		for (const tab of tabs) {
 			await domClick(page, `[data-testid="settings-nav-${tab}"]`);
 			await W(500);
 			const body = (await text(page, '[data-testid="settings-content"]')).trim();
 			t.ok(body.length > 20 && !/Loading/.test(body.slice(0, 40)), `tab ${tab} rendered (${body.length} chars)`);
+			if (tab === "core-plugins") {
+				const have = await ids(page);
+				for (const id of ["plugin-drawing-pad", "plugin-rich-code-blocks"]) t.ok(have.includes(id), `core plugin ${id} listed`);
+				for (const id of ["plugin-flashcards", "plugin-coding-questions", "plugin-directory", "download-plugin-authoring"]) t.ok(!have.includes(id), `no ${id}`);
+				const catalog = await (await fetch(ctx.base + "/api/plugins")).json();
+				t.ok(!("directory" in catalog) && catalog.plugins.every((p) => p.origin === "core"), "GET /api/plugins: core only, no server directory");
+				t.ok((await fetch(ctx.base + "/api/plugins", { method: "POST", headers: { "content-type": "application/json" }, body: "{\"action\":\"refresh\"}" })).status === 405, "POST /api/plugins (refresh) is gone");
+			}
 			if (tab === "keys") t.ok(!(await ids(page)).includes("group-external-cli"), "providers tab has no External CLI (Claude Code) group");
 			if (tab === "agent") {
 				const have = await ids(page);

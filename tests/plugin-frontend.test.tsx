@@ -594,8 +594,7 @@ describe("plugin frontend surface and native importer", () => {
 		const saved = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
 		Object.assign(globalThis, { window: dom.window, self: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement,
 			fetch: async () => { throw new Error("Core settings unavailable"); }, IS_REACT_ACT_ENVIRONMENT: true });
-		let activated = 0, settingsMounts = 0, settingsCleanups = 0, activeSources = 0, enabled = true, refreshPosts = 0;
-		let pendingRefresh: ReturnType<typeof deferred<Response>> | undefined;
+		let activated = 0, settingsMounts = 0, settingsCleanups = 0, activeSources = 0, enabled = true;
 		const actions: string[] = [], events: ServerEvent[] = [];
 		const f = fixture({ activate(ctx) {
 			activated++;
@@ -604,9 +603,8 @@ describe("plugin frontend surface and native importer", () => {
 			ctx.registerSettings(child => { settingsMounts++; child.textContent = "Fixture custom settings"; return () => { settingsCleanups++; }; });
 			ctx.onAppEvent(event => { events.push(event); });
 		} }, { fetch: async (_url, init) => {
-			if (init?.method === "POST") { refreshPosts++; if (pendingRefresh) return pendingRefresh.promise; }
 			if (init?.method === "PUT") enabled = JSON.parse(String(init.body)).enabled;
-			return Response.json({ plugins: [info("fixture", { enabled, status: enabled ? "active" : "disabled" })], directory: "/fixture/writable/plugins" });
+			return Response.json({ plugins: [info("fixture", { origin: "core", enabled, status: enabled ? "active" : "disabled" })], conflicts: [] });
 		} });
 		window.__lhPluginWindow = createPluginWindowOwner(f.host);
 		const frames = new Map<string, (raw: string) => void>();
@@ -622,41 +620,25 @@ describe("plugin frontend surface and native importer", () => {
 		};
 		const click = async (element: HTMLElement) => { await act(async () => { element.dispatchEvent(new dom.window.Event("click", { bubbles: true })); }); };
 		try {
-			await act(async () => { root.render(<React.StrictMode><AppRouterContext.Provider value={router}><PathnameContext.Provider value="/plugins/fixture/overview"><ServerEventsProvider connect={connect}><PluginsProvider><SettingsDialogBody initialSection="plugins" onClose={() => {}} /></PluginsProvider></ServerEventsProvider></PathnameContext.Provider></AppRouterContext.Provider></React.StrictMode>); });
+			await act(async () => { root.render(<React.StrictMode><AppRouterContext.Provider value={router}><PathnameContext.Provider value="/plugins/fixture/overview"><ServerEventsProvider connect={connect}><PluginsProvider><SettingsDialogBody initialSection="core-plugins" onClose={() => {}} /></PluginsProvider></ServerEventsProvider></PathnameContext.Provider></AppRouterContext.Provider></React.StrictMode>); });
 			assert.equal(activated, 1); assert.equal(activeSources, 1); assert.equal(settingsMounts, 0);
-			assert.ok(document.body.textContent?.includes("/fixture/writable/plugins"));
 			const ids = [...document.querySelectorAll('[data-testid]')].map(node => node.getAttribute("data-testid"));
-			assert.ok(ids.indexOf("plugin-install-help") < ids.indexOf("plugin-authoring-help"));
-			assert.ok(ids.indexOf("plugin-authoring-help") < ids.indexOf("plugin-directory"));
-			assert.ok(ids.indexOf("plugin-directory") < ids.indexOf("plugin-fixture"));
-			const refresh = document.querySelector<HTMLButtonElement>('[aria-label="Refresh plugins"]')!;
-			assert.ok(document.querySelector('[data-testid="plugin-directory"]')?.contains(refresh));
-			assert.equal(refresh.textContent, "");
-			assert.equal(refresh.disabled, false);
-			pendingRefresh = deferred<Response>();
-			await click(refresh);
-			assert.equal(refresh.getAttribute("aria-busy"), "true");
-			assert.equal(refresh.disabled, true);
-			assert.ok(refresh.querySelector("svg.animate-spin"));
-			await click(refresh); assert.equal(refreshPosts, 1, "pending refresh cannot duplicate POSTs");
-			await act(async () => { pendingRefresh!.resolve(Response.json({ error: "Synthetic refresh failure" }, { status: 500 })); await tick(); });
-			assert.equal(refresh.disabled, false);
-			assert.equal(refresh.getAttribute("aria-busy"), "false");
-			assert.ok(document.querySelector('[data-testid="section-plugins"] [role="alert"]')?.textContent?.includes("Synthetic refresh failure"));
-			pendingRefresh = undefined;
-			await click(refresh); assert.equal(refreshPosts, 2);
-			assert.equal(document.querySelector('[data-testid="section-plugins"] [role="alert"]'), null);
+			assert.ok(ids.includes("section-core-plugins"));
+			assert.ok(ids.includes("plugin-fixture"));
+			for (const removed of ["section-plugins", "settings-nav-plugins", "plugin-install-help", "plugin-authoring-help", "plugin-directory", "download-plugin-authoring"]) assert.equal(ids.includes(removed), false, removed);
+			assert.equal(document.querySelector('[aria-label="Refresh plugins"]'), null);
+			assert.equal(document.body.textContent?.includes("Community plugins"), false);
 			assert.equal(document.querySelector('nav[aria-label="Plugin views"]'), null, "enabled plugin views do not create automatic navigation");
 			const gear = document.querySelector<HTMLButtonElement>('[aria-label="Settings for Plugin fixture"]')!;
 			assert.ok(gear);
 			assert.equal(gear.nextElementSibling?.getAttribute("role"), "switch", "gear sits immediately left of toggle");
-			assert.equal(document.querySelector('[data-testid="section-plugins"] a[href^="/plugins/"]'), null, "management does not list plugin views");
+			assert.equal(document.querySelector('[data-testid="section-core-plugins"] a[href^="/plugins/"]'), null, "management does not list plugin views");
 			assert.equal(document.body.textContent?.includes("Run fixture"), false, "management does not list actions");
 			await click(gear); assert.equal(settingsMounts, 1);
 			assert.ok(document.body.textContent?.includes("Fixture custom settings"), "plugin settings work despite core fetch failure");
 			assert.equal(document.querySelector('[data-testid="settings-nav-plugin:fixture"]')?.getAttribute("aria-current"), "true");
 			assert.deepEqual(actions, []);
-			await click(button("Community plugins")); assert.equal(settingsCleanups, 1);
+			await click(button("Core plugins")); assert.equal(settingsCleanups, 1);
 			await act(async () => { frames.get("record-changed")!(JSON.stringify({ chatId: "external" })); });
 			assert.deepEqual(events, [{ type: "record-changed", chatId: "external" }]);
 			await click(document.querySelector<HTMLButtonElement>('[role="switch"]')!);
@@ -670,7 +652,7 @@ describe("plugin frontend surface and native importer", () => {
 			assert.equal(settingsMounts, 2);
 			await act(async () => { await window.__lhPluginWindow!.manager.setEnabled("fixture", false); });
 			assert.equal(settingsCleanups, 2);
-			assert.ok(document.querySelector('[data-testid="section-plugins"]'), "disable active plugin returns to management");
+			assert.ok(document.querySelector('[data-testid="section-core-plugins"]'), "disable active plugin returns to management");
 		} finally {
 			await act(async () => { root.unmount(); });
 			assert.equal(activeSources, 0);
@@ -705,29 +687,13 @@ describe("plugin frontend surface and native importer", () => {
 	it("widgets safely render empty without a provider", () => {
 		assert.equal(renderToStaticMarkup(<PluginWidgets />), "");
 	});
-	it("Settings explains trusted local code, broad access, restart recovery and directory install/refresh", () => {
+	it("Settings lists Core plugins only, with no community install, refresh, directory or authoring surface", () => {
 		const html = renderToStaticMarkup(<PluginsSection />);
-		for (const copy of ["trusted local code", "broad file and network access", "not sandboxed", "restarting LearnHarness", "disabled by default", "Refresh plugins", "How to install a plugin", "Build a plugin", "Download authoring skill", "npm run build", "Prebuilt packages", "Preserve", "data/"]) assert.ok(html.includes(copy), copy);
 		const document = parseHTML(html).document;
-		const help = document.querySelector('[data-testid="plugin-install-help"]')!;
-		assert.equal(help.hasAttribute("open"), false);
-		const trigger = help.querySelector("summary")!;
-		assert.equal(trigger.textContent, "How to install a plugin");
-		for (const style of ["list-none", "text-muted-foreground", "underline", "underline-offset-2", "hover:text-foreground", "[&::-webkit-details-marker]:hidden"]) assert.ok(trigger.classList.contains(style), style);
-		assert.equal(help.contains(document.querySelector('[data-testid="plugin-authoring-help"]')), false);
-		const download = document.querySelector('[data-testid="download-plugin-authoring"]')!;
-		assert.equal(download.tagName, "A");
-		assert.equal(download.getAttribute("href"), "/plugin-authoring/learnharness-plugins.zip");
-		assert.equal(download.hasAttribute("download"), true);
-		assert.equal(document.querySelector('[data-testid="plugin-authoring-help"]')?.querySelectorAll("p").length, 1);
-		assert.equal(document.querySelector('[data-testid="plugin-authoring-help"] p')?.textContent, "Download the authoring skill for your coding agent.");
-		const refresh = document.querySelector('[aria-label="Refresh plugins"]')!;
-		assert.equal(refresh.textContent, "");
-		assert.equal(refresh.hasAttribute("disabled"), true, "no provider means disabled");
-		assert.ok(refresh.querySelector('svg[aria-hidden="true"]'));
-		assert.ok(document.querySelector('[data-testid="plugin-directory"]')?.contains(refresh));
-		const core = renderToStaticMarkup(<PluginsSection origin="core" />);
-		for (const text of ["How to install a plugin", "Build a plugin", "Download authoring skill", "Refresh plugins"]) assert.equal(core.includes(text), false, text);
+		assert.ok(document.querySelector('[data-testid="section-core-plugins"]'));
+		assert.ok(html.includes("Core plugins"));
+		for (const copy of ["Community plugins", "trusted local code", "not sandboxed", "Refresh plugins", "How to install a plugin", "Build a plugin", "Download authoring skill", "learnharness-plugins.zip"]) assert.equal(html.includes(copy), false, copy);
+		for (const testid of ["section-plugins", "plugin-install-help", "plugin-authoring-help", "plugin-directory", "download-plugin-authoring"]) assert.equal(document.querySelector(`[data-testid="${testid}"]`), null, testid);
 	});
 	it("native ESM wrapper is a public module, with no dynamic evaluation or bundled import escape hatch", async () => {
 		const script = await readFile(new URL("../public/plugin-loader.js", import.meta.url), "utf8");

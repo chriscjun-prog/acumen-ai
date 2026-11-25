@@ -21,7 +21,7 @@ function hashes(root) {
 export async function verifyCorePlugins({ root, standalone, dataDirectory, url }) {
 	const ids = readCoreCatalog(root), code = path.join(standalone, "core-plugins"), before = hashes(code);
 	const request = async (route, body) => {
-		const response = await fetch(`${url}${route}`, body === undefined ? undefined : { method: route === "/api/plugins" ? "POST" : "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+		const response = await fetch(`${url}${route}`, body === undefined ? undefined : { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 		const value = await response.json(); assert.equal(response.status, 200, JSON.stringify(value)); return value;
 	};
 	const initial = await request("/api/plugins");
@@ -37,10 +37,13 @@ export async function verifyCorePlugins({ root, standalone, dataDirectory, url }
 	fs.writeFileSync(path.join(shadow, "dist", "manifest.json"), "{invalid shadow must never substitute for core}");
 	const dataMarker = path.join(shadow, "data", "private.txt"); fs.mkdirSync(path.dirname(dataMarker)); fs.writeFileSync(dataMarker, "do not migrate or change");
 	try {
-		const refreshed = await request("/api/plugins", { action: "refresh" });
-		assert.ok(refreshed.conflicts.some(conflict => conflict.id === ids[0] && /reserved/i.test(conflict.error)));
+		// No refresh route (Acumen): enabling a plugin rediscovers, so the
+		// first enable reports the reserved-ID shadow as a conflict.
+		const refresh = await fetch(`${url}/api/plugins`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "refresh" }) });
+		await refresh.text(); assert.equal(refresh.status, 405, "the community refresh route is gone");
 		for (const id of ids) {
 			const catalog = await request(`/api/plugins/${id}`, { enabled: true });
+			if (id === ids[0]) assert.ok(catalog.conflicts.some(conflict => conflict.id === ids[0] && /reserved/i.test(conflict.error)));
 			const info = catalog.plugins.find(p => p.id === id); assert.equal(info.origin, "core"); assert.equal(info.status, "active", JSON.stringify(info));
 			assert.ok(fs.statSync(path.join(dataDirectory, "core-plugin-data", id)).isDirectory());
 			for (const entry of [info.manifest.main, info.manifest.styles].filter(Boolean)) {
@@ -57,7 +60,7 @@ export async function verifyCorePlugins({ root, standalone, dataDirectory, url }
 		assert.deepEqual(hashes(code), before, "core activation/settings/storage must not change app-owned code");
 	} finally {
 		for (const id of ids) await request(`/api/plugins/${id}`, { enabled: false });
-		fs.rmSync(shadow, { recursive: true }); await request("/api/plugins", { action: "refresh" });
+		fs.rmSync(shadow, { recursive: true });
 	}
-	console.log("[smoke-core-plugins] four disabled defaults → direct core activation/assets/private-file refusal → separate data → reserved-ID collision → cooperative disable; code byte-identical");
+	console.log("[smoke-core-plugins] disabled defaults → direct core activation/assets/private-file refusal → separate data → reserved-ID collision → cooperative disable; code byte-identical");
 }

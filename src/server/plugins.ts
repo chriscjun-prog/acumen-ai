@@ -24,6 +24,12 @@ import { isTurnRunning } from "./turn-liveness.ts";
 import { compactionInFlight } from "./compaction.ts";
 
 export const pluginDirectory = path.join(/* turbopackIgnore: true */ PATHS.data, "plugins");
+/** Test-only: the packaged-server smoke test and a few integration tests set
+ *  LH_SMOKE_COMMUNITY_PLUGINS=1 to load throwaway community fixtures. Never set
+ *  it on a real server. */
+export function communityPluginsForSmokeTest(env: NodeJS.ProcessEnv = process.env): boolean {
+	return env.LH_SMOKE_COMMUNITY_PLUGINS === "1";
+}
 // Explicitly staged by build-server, not discovered by Next's filesystem tracer.
 const core = {
 	directory: path.join(/* turbopackIgnore: true */ PATHS.root, "core-plugins"),
@@ -51,7 +57,10 @@ function runtime(): Runtime {
 	});
 	const installationErrors: Record<string, string> = Object.create(null);
 	const host = createPluginHost({
-		directory: pluginDirectory, core, appVersion: packageJson.version, installationErrors,
+		// Acumen (hosted server): community plugin loading is off. Only the
+		// packaged-server smoke test turns it on, to prove the plugin runtime
+		// with throwaway fixtures (scripts/smoke-server.mjs).
+		directory: pluginDirectory, community: communityPluginsForSmokeTest(), core, appVersion: packageJson.version, installationErrors,
 		// The process-global runtime owns one admission slot across all plugins
 		// and every separately compiled Next route module.
 		convertDocument: createPluginDocumentConverter().convert,
@@ -117,4 +126,4 @@ export async function getPluginAgentContributions(): Promise<NonNullable<AgentBu
 export async function getPluginQuestionTypeResolver(): Promise<Host["resolveQuestionType"]> {
 	return (await getPluginHost()).resolveQuestionType;
 }
-export const pluginTransport = createPluginTransport({ getHost: getPluginHost, directory: pluginDirectory });
+export const pluginTransport = createPluginTransport({ getHost: getPluginHost });

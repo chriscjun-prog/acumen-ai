@@ -34,7 +34,8 @@ export interface PluginSnapshot {
 	readonly toolRenderers: readonly ToolRendererRegistration[];
 	readonly questionRenderers?: readonly QuestionRendererRegistration[];
 	readonly problemRenderers?: readonly ProblemRendererRegistration[];
-	directory: string;
+	/** Absent when the server does not load community plugins (Acumen). */
+	directory?: string;
 	conflicts: readonly { id: string; error: string }[];
 	loading: boolean;
 	refreshing: boolean;
@@ -231,7 +232,7 @@ export class PluginFrontendManager {
 		if (this.disposed || this.mutations) return;
 		const generation = ++this.requestGeneration;
 		try {
-			const body = await this.json("/api/plugins") as { plugins: PluginInfo[]; directory: string; conflicts?: { id: string; error: string }[] };
+			const body = await this.json("/api/plugins") as { plugins: PluginInfo[]; directory?: string; conflicts?: { id: string; error: string }[] };
 			if (this.disposed || generation !== this.requestGeneration) return;
 			this.reconcile(body.plugins);
 			this.publish({ directory: body.directory, conflicts: body.conflicts ?? [], loading: false, ...(clearError ? { error: undefined } : {}) });

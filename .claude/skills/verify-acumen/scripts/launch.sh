@@ -32,7 +32,7 @@ done
 
 cd "$ROOT"
 # Verification scaffolding: plugin sources need their own node_modules before `npm run dev`.
-if [ ! -d plugins/flashcards/node_modules ]; then
+if [ ! -d plugins/drawing-pad/node_modules ]; then
 	echo "plugins not set up; running npm run plugins:setup (needs network, ~15s)"
 	mkdir -p "$SKILL/.run"
 	npm run plugins:setup >"$SKILL/.run/plugins-setup.log" 2>&1 || { echo "plugins:setup failed; see $SKILL/.run/plugins-setup.log"; exit 1; }

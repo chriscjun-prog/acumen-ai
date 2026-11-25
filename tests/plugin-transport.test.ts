@@ -24,6 +24,13 @@ it("plugin HTTP adapter preserves list, explicit toggles and JSON operation resu
 	assert.deepEqual(await call.json(), { result: { id: 1 } });
 	assert.deepEqual(calls, [{ id: "example", enabled: false }, "refresh", { id: "example", operation: "snapshot", input: { id: 1 } }]);
 });
+it("plugin catalog omits the directory field when the transport has no community directory", async () => {
+	const { host } = fixture();
+	const transport = createPluginTransport({ getHost: async () => host });
+	const catalog = await (await transport.list()).json() as Record<string, unknown>;
+	assert.deepEqual(catalog, { plugins: [], conflicts: [] });
+	assert.equal(Object.hasOwn(catalog, "directory"), false);
+});
 it("plugin document transport forwards the untouched binary request and returns the exact uncached DTO", async () => {
 	const { transport, calls, host } = fixture();
 	const form = new FormData(); form.append("file", new File(["Text"], "fixture.txt"));

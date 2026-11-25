@@ -24,7 +24,7 @@ All paths are relative to the repo root (`/Users/chrisjun/Acumen AI/app`). Helpe
 
 What it does:
 - Refuses ports 3000-3004 (the owner's standing assignments), an occupied port, and any other `next dev` in this checkout (Next 16 allows one dev server per checkout). It never touches an instance it did not start.
-- Runs `npm run plugins:setup` once if `plugins/*/node_modules` is missing (needs network, about 15 seconds). This is verification scaffolding that stays on disk, ignored by git.
+- Runs `npm run plugins:setup` once if `plugins/drawing-pad/node_modules` is missing (needs network, about 15 seconds). This is verification scaffolding that stays on disk, ignored by git.
 - Creates a scratch data dir and an empty `auth.json` under `.claude/skills/verify-acumen/.run/instances/<port>/`, copies `tests/fixtures/golden-data/` in when seeded, and starts `npm run dev` with `LH_DATA_DIR`, `LH_AUTH_FILE`, `LH_IGNORE_ENV_KEYS=1`, `PORT`.
 - First `next dev` may print a one-time upgrade notice and exit. The launcher retries once by itself.
 - Prints `READY http://localhost:<port>` only when `GET /` and `GET /api/chats` both return 200. Expect 20 to 60 seconds, since `dev` first builds core plugins.
@@ -58,7 +58,7 @@ await goHome();
 ```
 
 Stable handles (all real, from the source):
-- `data-testid`: `new-session`, `new-session-practice`, `session-search`, `session-row`, `kind-filter-teach|practice|all`, `settings-entry`, `settings-dialog`, `settings-nav-<keys|agent|appearance|graph|keyboard|general|core-plugins|plugins>`, `settings-content`, `home-mode-teach|practice`, `setup-cta-keys`, `open-chain-table`, `chain-table`, `chain-table-search`, `chain-table-close`, `cheat-sheet`, `ctx-rename`, `ctx-delete`, `ctx-export-md`, `session-rename-input`, `problem-card`, `user-message`.
+- `data-testid`: `new-session`, `new-session-practice`, `session-search`, `session-row`, `kind-filter-teach|practice|all`, `settings-entry`, `settings-dialog`, `settings-nav-<keys|agent|appearance|graph|keyboard|general|core-plugins>`, `settings-content`, `home-mode-teach|practice`, `setup-cta-keys`, `open-chain-table`, `chain-table`, `chain-table-search`, `chain-table-close`, `cheat-sheet`, `ctx-rename`, `ctx-delete`, `ctx-export-md`, `session-rename-input`, `problem-card`, `user-message`.
 - ARIA: `input[aria-label="Search sessions"]`, `div[aria-label="What do you want to learn?"]` (the composer), `[aria-label="Open sidebar"]` (its `aria-hidden` is `"false"` only when the sidebar is collapsed).
 - Routes: `/` (graph home), `/chat/new`, `/chat/<id>`, `/settings`. Session open is a client navigation: wait for `location.pathname` to start with `/chat/`. First compile can take 30+ seconds.
 - Keys: `Ctrl+,` settings, `Ctrl+B` sidebar, `Ctrl+G` graph, `?` cheat sheet (blur the composer first, it autofocuses). The app accepts Ctrl or Cmd on every platform.
