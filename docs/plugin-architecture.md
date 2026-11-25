@@ -48,8 +48,10 @@ not supported runtime imports for plugin code.
 
 Manifest API version is 1; app/package versions are numeric `x.y.z`. Validate identity,
 paths, compatibility and built entries before executing code. Disabled packages are
-inspected without evaluation. New core and community plugins default to disabled;
-explicit enable/disable choices share `plugins-state.json` and survive app updates.
+inspected without evaluation. New core and community plugins default to disabled,
+except core IDs the server composition lists in `enabledByDefault` (`src/server/plugins.ts`).
+Explicit enable/disable choices share `plugins-state.json`, override that default and
+survive app updates.
 
 Code/data locations are explicit:
 
@@ -61,7 +63,7 @@ Code/data locations are explicit:
 | Community code | `<learning data>/plugins/<id>/dist/manifest.json` and built assets |
 | Community writable records | `<learning data>/plugins/<id>/data/` |
 
-`core-plugins.json` selects Drawing Pad and Rich Code Blocks (Acumen removed Flashcards and Coding Questions).
+`core-plugins.json` selects Drawing Pad, IB technicals (`ib`, enabled by default) and Rich Code Blocks (Acumen removed Flashcards and Coding Questions).
 `plugins:build-core` builds/stages those packages, assets and licenses before supported
 web/desktop dev and production builds. UI Showcase stays a developer example. Staging
 validates before replacing old generated output; failed builds preserve the previous

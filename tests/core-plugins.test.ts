@@ -36,6 +36,21 @@ test("core packages load directly, default disabled, and never create data or ev
 	assert.equal(fs.existsSync(path.join(f.directory, "official")), false, "no core installation copy");
 });
 
+test("a default-enabled core plugin starts active until the user turns it off, and the choice survives restart", async t => {
+	const f = fixture(t); f.pkg("official", "core"); f.pkg("other", "core");
+	f.core.ids.push("other");
+	const deps = { ...f.deps, core: { ...f.core, enabledByDefault: ["official"] } };
+	const host = createPluginHost(deps); t.after(() => host.dispose());
+	await host.initialize();
+	const state = (h: typeof host) => h.list().map(p => [p.id, p.enabled, p.status]);
+	assert.deepEqual(state(host), [["missing", false, "error"], ["official", true, "active"], ["other", false, "disabled"]]);
+	await host.setEnabled("official", false); await host.dispose();
+	const restarted = createPluginHost(deps); t.after(() => restarted.dispose());
+	await restarted.initialize();
+	assert.deepEqual(state(restarted), [["missing", false, "error"], ["official", false, "disabled"], ["other", false, "disabled"]]);
+	assert.throws(() => createPluginHost({ ...f.deps, core: { ...f.core, enabledByDefault: ["not-core"] } }), /Invalid core plugin catalog/);
+});
+
 test("core activation uses separate writable data, pinned assets, and persisted explicit choices", async t => {
 	const f = fixture(t); const code = f.pkg("official", "core"); f.pkg("community", "community");
 	const before = fs.readdirSync(code).map(name => [name, fs.readFileSync(path.join(code, name), "utf8")]);
