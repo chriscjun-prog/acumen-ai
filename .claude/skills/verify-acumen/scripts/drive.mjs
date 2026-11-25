@@ -157,7 +157,10 @@ const features = {
 		await page.keyboard.press("Enter");
 		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
 		const chatId = new URL(page.url()).pathname.split("/").pop();
-		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s), { timeout: 90000 }, pose.statement);
+		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, pose.statement);
+		const unused = !(await text(page)).includes("Scripted model error");
+		t.ok(unused, "the script still has its steps (it is used up after one run; relaunch to replay it)");
+		if (!unused) return;
 		const settled = async () => {
 			for (let i = 0; i < 60 && (await api(base, `/api/chats/${chatId}`)).turnInFlight; i++) await W(500);
 			await W(800);
