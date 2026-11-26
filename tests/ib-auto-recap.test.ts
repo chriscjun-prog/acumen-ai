@@ -96,6 +96,26 @@ describe("the automatic Recap", () => {
 		assert.doesNotMatch(transcript, /whole knowledge map|Problem posed/);
 	});
 
+	it("writes nothing from a reply that ended in an error, even one that carries a write_recap call", async () => {
+		const h = harness(() => ({ ...recapReply([]), stopReason: "error", errorMessage: "the stream dropped" }));
+		h.session("chat_a");
+		await assert.rejects(autoRecap(h.host, "chat_a", live()), /the stream dropped/);
+		assert.deepEqual(h.recaps(), []);
+		assert.equal(h.sessions.get("chat_a")!.endedAt, undefined);
+	});
+
+	it("shows the model which calls the host rejected", async () => {
+		const h = harness();
+		const rejected = [
+			{ role: "assistant", provider: "openrouter", model: "deepseek/flash", content: [{ type: "toolCall", id: "t3", name: "problem", arguments: { statement: "Goodwill?", target: ["n_missing"] } }] },
+			{ role: "toolResult", toolName: "problem", isError: true, content: [{ type: "text", text: "target [\"n_missing\"] is not a known proposition" }] },
+		];
+		h.session("chat_a", { messages: [...practiced, ...rejected] });
+		await autoRecap(h.host, "chat_a", live());
+		const transcript = h.calls[0]!.context.messages[0]!.content as string;
+		assert.match(transcript, /The host rejected problem: target \["n_missing"\] is not a known proposition/);
+	});
+
 	it("writes an empty Recap with no model call when no model ever answered", async () => {
 		const h = harness();
 		h.session("chat_a", { messages: [] });
