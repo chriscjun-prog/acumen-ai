@@ -15,7 +15,6 @@ export type AutoRecapHost = RecapHost & { inference: Pick<PluginBackendContext["
 type ServerEvent = Parameters<Parameters<PluginBackendContext["events"]["on"]>[0]>[0];
 type Message = ChatRecord["messages"][number];
 
-/** Where one Practice session stands on its way to an automatic Recap. */
 type Pending =
 	| { readonly state: "idle"; readonly timer: ReturnType<typeof setTimeout> }
 	| { readonly state: "writing"; readonly cancel: AbortController; readonly done: Promise<void> };
@@ -23,12 +22,11 @@ type Pending =
 export function idleMilliseconds(raw: string | undefined): number {
 	if (raw === undefined) return DEFAULT_IDLE_SECONDS * 1000;
 	const seconds = Number(raw);
-	if (raw.trim() && Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
+	if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
 	console.warn(`[ib] ${IDLE_ENV}=${JSON.stringify(raw)} is not a positive number of seconds; using ${DEFAULT_IDLE_SECONDS}.`);
 	return DEFAULT_IDLE_SECONDS * 1000;
 }
 
-/** Arms a timer when a Practice turn settles and cancels it when a turn starts, so it never runs beside a turn. */
 export function createAutoRecap(host: AutoRecapHost, idleMs: number) {
 	const pending = new Map<string, Pending>();
 	const clear = (chatId: string) => {
@@ -40,7 +38,7 @@ export function createAutoRecap(host: AutoRecapHost, idleMs: number) {
 	const arm = (chatId: string) => {
 		clear(chatId);
 		const timer = setTimeout(() => void write(chatId), idleMs);
-		timer.unref?.();
+		timer.unref();
 		pending.set(chatId, { state: "idle", timer });
 	};
 	const write = (chatId: string, stopping?: AbortSignal): Promise<void> => {
@@ -79,7 +77,6 @@ export function createAutoRecap(host: AutoRecapHost, idleMs: number) {
 	};
 }
 
-/** The model that answered the session's last turn, which the Recap reuses. */
 function sessionModel(messages: readonly Message[]): PluginModelSpec | undefined {
 	const last = messages.findLast(m => m.role === "assistant" && m.provider !== "synthetic");
 	return last?.role === "assistant" ? { provider: last.provider, id: last.model } : undefined;
@@ -98,7 +95,7 @@ function transcriptLines(message: Message): string[] {
 	}
 }
 
-export function transcriptOf(session: Pick<ChatRecord, "topic" | "messages">): string {
+function transcriptOf(session: Pick<ChatRecord, "topic" | "messages">): string {
 	const topic = TOPICS.topics.find(t => t.id === session.topic);
 	const heading = topic ? `Topic: ${topic.label}.` : "Free for all: give each Idea's Topic.";
 	return [heading, "", ...session.messages.flatMap(transcriptLines)].join("\n");
@@ -106,7 +103,6 @@ export function transcriptOf(session: Pick<ChatRecord, "topic" | "messages">): s
 
 type Outcome = "written" | "skipped" | "failed";
 
-/** Write one session's Recap with the End session tool, which writes a session's Recap once. Skips when signal aborts before the write. */
 export async function autoRecap(host: AutoRecapHost, chatId: string, signal: AbortSignal): Promise<Outcome> {
 	const session = host.learning.getSession(chatId);
 	if (session?.kind !== "practice" || session.endedAt) return "skipped";
