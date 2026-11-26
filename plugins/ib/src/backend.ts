@@ -1,4 +1,5 @@
 import type { PluginBackendModule } from "learnharness-plugin-api";
+import { IDLE_ENV, createAutoRecap, idleMilliseconds } from "./auto-recap.ts";
 import { EMPTY_BANK, loadBank, type Bank } from "./bank.ts";
 import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
 import { localIsoDate, readRecaps } from "./practice-record.ts";
@@ -12,6 +13,12 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	ctx.registerTopicLines({ lines: topicIds => progressLines(readRecaps(ctx.dataDirectory), topicIds, localIsoDate(new Date())) });
 	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context)] });
+	const idleMs = idleMilliseconds(process.env[IDLE_ENV]);
+	console.info(`[ib] A Practice session idle for ${idleMs / 1000} s gets an automatic Recap.`);
+	const autoRecap = createAutoRecap(ctx, idleMs);
+	ctx.events.on(event => autoRecap.observe(event));
+	ctx.beforeStop(signal => autoRecap.flush(signal));
+	ctx.cleanup(() => autoRecap.dispose());
 };
 
 export function readBank(contentDirectory: string | undefined): Bank {
