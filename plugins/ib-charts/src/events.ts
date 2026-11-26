@@ -1,21 +1,11 @@
 import type { Entries } from "./statements.ts";
 
 interface EventSpec {
-	/** Shown on the event's step, such as "D&A". */
 	readonly label: string;
-	/** What happened and what the rule assumes, for the tutor and the reviewer. */
 	readonly description: string;
-	/**
-	 * The event's entries for a positive amount. The engine adds income tax at
-	 * the Scenario's rate, net income, the cash change and retained earnings.
-	 */
 	readonly rule: (amount: number) => Entries;
 }
 
-/**
- * The Accounting Event library. DRAFT: these rules follow standard
- * three-statement accounting and have not had their banker review yet.
- */
 export const EVENTS = {
 	depreciation: {
 		label: "D&A",

@@ -5,12 +5,7 @@ export type Statement = (typeof STATEMENTS)[number];
 interface LineSpec {
 	readonly id: string;
 	readonly label: string;
-	/**
-	 * Accounting Events write `input` lines. A `linked` line comes from another
-	 * statement (see `LINKS`). A `total` sums the lines that roll into it.
-	 */
 	readonly kind: "input" | "linked" | "total";
-	/** The total this line rolls into. Expense lines subtract (`sign: -1`). */
 	readonly into?: string;
 	readonly sign?: -1;
 }
@@ -19,7 +14,7 @@ interface LineSpec {
  * Every line any Accounting Event can touch, in display order. Values are
  * changes since the Scenario began. Expenses are positive amounts (D&A up 10
  * is `+10`); cash flow lines are signed cash effects; balance sheet lines are
- * signed balance changes. A line rolls into a total listed below it.
+ * signed balance changes.
  */
 export const TEMPLATE = {
 	income: [
@@ -67,40 +62,28 @@ type Line<S extends Statement> = (typeof TEMPLATE)[S][number];
 export type LineId<S extends Statement> = Line<S>["id"];
 export type InputLineId<S extends Statement> = Extract<Line<S>, { kind: "input" }>["id"];
 
-/** A value for every line of all three statements. */
 export type Statements = { readonly [S in Statement]: Readonly<Record<LineId<S>, number>> };
-/** What one Accounting Event writes: input lines only. `complete` fills in the rest. */
 export type Entries = { readonly [S in Statement]?: Readonly<Partial<Record<InputLineId<S>, number>>> };
 
-type Links = { readonly [S in Statement]: Readonly<Partial<Record<LineId<S>, (done: Statements, taxRate: number) => number>>> };
-/**
- * How the three statements tie together. Lines are computed top to bottom,
- * statement by statement, so a link reads only lines above it. Retained
- * earnings also takes entries, such as dividends.
- */
-const LINKS: Links = {
-	income: { "income-tax": (done, taxRate) => taxRate * done.income["pretax-income"] },
-	cashFlow: { "net-income": done => done.income["net-income"] },
-	balance: { cash: done => done.cashFlow["net-change-in-cash"], "retained-earnings": done => done.income["net-income"] },
+type Get = <S extends Statement>(statement: S, id: LineId<S>) => number;
+type Link = (get: Get, taxRate: number) => number;
+const LINKS: { readonly [S in Statement]: Readonly<Partial<Record<LineId<S>, Link>>> } = {
+	income: { "income-tax": (get, taxRate) => taxRate * get("income", "pretax-income") },
+	cashFlow: { "net-income": get => get("income", "net-income") },
+	balance: { cash: get => get("cashFlow", "net-change-in-cash"), "retained-earnings": get => get("income", "net-income") },
 };
 
-/** Every line's value from an event's entries: its own entries, then links, then totals. */
 export function complete(entries: Entries, taxRate: number): Statements {
-	const zeros = (s: Statement) => Object.fromEntries(TEMPLATE[s].map(line => [line.id, 0]));
-	const done: Record<Statement, Record<string, number>> = { income: zeros("income"), cashFlow: zeros("cashFlow"), balance: zeros("balance") };
-	for (const statement of STATEMENTS) {
-		const values = done[statement], own: Partial<Record<string, number>> = entries[statement] ?? {};
-		const links: Partial<Record<string, (done: Statements, taxRate: number) => number>> = LINKS[statement];
-		for (const line of TEMPLATE[statement] as readonly LineSpec[]) {
-			values[line.id]! += (own[line.id] ?? 0) + (links[line.id]?.(done as Statements, taxRate) ?? 0);
-			if (line.into) values[line.into]! += (line.sign ?? 1) * values[line.id]!;
-		}
-	}
-	return done as Statements;
+	const values: Record<Statement, Record<string, number>> = { income: {}, cashFlow: {}, balance: {} };
+	const get = (statement: Statement, id: string): number => values[statement][id] ??=
+		((entries[statement] as Readonly<Partial<Record<string, number>>> | undefined)?.[id] ?? 0)
+		+ ((LINKS[statement] as Readonly<Partial<Record<string, Link>>>)[id]?.(get as Get, taxRate) ?? 0)
+		+ (TEMPLATE[statement] as readonly LineSpec[]).reduce((sum, line) => line.into === id ? sum + (line.sign ?? 1) * get(statement, line.id) : sum, 0);
+	const lines = (statement: Statement) => Object.fromEntries(TEMPLATE[statement].map(line => [line.id, get(statement, line.id)]));
+	return { income: lines("income"), cashFlow: lines("cashFlow"), balance: lines("balance") } as Statements;
 }
 
-/** Line-by-line sum of two sets of statements. */
 export function add(a: Statements, b: Statements): Statements {
-	const sum = (s: Statement) => Object.fromEntries(Object.keys(a[s]).map(id => [id, a[s][id as never] + b[s][id as never]]));
-	return { income: sum("income"), cashFlow: sum("cashFlow"), balance: sum("balance") } as Statements;
+	const sum = (x: Record<string, number>, y: Record<string, number>) => Object.fromEntries(Object.entries(x).map(([id, value]) => [id, value + y[id]!]));
+	return { income: sum(a.income, b.income), cashFlow: sum(a.cashFlow, b.cashFlow), balance: sum(a.balance, b.balance) } as Statements;
 }

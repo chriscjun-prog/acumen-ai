@@ -6,7 +6,6 @@ import { build } from "esbuild";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const output = path.join(root, "dist");
 fs.rmSync(output, { recursive: true, force: true });
-// Platform "neutral" fails the build on any Node or browser API, so the engine runs on either side.
 await build({
 	absWorkingDir: root, bundle: true, target: "es2022", minify: true,
 	entryPoints: ["src/index.ts"], outfile: path.join(output, "engine.cjs"), format: "cjs", platform: "neutral",

@@ -48,8 +48,9 @@ order.
 
 ## Build and run
 
-`npm run build` bundles `src/` into `dist/engine.cjs`. The build fails if the engine
-uses a Node or browser API, so the renderer can run it on either side.
+`npm run build` bundles `src/` into `dist/engine.cjs`. The engine uses no Node or
+browser API, so the renderer can run it on either side. The build fails on a Node
+import, and `npm run typecheck` fails on a Node or browser global.
 
 `scripts/run-scenario.mjs` applies a Scenario file with the built engine and prints
 the lines each event moved, whether the balance sheet balances, and the key totals

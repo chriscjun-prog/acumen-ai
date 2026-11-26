@@ -10,7 +10,6 @@ import { applyScenario, MAX_EVENTS, MAX_YEARS, parseScenario, type Scenario } fr
 import { STATEMENTS, type Statements } from "../plugins/ib-charts/src/statements.ts";
 
 type Moved = Partial<Record<keyof Statements, Record<string, number>>>;
-/** The lines that changed, by statement. */
 function moved(statements: Statements): Moved {
 	return Object.fromEntries(STATEMENTS
 		.map(s => [s, Object.fromEntries(Object.entries(statements[s]).filter(([, value]) => value !== 0))] as const)
@@ -26,7 +25,6 @@ function parsed(raw: unknown): Scenario {
 	return result.scenario;
 }
 
-// Standard three-statement answers for each event at $10 and a 25% tax rate, worked by hand.
 const ANSWER_KEY: Record<EventId, Moved> = {
 	depreciation: {
 		income: { "d-and-a": 10, "operating-income": -10, "pretax-income": -10, "income-tax": -2.5, "net-income": -7.5 },

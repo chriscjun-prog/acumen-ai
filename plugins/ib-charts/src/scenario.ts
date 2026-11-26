@@ -66,7 +66,6 @@ export interface Step {
 
 const NOTHING = complete({}, 0);
 
-/** Apply a Scenario one event at a time, computing every line of every year from the event library. */
 export function applyScenario(scenario: Scenario): readonly Step[] {
 	const years: Statements[] = [];
 	return scenario.events.map(event => {

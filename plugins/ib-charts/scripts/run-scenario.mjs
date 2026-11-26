@@ -1,6 +1,3 @@
-// Apply a Scenario file with the built engine (dist/engine.cjs) and print what each
-// event changed. Exits 2 when the Scenario is refused, 1 when a balance sheet is off.
-// Usage: npm run build && node scripts/run-scenario.mjs examples/d-and-a.json
 import fs from "node:fs";
 import { createRequire } from "node:module";
 
@@ -23,6 +20,7 @@ let unbalanced = 0;
 for (const [i, step] of steps.entries()) {
 	const { event, amount, year } = step.event;
 	console.log(`\nStep ${i + 1}. ${EVENTS[event].label} of ${amount}, year ${year} (${event})`);
+	console.log(`  ${EVENTS[event].description}`);
 	for (const statement of STATEMENTS) {
 		const lines = TEMPLATE[statement].filter(line => moved(step.change[statement][line.id]));
 		if (!lines.length) continue;
