@@ -48,7 +48,7 @@ export async function open({ port = 3010, width = 1400, height = 900 } = {}) {
 	page.on("response", (r) => r.status() >= 400 && badResponses.push(`${r.status()} ${new URL(r.url()).pathname}`));
 	const base = `http://localhost:${port}`;
 	const goHome = async () => {
-		await page.goto(base + "/", { waitUntil: "networkidle2" });
+		await page.goto(base + "/", { waitUntil: "networkidle2", timeout: 90000 });
 		await page.waitForSelector('[data-testid="new-session"]', { timeout: 60000 });
 		await W(800);
 	};
