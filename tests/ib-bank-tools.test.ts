@@ -31,7 +31,6 @@ const numeric = (id: string, answers: NumericAnswers, ideas: string[] = []): Ban
 
 const proposition = (id: string): IdeaId => ({ kind: "proposition", id });
 type Session = [at: string, ideas: Array<[IdeaId, string, MissClass[]]>, topic?: string];
-/** A Practice Record as the Recap tool writes it, one Recap per session, in order. */
 function record(...sessions: Session[]): readonly Recap[] {
 	const dir = scratch();
 	for (const [at, ideas, topic = "accounting"] of sessions) writeRecap(dir, `chat_${at}`, ideas.map(([idea, name, misses]) => ({ idea, name, topic: topic as TopicId, misses })), at as IsoDate);

@@ -41,7 +41,6 @@ type Text = [{ type: "text"; text: string }];
 type Refusal = { content: Text; details: { problems: string[] }; isError: true };
 const refuse = (problem: string): Refusal => ({ content: [{ type: "text", text: problem }], details: { problems: [problem] }, isError: true });
 
-/** Item IDs the bank tool returned earlier in this session's saved transcript. */
 function drawnBefore(session: ChatRecord): string[] {
 	return session.messages.flatMap(message => {
 		if (message.role !== "toolResult" || message.toolName !== BANK_QUESTIONS || message.isError) return [];
@@ -50,7 +49,6 @@ function drawnBefore(session: ChatRecord): string[] {
 	});
 }
 
-/** The learner's newest answer: a thinking submission or a plain message. */
 function latestAnswer(session: ChatRecord): string | null {
 	for (let i = session.messages.length - 1; i >= 0; i--) {
 		const message = session.messages[i]!;

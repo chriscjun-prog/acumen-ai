@@ -1,6 +1,5 @@
 import type { NumericAnswer, NumericAnswers, NumericUnit } from "./bank.ts";
 
-/** A number read from an answer, with what its text says about it. */
 export interface StatedNumber {
 	/** The value in the scale the answer wrote it in, sign applied. */
 	readonly value: number;
@@ -40,10 +39,8 @@ const DOWN = String.raw`down|decreas(?:e|es|ed|ing)|declin(?:e|es|ed|ing)|fall(?
 const UP = String.raw`up|increas(?:e|es|ed|ing)|ris(?:e|es|ing)|rose|grow(?:s|ing)?|grew|higher|rais(?:e|es|ed|ing)|positive|plus|gains?\s+of|inflow\s+of|accretive|accretion\s+of`;
 /** A direction word just before a number: "down 16", "up by 15", "lowers net income by 7.5". Never "falls to 50". */
 const DIRECTION_BEFORE = new RegExp(String.raw`\b(?:(${DOWN})|(${UP}))(?:\s+(?:by|of))?(?:\s+(?!to\b|from\b)[a-z&'’.-]+){0,3}?(?:\s+by)?\s*[~≈]?\s*$`, "i");
-/** A direction word just after a number: "$3 lower", "a $20 pre-tax loss", "8% dilutive". */
 const DIRECTION_AFTER = /^\s*(?:(lower|less|smaller|(?:pre-?tax\s+)?loss(?:es)?|dilutive)|(higher|more|greater|accretive))\b/i;
-/** Words that state a value with no digits. */
-const WORDS: ReadonlyArray<readonly [RegExp, number, StatedNumber["unit"]]> = [
+const VALUES_WITHOUT_DIGITS: ReadonlyArray<readonly [RegExp, number, StatedNumber["unit"]]> = [
 	[/\b(?:no\s+(?:net\s+)?(?:change|impact|effect)|unchanged|(?:does\s*not|doesn['’]t|did\s*not|didn['’]t|will\s*not|won['’]t)\s+change|(?:stays?|remains?)\s+the\s+same|neither\s+accretive\s+nor\s+dilutive|zero)\b/gi, 0, null],
 	[/\bat\s+par\b/gi, 100, "%"],
 ];
@@ -75,7 +72,7 @@ export function readNumbers(text: string): StatedNumber[] {
 			text: whole.trim(),
 		} });
 	}
-	for (const [pattern, value, unit] of WORDS) {
+	for (const [pattern, value, unit] of VALUES_WITHOUT_DIGITS) {
 		for (const match of text.matchAll(pattern)) found.push({ at: match.index, number: { value, unit, scale: null, signed: true, text: match[0] } });
 	}
 	return found.sort((a, b) => a.at - b.at).map(f => f.number);

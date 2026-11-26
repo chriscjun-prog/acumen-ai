@@ -305,7 +305,6 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, to
 				/* an unreachable graph leaves the draft usable — pickless */
 			});
 	};
-	// Pick ideas reads the graph at once, so the chip can say when the Topic taught nothing yet.
 	useEffect(() => {
 		if (!topicSessions) return;
 		void readGraph().then(setSnapshot).catch(() => {});
