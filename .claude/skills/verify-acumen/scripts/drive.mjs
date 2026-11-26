@@ -778,7 +778,7 @@ const features = {
 		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "", { timeout: 30000 });
 		await W(1200);
 		draft = await draftState();
-		t.ok(draft.chip === null, `+ New session from that draft drops the attachment (${JSON.stringify(draft)})`);
+		t.ok(draft.chip === null && draft.goal === "", `+ New session from that draft starts empty, with no attachment or goal (${JSON.stringify(draft)})`);
 		await page.goBack({ waitUntil: "networkidle2" });
 		await page.waitForFunction((url) => location.href === url, { timeout: 30000 }, draftUrl);
 		await page.waitForFunction(() => document.querySelector('[data-testid="practice-props-chip"]')?.textContent.trim() === "2 nodes selected", { timeout: 15000 }).catch(() => {});
@@ -839,6 +839,37 @@ const features = {
 		await scriptHeld();
 		const dcf = learnSession(dcfId, [byId.n_c0000000a004], "DCF");
 		t.ok(dcf.ok && dcf.rec.topic === "dcf" && dcf.rec.title === "DCF", `chats/${dcfId}.json: a Learn session in DCF with WACC attached ahead of the Topic goal (${dcf.summary})`);
+
+		await page.goto(`${base}/chat/${freeId}`, { waitUntil: "networkidle2" });
+		await page.waitForSelector('[data-testid="learn-these-accounting"] button', { timeout: 60000 });
+		await page.click('[data-testid="learn-these-accounting"] button');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && new URLSearchParams(location.search).get("topic") === "accounting", { timeout: 60000 });
+		await page.waitForFunction((sel) => document.querySelector(sel)?.innerText.trim() === "Accrual timing", { timeout: 15000 }, composer).catch(() => {});
+		draft = await draftState();
+		const labelOnly = new URL(page.url()).searchParams;
+		t.ok(!labelOnly.has("attach") && labelOnly.has("draft") && draft.goal === "Accrual timing" && draft.chip === null, `a label-only Learn these fills the goal and attaches nothing (${new URL(page.url()).search}, ${JSON.stringify(draft)})`);
+		await page.click('[data-testid="new-session"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "", { timeout: 30000 });
+		await W(1200);
+		draft = await draftState();
+		t.ok(draft.goal === "" && draft.chip === null, `+ New session from the label-only draft does not inherit its goal (${JSON.stringify(draft)})`);
+		await page.click('[data-testid="new-session-practice"]');
+		await page.waitForFunction(() => location.search === "?mode=practice", { timeout: 30000 });
+		await page.waitForSelector('[data-testid="practice-props-chip"]', { timeout: 30000 });
+		await page.click('[data-testid="practice-props-chip"]');
+		await page.waitForSelector('[data-testid^="cluster-checkbox-"]:not(:disabled)', { timeout: 30000 });
+		await page.click('[data-testid^="cluster-checkbox-"]:not(:disabled)');
+		await page.click('[data-testid="chain-table-close"]');
+		await page.waitForFunction(() => /nodes? selected/.test(document.querySelector('[data-testid="practice-props-chip"]')?.textContent ?? ""), { timeout: 15000 });
+		const picked = (await draftState()).chip;
+		await t.shot("7-practice-picks");
+		await page.click('[data-testid="new-session"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "", { timeout: 30000 });
+		await W(1200);
+		await t.shot("8-teaching-after-picks");
+		draft = await draftState();
+		t.ok(/nodes? selected/.test(picked ?? "") && draft.chip === null, `nodes picked in a Practice draft do not follow + New session into Learn (${picked} -> ${draft.chip})`);
+		t.ok((await chatsOf(base)).length === before + 3, "the draft checks created no session");
 	},
 
 	// Settings dialog via Mod+, ; every nav tab renders content.
