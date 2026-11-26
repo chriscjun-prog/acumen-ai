@@ -3,12 +3,12 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
-import { buildCorePlugins, validateCorePackages } from "../scripts/build-core-plugins.mjs";
+import { buildCorePlugins, readCoreCatalog, validateCorePackages } from "../scripts/build-core-plugins.mjs";
 
 function fixture(run: (root: string, calls: string[]) => void) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "lh-core-build-"));
 	try {
-		fs.writeFileSync(path.join(root, "core-plugins.json"), JSON.stringify(["one", "two"]));
+		fs.writeFileSync(path.join(root, "core-plugins.json"), JSON.stringify([{ id: "one" }, { id: "two" }]));
 		fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ version: "0.4.1" }));
 		for (const id of ["one", "two", "ui-showcase"]) {
 			const code = path.join(root, "plugins", id, "dist"); fs.mkdirSync(path.join(code, "assets"), { recursive: true });
@@ -62,6 +62,16 @@ test("payload validation requires the exact catalog and compatible manifests", (
 	fs.mkdirSync(path.join(out, "ui-showcase")); assert.throws(() => validateCorePackages(root, out), /catalog/);
 	fs.rmSync(path.join(out, "ui-showcase"), { recursive: true });
 	fs.rmSync(path.join(out, "one", "manifest.json")); assert.throws(() => validateCorePackages(root, out), /manifest/);
+}));
+
+test("the catalog names the core plugins that start enabled, for the host and the release smoke alike", () => fixture(root => {
+	const catalog = path.join(root, "core-plugins.json");
+	fs.writeFileSync(catalog, JSON.stringify([{ id: "one" }, { id: "two", enabledByDefault: true }]));
+	assert.deepEqual(readCoreCatalog(root), { ids: ["one", "two"], enabledByDefault: ["two"] });
+	for (const bad of [["one"], [{ id: "one", enabledByDefault: "yes" }], [{ id: "one", extra: true }], [{ id: "one" }, { id: "one" }]]) {
+		fs.writeFileSync(catalog, JSON.stringify(bad));
+		assert.throws(() => readCoreCatalog(root), /Invalid Core plugin catalog/, JSON.stringify(bad));
+	}
 }));
 
 test("all supported development/build entry points stage core packages", () => {

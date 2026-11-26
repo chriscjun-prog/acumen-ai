@@ -87,11 +87,26 @@ const fields = {
 		notes: z.string(),
 	}),
 };
+const ID_PREFIX: Readonly<Record<string, string>> = {
+	accounting: "acc", "ev-equity": "eve", valuation: "val", dcf: "dcf",
+	"merger-model": "mrg", lbo: "lbo", restructuring: "rst", market: "mkt", "tech-banking": "tec",
+};
+const idPattern = new Map(TOPICS.topics.map(topic => {
+	const prefix = ID_PREFIX[topic.id];
+	if (!prefix) throw new Error(`No item ID prefix for Topic ${topic.id}`);
+	return [topic.id, new RegExp(`^${prefix}-\\d+$`)];
+}));
 const bankItem: z.ZodType<BankItem> = z.discriminatedUnion("kind", [
 	z.strictObject({ ...fields, kind: z.literal("conceptual"), numeric: z.null("must be null on a conceptual item") }),
 	z.strictObject({ ...fields, kind: z.literal("numeric"), numeric: numericAnswers }),
 	z.strictObject({ ...fields, kind: z.literal("walkthrough"), numeric: numericAnswers.nullable() }),
-], { error: "kind must be conceptual, numeric or walkthrough" });
+], { error: "kind must be conceptual, numeric or walkthrough" }).superRefine((item, ctx) => {
+	const prefix = ID_PREFIX[item.topic];
+	if (!idPattern.get(item.topic)!.test(item.id)) ctx.addIssue({ code: "custom", path: ["id"], message: `must be ${prefix}- and a number, such as ${prefix}-0003` });
+	if (item.review.status !== "approved") return;
+	if (!item.review.reviewer) ctx.addIssue({ code: "custom", path: ["review", "reviewer"], message: "an approved item needs a reviewer" });
+	if (!item.rubric.length) ctx.addIssue({ code: "custom", path: ["rubric"], message: "an approved item needs a rubric" });
+});
 
 /**
  * Load `<contentDirectory>/bank/<topic>.jsonl` for every Topic. Each invalid

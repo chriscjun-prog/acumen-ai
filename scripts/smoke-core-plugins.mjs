@@ -18,10 +18,9 @@ function hashes(root) {
 	}
 	walk(root); return result;
 }
-// Mirrors `enabledByDefault` in src/server/plugins.ts.
-const ENABLED_BY_DEFAULT = new Set(["ib"]);
 export async function verifyCorePlugins({ root, standalone, dataDirectory, url }) {
-	const ids = readCoreCatalog(root), code = path.join(standalone, "core-plugins"), before = hashes(code);
+	const { ids, enabledByDefault } = readCoreCatalog(root), code = path.join(standalone, "core-plugins"), before = hashes(code);
+	const startsEnabled = new Set(enabledByDefault);
 	const request = async (route, body) => {
 		const response = await fetch(`${url}${route}`, body === undefined ? undefined : { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 		const value = await response.json(); assert.equal(response.status, 200, JSON.stringify(value)); return value;
@@ -30,11 +29,11 @@ export async function verifyCorePlugins({ root, standalone, dataDirectory, url }
 	assert.deepEqual(initial.plugins.filter(p => p.origin === "core").map(p => p.id).sort(), [...ids].sort());
 	for (const id of ids) {
 		const info = initial.plugins.find(p => p.id === id);
-		const on = ENABLED_BY_DEFAULT.has(id);
+		const on = startsEnabled.has(id);
 		assert.equal(info.enabled, on, id); assert.equal(info.status, on ? "active" : "disabled", JSON.stringify(info));
 		assert.equal(fs.existsSync(path.join(dataDirectory, "plugins", id)), false, "core code must not be installed into user data");
 	}
-	for (const id of ids) if (!ENABLED_BY_DEFAULT.has(id)) assert.equal(fs.existsSync(path.join(dataDirectory, "core-plugin-data", id)), false, `disabled fresh discovery creates no core records: ${id}`);
+	for (const id of ids) if (!startsEnabled.has(id)) assert.equal(fs.existsSync(path.join(dataDirectory, "core-plugin-data", id)), false, `disabled fresh discovery creates no core records: ${id}`);
 	const shadow = path.join(dataDirectory, "plugins", ids[0]);
 	fs.mkdirSync(path.join(shadow, "dist"), { recursive: true });
 	fs.writeFileSync(path.join(shadow, "dist", "manifest.json"), "{invalid shadow must never substitute for core}");
