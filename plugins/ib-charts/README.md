@@ -1,11 +1,26 @@
 # IB charts
 
-Acumen's IB chart engine. It starts with the Accounting Event engine behind the
-Statement Flow ([ADR 0003](../../docs/adr/0003-statement-flow-uses-a-coded-event-library.md)).
-Terms are defined in [GLOSSARY.md](../../GLOSSARY.md).
+Acumen's Core plugin for IB charts. It starts with the Statement Flow and the
+Accounting Event engine behind it ([ADR 0003](../../docs/adr/0003-statement-flow-uses-a-coded-event-library.md)).
+It is bundled with the app and enabled by default; turn it off in **Settings → Core
+plugins**. Terms are defined in [GLOSSARY.md](../../GLOSSARY.md).
 
-This package is not a Core plugin yet. The Statement Flow renderer (BUILD-PLAN S2)
-adds its manifest, its tutor tool and its entry in `core-plugins.json`.
+## Statement Flow
+
+The tutor opens the Statement Flow by writing a `statement-flow` fenced code block that
+holds one Scenario as JSON. There is no other way to open it. The backend tells the
+Teacher and the Practitioner how (`src/backend.ts`), and the frontend registers the
+fence renderer (`src/main.ts`).
+
+- The block opens on its last event. **Previous** and **Next** step through the
+  Scenario one event at a time, and each step shows every year column after that event.
+- A step shows the lines its event changed plus the key totals (Net income, Net change
+  in cash, Total assets, Total liabilities and equity), with changed cells marked.
+  **Show all lines** shows the rest. A value under 1e-9 counts as unchanged, and values
+  are rounded to two decimals for display (`src/flow.ts`).
+- The Teacher repeats the Scenario so far and adds one event per block, with a check
+  after each (DECISIONS guard 5). The Practitioner shows it only as the reveal.
+- A refused Scenario falls back to its raw JSON, under the reason the engine gave.
 
 ## The event library is a draft
 
@@ -48,13 +63,13 @@ order.
 
 ## Build and run
 
-`npm run build` bundles `src/` into `dist/engine.cjs`. The engine uses no Node or
-browser API, so the renderer can run it on either side. The build fails on a Node
-import, and `npm run typecheck` fails on a Node or browser global.
+`npm run build` bundles the Core package into `dist/`: `main.js` for the browser,
+`backend.cjs` for the server, and `styles.css`. The engine uses no Node or browser API,
+so it runs on either side. The browser build fails on a Node import.
 
-`scripts/run-scenario.mjs` applies a Scenario file with the built engine and prints
-the lines each event moved, whether the balance sheet balances, and the key totals
-for each year. It exits 2 when the Scenario is refused and 1 when a balance sheet is
+`scripts/run-scenario.mjs` applies a Scenario file with the engine built into
+`dist/backend.cjs` and prints the lines each event moved, whether the balance sheet
+balances, and the key totals for each year. It exits 2 when the Scenario is refused and 1 when a balance sheet is
 off. To review every rule at once, run it on `examples/every-event.json`:
 
 ```sh
