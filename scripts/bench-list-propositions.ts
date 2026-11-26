@@ -5,9 +5,8 @@
  *
  * --data defaults to a scratch copy of tests/fixtures/golden-data. --repo
  * times another checkout's source (a baseline) with this checkout's packages.
- * The session is the data's largest birth session. Prints one JSON line: the
- * median and p90 microseconds per call, and a hash of the tool's output so two
- * runs can show they did the same work.
+ * Prints one JSON line: the median and p90 microseconds per call, and a hash
+ * of the tool's output.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";

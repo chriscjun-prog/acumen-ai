@@ -177,24 +177,17 @@ describe("list_propositions", () => {
 	});
 });
 
-// ─── taught-only reads (ADR 0002) ───────────────────────────────────────────
-
 describe("taught-only reads: the Curriculum Graph never counts as taught", () => {
-	// The content server's source id for the delivered Curriculum Graph.
-	const curriculum = (messageId = "") => pt("src_curriculum", messageId);
+	const curriculum = pt("src_curriculum");
 	const lesson = { id: "c1", title: "Accounting lesson", createdAt: "2026-11-20T10:00:00.000Z", updatedAt: "2026-11-20T11:00:00.000Z" };
 	const delivered = [
-		node("cur-shield", "Depreciation tax shield", [curriculum()]),
-		node("cur-accrual", "Accrual basis", [curriculum()]),
-		node("cur-dep", "Depreciation lowers net income", [curriculum()]),
+		node("cur-shield", "Depreciation tax shield", [curriculum]),
+		node("cur-accrual", "Accrual basis", [curriculum]),
+		node("cur-dep", "Depreciation lowers net income", [curriculum]),
 	];
-	// One teach session later: the merge appended c1's point to a
-	// curriculum node it re-encountered (a link line) and created a new one.
-	const afterLesson = [
-		...delivered,
-		node("cur-dep", "Depreciation lowers net income", [pt("c1")]),
-		node("n-cash", "Cash is not profit", [pt("c1")]),
-	];
+	const lessonLinksCurriculumNode = node("cur-dep", "Depreciation lowers net income", [pt("c1")]);
+	const lessonCreatesNode = node("n-cash", "Cash is not profit", [pt("c1")]);
+	const afterLesson = [...delivered, lessonLinksCurriculumNode, lessonCreatesNode];
 	const run = async (tools: Record<string, { execute?: (id: string, input: unknown) => Promise<{ details: unknown }> }>, name: string, input: object = {}) =>
 		(await tools[name]!.execute!("tc", input)).details as string;
 

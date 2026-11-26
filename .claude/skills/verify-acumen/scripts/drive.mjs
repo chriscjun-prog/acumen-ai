@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CURRICULUM_SOURCE, TEACH_CHAT, TOUCHED, UNTAUGHT } from "./seed-curriculum.mjs";
+import { CURRICULUM_SOURCE, TEACH_CHAT, TAUGHT, UNTAUGHT } from "./seed-curriculum.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skill = path.resolve(here, "..");
@@ -218,10 +218,6 @@ const features = {
 		t.ok((await api(base, `/api/chats/${chatId}`)).turnInFlight === false, "past the end of the script the error text renders and the turn ends");
 	},
 
-	// Taught-only graph reads (G1, ADR 0002), on launch.sh --seed curriculum
-	// --script model-scripts/taught-graph.json: a scripted Practice turn calls
-	// list_sessions and list_propositions, and the real tools leave out the
-	// Curriculum Graph's untaught propositions. The graph view keeps them all.
 	async "taught-graph"(ctx, t) {
 		const { page, base, dataDir } = ctx;
 		const scriptFile = path.join(dataDir, "..", "script.json");
@@ -236,7 +232,7 @@ const features = {
 		await W(2000);
 		await t.shot("1-graph-with-curriculum");
 		const shown = new Set((await api(base, "/api/graph")).propositions.map((p) => p.id));
-		const seeded = [...UNTAUGHT, ...TOUCHED];
+		const seeded = [...UNTAUGHT, ...TAUGHT];
 		t.ok(seeded.every((p) => shown.has(p.id)), `GET /api/graph: the graph view shows all ${seeded.length} curriculum propositions, untaught ones included`);
 
 		await domClick(page, '[data-testid="home-mode-practice"]');
@@ -256,12 +252,12 @@ const features = {
 		const results = (name) => record.messages.filter((m) => m.role === "toolResult" && m.toolName === name && !m.isError).map((m) => m.content.map((c) => c.text ?? "").join(""));
 		const [sessions] = results("list_sessions");
 		const [taught, curriculum] = results("list_propositions");
-		t.ok(sessions && taught && curriculum, `the chat file holds the three map reads (list_sessions, list_propositions x2)`);
+		t.ok(sessions && taught && curriculum, "the chat file holds the three map reads (list_sessions, list_propositions x2)");
 		if (!(sessions && taught && curriculum)) return;
 		t.ok(/^10 session\(s\)/.test(sessions), `list_sessions: the golden seed's 9 sessions plus the teach session (${sessions.split("\n")[0]})`);
 		t.ok(!sessions.includes(CURRICULUM_SOURCE) && !sessions.includes("IB curriculum"), "list_sessions: the Curriculum Graph is not a session");
-		t.ok(new RegExp(`\\(chat, ${TOUCHED.length} propositions, .*\\) — id: ${TEACH_CHAT}`).test(sessions), `list_sessions: the teach session lists the ${TOUCHED.length} propositions it touched`);
-		t.ok(taught === `${TOUCHED.length} proposition(s) covered in this session:\n${TOUCHED.map((p) => `- ${p.name}`).join("\n")}`, "list_propositions(teach session): exactly the touched curriculum propositions");
+		t.ok(new RegExp(`\\(chat, ${TAUGHT.length} propositions, .*\\) — id: ${TEACH_CHAT}`).test(sessions), `list_sessions: the teach session lists the ${TAUGHT.length} propositions it touched`);
+		t.ok(taught === `${TAUGHT.length} proposition(s) covered in this session:\n${TAUGHT.map((p) => `- ${p.name}`).join("\n")}`, "list_propositions(teach session): exactly the touched curriculum propositions");
 		t.ok(curriculum.startsWith(`No propositions born in session "${CURRICULUM_SOURCE}"`), "list_propositions(src_curriculum): nothing, the curriculum alone teaches nothing");
 		const leaked = UNTAUGHT.filter((p) => [sessions, taught, curriculum].some((out) => out.includes(p.name)));
 		t.ok(leaked.length === 0, `no untaught curriculum proposition reaches the Practitioner (${leaked.map((p) => p.name).join(", ") || "none"})`);
@@ -271,7 +267,7 @@ const features = {
 		await W(800);
 		await t.shot("3-map-reads-expanded");
 		const cards = await page.$$eval('[data-testid="tool-call-card"]', (els) => els.map((e) => e.innerText).join("\n"));
-		t.ok(TOUCHED.every((p) => cards.includes(p.name)) && !UNTAUGHT.some((p) => cards.includes(p.name)), "the expanded tool cards show the taught propositions and no untaught one");
+		t.ok(TAUGHT.every((p) => cards.includes(p.name)) && !UNTAUGHT.some((p) => cards.includes(p.name)), "the expanded tool cards show the taught propositions and no untaught one");
 	},
 
 	// Settings dialog via Mod+, ; every nav tab renders content.
@@ -459,8 +455,6 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	// `hosted`, `practice-scripted` and `taught-graph` need their own instance
-	// (--hosted, --script, --seed curriculum --script); `all` covers the normal (local dev) instance.
 	const ownInstance = ["hosted", "practice-scripted", "taught-graph"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
