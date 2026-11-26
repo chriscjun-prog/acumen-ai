@@ -3,6 +3,11 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
+import React, { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ToolCallCard } from "../components/artifacts/tool-call-card.tsx";
+import { toolFallbackPart } from "../components/plugin-renderers.tsx";
+import { projectView, type LhMessage } from "../src/core/index.ts";
 import type { ChatRecord, PluginBackendContext, PluginToolContext } from "../src/core/plugins.ts";
 import type { Bank, BankItem, NumericAnswers } from "../plugins/ib/src/bank.ts";
 import { BANK_QUESTIONS, CHECK_NUMERIC, bankTools, type BankHost } from "../plugins/ib/src/bank-tools.ts";
@@ -11,6 +16,7 @@ import { DRAW_SIZE, drawFromBank, type DrawRequest } from "../plugins/ib/src/dra
 import { readRecaps, writeRecap, type IdeaId, type IsoDate, type MissClass, type Recap } from "../plugins/ib/src/practice-record.ts";
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 
+(globalThis as Record<string, unknown>).React = React;
 const TODAY = "2026-11-26" as IsoDate;
 const scratchDirs: string[] = [];
 const scratch = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ib-draw-")); scratchDirs.push(dir); return dir; };
@@ -227,6 +233,30 @@ describe("the check_numeric tool", () => {
 			assert.equal(result.isError, true);
 			assert.match(result.content[0].text, problem);
 		}
+	});
+});
+
+describe("a tool row the learner opens", () => {
+	/** The text of the transcript row for this call once the learner expands it. */
+	function openedRow(name: string, args: unknown, result: ToolResult): string {
+		const call = { id: "m_a", role: "assistant", content: [{ type: "toolCall", id: "call_1", name, arguments: args }], stopReason: "toolUse", timestamp: 1 } as unknown as LhMessage;
+		const done = { id: "m_r", role: "toolResult", toolCallId: "call_1", toolName: name, content: result.content, details: result.details, isError: result.isError ?? false, timestamp: 2 } as unknown as LhMessage;
+		const part = projectView([call, done]).flatMap(message => message.parts).find(p => p.toolCallId === "call_1")!;
+		return renderToStaticMarkup(createElement(ToolCallCard, { part: toolFallbackPart(part) })).replace(/<[^>]+>/g, " ");
+	}
+	const answers = /-?7\.5|2\.5|tolerance|Model answer/i;
+
+	it("shows no expected value, tolerance or model answer while the problem is open", async () => {
+		const answer = { topic: "accounting" as TopicId, messages: [thinking("net income falls by $10 and cash rises by $4")] } as unknown as Partial<ChatRecord>;
+		const tools = bankTools(host(answer), testBank, context);
+		const draw = await run(tools, BANK_QUESTIONS, { level: "basic" });
+		const check = await run(tools, CHECK_NUMERIC, { item: "acc-0002" });
+		assert.match(draw.content[0].text, /Change in net income \(\$\) = -7\.5/, "the Practitioner still gets the answers");
+		assert.doesNotMatch(openedRow(BANK_QUESTIONS, { level: "basic" }, draw), answers);
+		const row = openedRow(CHECK_NUMERIC, { item: "acc-0002" }, check);
+		assert.match(row, /wrong/);
+		assert.doesNotMatch(row, answers);
+		assert.doesNotMatch(check.content[0].text, answers);
 	});
 });
 
