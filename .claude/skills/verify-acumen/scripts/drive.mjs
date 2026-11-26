@@ -301,6 +301,19 @@ const features = {
 		t.ok(cards.every((c) => c.actions.join() === "Learn,Practice"), "every Topic card has Learn and Practice");
 		const free = await page.$$eval('[data-testid="free-for-all"] :is(a, button)', (els) => els.map((e) => e.textContent.trim()));
 		t.ok(free.join() === "Practice", `Free for all offers Practice only (${free.join(", ")})`);
+		await page.evaluate(() => document.activeElement?.blur());
+		await page.keyboard.press("Tab");
+		await page.keyboard.press("Tab");
+		const focused = await page.evaluate(() => document.activeElement?.dataset.testid);
+		t.ok(focused === "topic-practice-accounting", `Tab walks the card controls: Learn, then Practice on Accounting (${focused})`);
+		await page.evaluate(() => document.activeElement?.blur());
+		await page.setViewport({ width: 700, height: 900 });
+		await W(800);
+		await t.shot("1b-topic-home-700");
+		const clipped = await page.$$eval('[data-testid^="topic-card-"]', (els) => els.filter((c) => c.scrollWidth > c.clientWidth + 1).length);
+		t.ok(clipped === 0, `at 700px wide with the sidebar open, no Topic card clips its buttons (${clipped} clipped)`);
+		await page.setViewport({ width: 1400, height: 900 });
+		await W(800);
 
 		await page.click('[data-testid="topic-practice-accounting"]');
 		const practiceId = await opened();

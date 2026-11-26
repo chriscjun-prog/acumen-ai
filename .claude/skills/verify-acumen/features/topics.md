@@ -5,6 +5,8 @@ Home shows one card per Topic from `content/topics.json`, in that file's order, 
 ## Sub-features
 
 - `topics-cards`: nine cards in `content/topics.json` order with its labels, each with Learn and Practice. Free for all has Practice only.
+- `topics-keyboard`: Tab walks the card controls in order (Learn, then Practice, per card), and Enter activates the focused one.
+- `topics-narrow`: at 700px wide with the sidebar open, each card becomes a row and no card clips its buttons. The layout follows the dock's width, not the viewport's.
 - `topics-practice`: Practice on the Accounting card opens a Practice session. The script's problem renders. The chat file has `"topic": "accounting"`, `"kind": "practice"` and the title `Accounting`. The sidebar shows the row under **Accounting**, and the seeded sessions under **Other sessions** below it.
 - `topics-learn`: Learn on the Accounting card opens `/chat/new?topic=accounting` titled "Learn Accounting", with Send enabled while the goal is empty. Enter starts a Learn session titled `Accounting` with `"topic": "accounting"` and no `kind`, and the script's Prober reply renders.
 - `topics-free-for-all`: Practice on Free for all opens a Practice session titled `Free for all` with no `topic`. The sidebar lists it under **Other sessions**.
@@ -22,7 +24,7 @@ Preconditions: an instance launched with `scripts/launch.sh --port 3010 --script
 node .claude/skills/verify-acumen/scripts/drive.mjs topics --port 3010
 ```
 
-Screenshots: `1-topic-home.png`, `2-accounting-practice.png`, `3-accounting-learn-goal-box.png`, `4-accounting-learn.png`, `5-sidebar-groups.png`, `6-practice-filter.png`.
+Screenshots: `1-topic-home.png`, `1b-topic-home-700.png`, `2-accounting-practice.png`, `3-accounting-learn-goal-box.png`, `4-accounting-learn.png`, `5-sidebar-groups.png`, `6-practice-filter.png`.
 
 ## Gotchas
 
