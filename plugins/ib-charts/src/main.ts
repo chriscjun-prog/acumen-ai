@@ -12,7 +12,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 	return node;
 }
 
-/** One Scenario, opened on its last event. The student steps back and forth and can show every line. */
 export function mountStatementFlow(container: HTMLElement, block: Pick<PluginCodeBlockProps, "source" | "incomplete">): () => void {
 	const root = el("div", "statement-flow");
 	root.dataset.testid = "statement-flow";

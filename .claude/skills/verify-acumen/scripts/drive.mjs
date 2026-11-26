@@ -216,10 +216,6 @@ const features = {
 		t.ok((await api(base, `/api/chats/${chatId}`)).turnInFlight === false, "past the end of the script the error text renders and the turn ends");
 	},
 
-	// Statement Flow on the scripted model (launch.sh --script model-scripts/statement-flow.json):
-	// a Learn session hands off to the teacher, whose replies open the Statement Flow one
-	// Accounting Event per check. The student steps through it and shows every line.
-	// It uses up the script, so relaunch before repeating it.
 	async "statement-flow"(ctx, t) {
 		const { page, base, dataDir } = ctx;
 		const scriptFile = path.join(dataDir, "..", "script.json");
@@ -524,9 +520,9 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	// `hosted`, `practice-scripted` and `statement-flow` need their own instance (--hosted, --script);
 	// `all` covers the normal (local dev) instance.
-	for (const f of name === "all" ? Object.keys(features).filter((f) => f !== "hosted" && f !== "practice-scripted" && f !== "statement-flow") : [name]) {
+	const ownInstance = new Set(["hosted", "practice-scripted", "statement-flow"]);
+	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.has(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });
 		const checks = [];

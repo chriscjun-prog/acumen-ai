@@ -8,7 +8,6 @@ export const NAMES: { readonly [S in Statement]: string } = {
 	balance: "Balance sheet",
 };
 
-/** Every step shows these lines, changed or not (ADR 0003). */
 export const KEY_TOTALS: { readonly [S in Statement]: readonly string[] } = {
 	income: ["net-income"],
 	cashFlow: ["net-change-in-cash"],
@@ -21,13 +20,12 @@ export interface Line {
 	readonly kind: "input" | "linked" | "total";
 }
 
-/** The engine does not round, so a value this close to zero is unchanged. */
-export const moved = (value: number): boolean => Math.abs(value) > 1e-9;
+const ROUNDING_NOISE = 1e-9;
+export const moved = (value: number): boolean => Math.abs(value) > ROUNDING_NOISE;
 
 export const value = (statements: Statements, statement: Statement, id: string): number =>
 	(statements[statement] as Readonly<Record<string, number>>)[id]!;
 
-/** The lines a step shows: the ones its event changed, plus the key totals. */
 export function shownLines(step: Step, statement: Statement, showAll: boolean): readonly Line[] {
 	return (TEMPLATE[statement] as readonly Line[]).filter(line =>
 		showAll || moved(value(step.change, statement, line.id)) || KEY_TOTALS[statement].includes(line.id));
@@ -47,7 +45,6 @@ export function describeEvent({ event, amount, year }: Step["event"]): { title: 
 	return { title: `${EVENTS[event].label}: ${amountFormat.format(amount)} in year ${year}`, about: EVENTS[event].description };
 }
 
-/** Parse the tutor's fence. Throws a message the student can read when the Scenario is refused. */
 export function readScenario(source: string): { taxRate: number; steps: readonly Step[] } {
 	let raw: unknown;
 	try { raw = JSON.parse(source); }

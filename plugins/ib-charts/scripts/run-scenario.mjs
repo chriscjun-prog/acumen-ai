@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 
-const { applyScenario, EVENTS, parseScenario, STATEMENTS, TEMPLATE } = createRequire(import.meta.url)("../dist/backend.cjs");
+const { applyScenario, EVENTS, parseScenario, STATEMENTS, TEMPLATE } = createRequire(import.meta.url)("../dist/backend.cjs").engine;
 const NAMES = { income: "Income statement", cashFlow: "Cash flow statement", balance: "Balance sheet" };
 const KEY_TOTALS = [["income", "net-income"], ["cashFlow", "net-change-in-cash"], ["balance", "total-assets"], ["balance", "total-liabilities-and-equity"]];
 const moved = value => Math.abs(value) > 1e-9;

@@ -37,7 +37,6 @@ const core = {
 	directory: path.join(/* turbopackIgnore: true */ PATHS.root, "core-plugins"),
 	dataDirectory: path.join(/* turbopackIgnore: true */ PATHS.data, "core-plugin-data"),
 	ids: corePluginIds,
-	// Acumen's own IB plugins stay on until the user turns them off in Settings.
 	enabledByDefault: ["ib", "ib-charts"],
 };
 const coreData = { directory: core.dataDirectory, ids: core.ids };

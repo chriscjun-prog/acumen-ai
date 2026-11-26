@@ -1,8 +1,7 @@
 import type { PluginBackendModule } from "learnharness-plugin-api";
 import { EVENTS } from "./events.ts";
 
-// scripts/run-scenario.mjs prints Scenarios with the built engine from this bundle.
-export * from "./index.ts";
+export * as engine from "./index.ts";
 
 const STATEMENT_FLOW = [
 	"## Statement Flow",
