@@ -173,7 +173,7 @@ describe("the Recap on screen", () => {
 	const show = (recap: unknown, state: "output-available" | "input-available" = "output-available", isError = false) => {
 		const { document } = parseHTML("<body><div></div></body>");
 		const container = document.querySelector("div") as unknown as HTMLElement;
-		renderRecap(container, { toolName: "write_recap", toolCallId: "c", input: {}, state, result: { content: [], details: { recap }, isError }, signal: new AbortController().signal } as never);
+		renderRecap({ ui: { mountButton: () => ({}) }, app: {} } as never, container, { toolName: "write_recap", toolCallId: "c", input: {}, state, result: { content: [], details: { recap }, isError }, signal: new AbortController().signal } as never);
 		const sections = [...container.querySelectorAll(".ib-recap-section")].map(s => [s.querySelector("h4")!.textContent, [...s.querySelectorAll("li")].map(li => li.textContent)]);
 		return { sections, text: container.textContent ?? "" };
 	};
