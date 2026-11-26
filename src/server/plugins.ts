@@ -8,7 +8,7 @@ import { createPluginWorkerService } from "../agent/plugin-workers.ts";
 import { registerJobAbort, unregisterJobAbort } from "../agent/subagents/aborts.ts";
 import { createPluginAgentRecordStore } from "../store/plugin-agent-records.ts";
 import { createPluginTaskRecordStore, readPluginTaskRecord, recoverPluginTaskRecords } from "../store/plugin-task-records.ts";
-import corePluginIds from "../../core-plugins.json";
+import coreCatalog from "../../core-plugins.json";
 import { assertGraphFormat } from "../store/graph-format.ts";
 import { createPluginLearningData } from "./plugin-learning.ts";
 import { createPluginInference } from "./plugin-inference.ts";
@@ -36,9 +36,8 @@ export function communityPluginsForSmokeTest(env: NodeJS.ProcessEnv = process.en
 const core = {
 	directory: path.join(/* turbopackIgnore: true */ PATHS.root, "core-plugins"),
 	dataDirectory: path.join(/* turbopackIgnore: true */ PATHS.data, "core-plugin-data"),
-	ids: corePluginIds,
-	// Acumen's own IB plugin stays on until the user turns it off in Settings.
-	enabledByDefault: ["ib"],
+	ids: coreCatalog.map(plugin => plugin.id),
+	enabledByDefault: coreCatalog.filter(plugin => plugin.enabledByDefault).map(plugin => plugin.id),
 };
 const coreData = { directory: core.dataDirectory, ids: core.ids };
 type Host = ReturnType<typeof createPluginHost>;

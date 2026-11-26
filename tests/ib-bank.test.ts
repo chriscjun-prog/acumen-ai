@@ -39,6 +39,7 @@ test("the loader keeps valid items of every kind and rejects each broken line by
 		["acc-0002", "numeric", 1],
 		["acc-0003", "walkthrough", 2],
 		["acc-0004", "walkthrough", null],
+		["acc-0005", "conceptual", null],
 		["dcf-0001", "numeric", 1],
 		["dcf-0002", "conceptual", null],
 	]);
@@ -54,6 +55,13 @@ test("the loader keeps valid items of every kind and rejects each broken line by
 		[12, "dcf-0105", /topic is dcf, but the item is in accounting\.jsonl/],
 		[13, "acc-0001", /duplicate id, first seen at accounting\.jsonl:1/],
 		[14, null, /^id:/],
+		[15, "lbo-0002", /^id:/],
+		[16, "acc-", /^id:/],
+		[17, "acc 0108", /^id:/],
+		[18, " acc-0109", /^id:/],
+		[19, "acc-0110", /^review\.reviewer:/],
+		[20, "acc-0111", /^kind:/],
+		[21, "acc-0112", /^rubric:/],
 	];
 	assert.deepEqual(bank.rejects.map(r => [r.file, r.line, r.id]), expected.map(([line, id]) => ["accounting.jsonl", line, id]));
 	bank.rejects.forEach((reject, i) => assert.ok(reject.errors.some(e => expected[i]![2].test(e)), `line ${reject.line}: ${reject.errors.join("; ")}`));
@@ -91,9 +99,33 @@ test("plugin start logs one line and an empty bank without LH_CONTENT_DIR, and e
 	assert.equal(warn.mock.callCount(), 0);
 
 	const bank = readBank(fixture);
-	assert.equal(bank.items.length, 6);
+	assert.equal(bank.items.length, 7);
 	assert.equal(info.mock.callCount(), 2);
-	assert.match(String(info.mock.calls[1]!.arguments[0]), /6 items, 10 rejected/);
-	assert.equal(warn.mock.callCount(), 10);
+	assert.match(String(info.mock.calls[1]!.arguments[0]), /7 items, 17 rejected/);
+	assert.equal(warn.mock.callCount(), 17);
 	assert.match(String(warn.mock.calls[0]!.arguments[0]), /accounting\.jsonl:5 acc-0101/);
+});
+
+test("check-bank fails a bank with an empty Topic, and passes a complete one", t => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "ib-check-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+	fs.mkdirSync(path.join(root, "bank"));
+	const prefix: Record<string, string> = { accounting: "acc", "ev-equity": "eve", valuation: "val", dcf: "dcf", "merger-model": "mrg", lbo: "lbo", restructuring: "rst", market: "mkt", "tech-banking": "tec" };
+	const item = JSON.parse(fs.readFileSync(path.join(fixture, "bank", "accounting.jsonl"), "utf8").split("\n")[0]!);
+	const write = (topic: string, lines: string) => fs.writeFileSync(path.join(root, "bank", `${topic}.jsonl`), lines);
+	const check = () => spawnSync(process.execPath, ["--import", "tsx", path.join(import.meta.dirname, "..", "scripts", "check-bank.ts")], { encoding: "utf8", env: { ...process.env, LH_CONTENT_DIR: root } });
+
+	for (const topic of TOPICS.topics) write(topic.id, "");
+	let run = check();
+	assert.equal(run.status, 1, run.stdout);
+	assert.match(run.stdout, /^FAIL: .*no items in accounting, ev-equity, valuation, dcf, merger-model, lbo, restructuring, market, tech-banking/m);
+
+	for (const topic of TOPICS.topics) write(topic.id, `${JSON.stringify({ ...item, id: `${prefix[topic.id]}-0001`, topic: topic.id })}\n`);
+	run = check();
+	assert.equal(run.status, 0, run.stdout);
+	assert.match(run.stdout, /^PASS$/m);
+
+	write("lbo", "");
+	run = check();
+	assert.equal(run.status, 1, run.stdout);
+	assert.match(run.stdout, /^FAIL: .*no items in lbo$/m);
 });

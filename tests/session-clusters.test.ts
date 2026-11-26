@@ -121,7 +121,7 @@ describe("notes files as birth sessions", () => {
 		const deps = fakeStores(nodes, {
 			sources: [{ id: "src_abc", filePath: "/vault/learn vim.md", importedAt: "2026-09-22T00:00:00.000Z" }],
 		});
-		const index = graphSessionIndex(deps);
+		const index = graphSessionIndex(deps, "all");
 		assert.deepEqual(index, [
 			{
 				id: "src_abc",
@@ -138,7 +138,7 @@ describe("notes files as birth sessions", () => {
 		const deps = fakeStores([node("a", "Alpha", [pt("src_abc")]), node("b", "Beta", [pt("src_abc")])], {
 			sources: [{ id: "src_abc", filePath: "/vault/learn vim.md", importedAt: "2026-09-22T00:00:00.000Z" }],
 		});
-		assert.deepEqual(graphSessionPropositions(deps, "src_abc"), [
+		assert.deepEqual(graphSessionPropositions(deps, "src_abc", "all"), [
 			{ nodeId: "a", name: "Alpha" },
 			{ nodeId: "b", name: "Beta" },
 		]);
@@ -207,7 +207,7 @@ describe("graphSessionIndex (the prober's session list)", () => {
 			],
 			sources: [{ id: "src_notes", filePath: "/vault/notes.md", importedAt: "2026-09-22T00:00:00.000Z" }],
 		});
-		const index = graphSessionIndex(deps);
+		const index = graphSessionIndex(deps, "all");
 		assert.deepEqual(index, [
 			{
 				id: "src_notes",
@@ -245,7 +245,7 @@ describe("graphSessionPropositions (the per-session view)", () => {
 			node("c", "Gamma", [pt("chat2")]), // born elsewhere — never listed under chat1
 		];
 		const deps = fakeStores(nodes);
-		assert.deepEqual(graphSessionPropositions(deps, "chat1"), [
+		assert.deepEqual(graphSessionPropositions(deps, "chat1", "all"), [
 			{ nodeId: "a", name: "Alpha" },
 			{ nodeId: "b", name: "Beta" },
 		]);

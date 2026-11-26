@@ -13,6 +13,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createProberTools } from "../src/agent/tools.ts";
 import { prepareAuditorReview, type AuditorCandidateBatch } from "../src/agent/tools/graph.ts";
+import { practiceTools } from "../src/agent/tools/practice.ts";
+import { graphSnapshot } from "../src/core/graph.ts";
 import type { ChatStore, GraphStore, JobStore } from "../src/core/ports.ts";
 import type { ChatSummary } from "../src/core/contracts/chat.ts";
 import type { GraphChain, GraphNode } from "../src/core/contracts/graph.ts";
@@ -172,6 +174,58 @@ describe("list_propositions", () => {
 		const tools = createProberTools({ ...baseCtx, chatStore, graphStore });
 		const out = (await tools.list_propositions!.execute!("tc", { session: "no-such" })).details as string;
 		assert.equal(out, 'No propositions born in session "no-such". Call list_sessions for the current ids.');
+	});
+});
+
+describe("taught-only reads: the Curriculum Graph never counts as taught", () => {
+	const curriculum = pt("src_curriculum");
+	const lesson = { id: "c1", title: "Accounting lesson", createdAt: "2026-11-20T10:00:00.000Z", updatedAt: "2026-11-20T11:00:00.000Z" };
+	const delivered = [
+		node("cur-shield", "Depreciation tax shield", [curriculum]),
+		node("cur-accrual", "Accrual basis", [curriculum]),
+		node("cur-dep", "Depreciation lowers net income", [curriculum]),
+	];
+	const lessonLinksCurriculumNode = node("cur-dep", "Depreciation lowers net income", [pt("c1")]);
+	const lessonCreatesNode = node("n-cash", "Cash is not profit", [pt("c1")]);
+	const afterLesson = [...delivered, lessonLinksCurriculumNode, lessonCreatesNode];
+	const run = async (tools: Record<string, { execute?: (id: string, input: unknown) => Promise<{ details: unknown }> }>, name: string, input: object = {}) =>
+		(await tools[name]!.execute!("tc", input)).details as string;
+
+	it("a student who has only the curriculum has zero taught propositions", async () => {
+		const tools = createProberTools({ ...baseCtx, ...fakeStores(delivered) });
+		assert.equal(await run(tools, "list_sessions"), "The knowledge graph is empty — no session has contributed propositions yet.");
+		assert.equal(await run(tools, "list_propositions", { session: "src_curriculum" }), 'No propositions born in session "src_curriculum". Call list_sessions for the current ids.');
+	});
+
+	it("after one teach session, the propositions it touched show under that session", async () => {
+		const tools = createProberTools({ ...baseCtx, ...fakeStores(afterLesson, { chats: [lesson] }) });
+		const sessions = await run(tools, "list_sessions");
+		assert.match(sessions, /^1 session\(s\) in the knowledge graph/);
+		assert.match(sessions, /Accounting lesson \(chat, 2 propositions, .*\) — id: c1/);
+		assert.ok(!sessions.includes("src_curriculum"));
+		const covered = await run(tools, "list_propositions", { session: "c1" });
+		assert.equal(covered, "2 proposition(s) covered in this session:\n- Depreciation lowers net income\n- Cash is not profit");
+		assert.match(await run(tools, "list_propositions", { session: "src_curriculum" }), /^No propositions born in session "src_curriculum"/);
+	});
+
+	it("the Practitioner's map readers apply the same filter", async () => {
+		const tools = practiceTools({
+			chatId: "p1",
+			chatStore: { getChat: () => ({ messages: [] }) },
+			graph: fakeStores(afterLesson, { chats: [lesson] }),
+		});
+		const sessions = await run(tools, "list_sessions");
+		assert.match(sessions, /^1 session\(s\)/);
+		assert.match(sessions, /Accounting lesson \(chat, 2 propositions/);
+		assert.ok(!(await run(tools, "list_propositions", { session: "c1" })).includes("Depreciation tax shield"));
+	});
+
+	it("identity work and the graph view still see every curriculum node", async () => {
+		const stores = fakeStores(afterLesson, { chats: [lesson] });
+		const { tools } = prepareAuditorReview(stores);
+		assert.match(await run(tools, "list_sessions"), /src_curriculum \(file, 3 propositions\)/);
+		const snapshot = graphSnapshot(stores);
+		assert.deepEqual(snapshot.propositions.map((p) => p.id).sort(), ["cur-accrual", "cur-dep", "cur-shield", "n-cash"]);
 	});
 });
 

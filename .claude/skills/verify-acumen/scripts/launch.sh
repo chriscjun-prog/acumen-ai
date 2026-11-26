@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Start ONE isolated Acumen (learnharness) dev server in browser-only mode.
-#   scripts/launch.sh [--port 3010] [--seed golden|none] [--hosted] [--script FILE]
+#   scripts/launch.sh [--port 3010] [--seed golden|none|curriculum] [--hosted] [--script FILE]
 # --hosted: start with LH_HOSTED=1 (Acumen hosted mode); drive it with the `hosted` feature.
 # --script FILE: start with LH_SCRIPTED_MODEL (every model call answers from FILE, no key);
 #   drive it with the `practice-scripted` feature. The server refuses it beside --hosted.
 # Prints "READY http://localhost:<port>" once the UI AND the API answer.
 # --seed golden (default): copy tests/fixtures/golden-data into the scratch data
 #   dir so the sidebar has sessions and the graph has nodes. --seed none: empty.
+# --seed curriculum: golden plus a Curriculum Graph source (scripts/seed-curriculum.mjs).
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 SEED=golden
@@ -24,7 +25,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 parse_port "${ARGS[@]+"${ARGS[@]}"}"
-case "$SEED" in golden | none) ;; *) echo "error: --seed golden|none" >&2; exit 2 ;; esac
+case "$SEED" in golden | none | curriculum) ;; *) echo "error: --seed golden|none|curriculum" >&2; exit 2 ;; esac
 if [ -n "$SCRIPT" ]; then
 	[ -f "$SCRIPT" ] || { echo "error: --script $SCRIPT: no such file" >&2; exit 2; }
 	SCRIPT="$(cd "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")"
@@ -43,15 +44,19 @@ for p in $(pgrep -f "next dev|next-server" 2>/dev/null || true); do
 done
 
 cd "$ROOT"
-# Verification scaffolding: plugin sources need their own node_modules before `npm run dev`.
-if [ ! -d plugins/drawing-pad/node_modules ]; then
-	echo "plugins not set up; running npm run plugins:setup (needs network, ~15s)"
+missing=
+for pkg in plugins/*/package.json; do
+	[ -d "${pkg%package.json}node_modules" ] || missing="$missing ${pkg%/package.json}"
+done
+if [ -n "$missing" ]; then
+	echo "plugins not set up (no node_modules in$missing); running npm run plugins:setup (needs network, ~15s)"
 	mkdir -p "$SKILL/.run"
 	npm run plugins:setup >"$SKILL/.run/plugins-setup.log" 2>&1 || { echo "plugins:setup failed; see $SKILL/.run/plugins-setup.log"; exit 1; }
 fi
 
 rm -rf "$RUN"; mkdir -p "$RUN/data" "$SKILL/.run/evidence"
-[ "$SEED" = golden ] && cp -R "$ROOT/tests/fixtures/golden-data/." "$RUN/data/"
+[ "$SEED" != none ] && cp -R "$ROOT/tests/fixtures/golden-data/." "$RUN/data/"
+[ "$SEED" = curriculum ] && node "$SKILL/scripts/seed-curriculum.mjs" "$RUN/data"
 echo '{}' >"$RUN/auth.json"
 [ -n "$HOSTED" ] && touch "$RUN/hosted"
 # The server reads this copy, and drive.mjs asserts against the same copy.
@@ -62,6 +67,19 @@ start() {
 		LH_SCRIPTED_MODEL="${SCRIPT:+$RUN/script.json}" PORT="$PORT" \
 		nohup npm run dev >"$RUN/server.log" 2>&1 &
 	echo $! >"$RUN/pid"
+}
+# next dev compiles each route on its first request, so compile them all before READY instead of inside a feature's wait.
+warm_routes() {
+	local f url method p pids= n=0 late=0 t0=$SECONDS
+	for f in $(cd "$ROOT/app" && find . -type f \( -name 'route.[jt]s' -o -name 'page.[jt]s' -o -name 'page.[jt]sx' \)); do
+		url="$(echo "${f#.}" | sed -E 's#/[^/]+$##; s#/\([^)]*\)##g; s#\[[^]]*\]+#warmup#g')"
+		case "$f" in */route.*) method=OPTIONS ;; *) method=GET ;; esac
+		curl -s -o /dev/null --max-time 300 -X "$method" "http://localhost:$PORT${url:-/}" &
+		pids="$pids $!"; n=$((n + 1))
+	done
+	for p in $pids; do wait "$p" || late=$((late + 1)); done
+	echo "compiled $n routes in $((SECONDS - t0))s"
+	[ $late -eq 0 ] || echo "warning: $late route(s) did not answer within 300s; the first drive may still wait on compiles"
 }
 start
 echo "launched wrapper pid $(cat "$RUN/pid"), port $PORT, seed $SEED, hosted ${HOSTED:-no}, script ${SCRIPT:-none}, log $RUN/server.log"
@@ -82,6 +100,7 @@ for _ in $(seq 1 90); do
 		listener_pid "$PORT" >"$RUN/listener.pid"
 		# every process this launch owns, so cleanup can stop exactly these (the wrapper is re-parented away on exit)
 		{ cat "$RUN/pid"; descendants "$(cat "$RUN/pid")"; cat "$RUN/listener.pid"; } | sort -un >"$RUN/pids"
+		warm_routes
 		echo "READY http://localhost:$PORT  (data $RUN/data)"; exit 0
 	fi
 done

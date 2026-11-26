@@ -51,6 +51,12 @@ export function birthSessionOf(node: Pick<GraphNode, "provenance">): string | nu
 	return node.provenance[0]?.chatId ?? null;
 }
 
+const CURRICULUM_SOURCE_ID = "src_curriculum";
+
+export function withoutCurriculumProvenance(nodes: readonly GraphNode[]): GraphNode[] {
+	return nodes.map((node) => ({ ...node, provenance: node.provenance.filter((point) => point.chatId !== CURRICULUM_SOURCE_ID) }));
+}
+
 /**
  * The birth-session partition over the given node LINES: dedupes by id
  * (first line defines — the getGraph rule), groups by birth session, and

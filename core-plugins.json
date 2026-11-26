@@ -1,5 +1,5 @@
 [
-	"drawing-pad",
-	"ib",
-	"rich-code-blocks"
+	{ "id": "drawing-pad" },
+	{ "id": "ib", "enabledByDefault": true },
+	{ "id": "rich-code-blocks" }
 ]
