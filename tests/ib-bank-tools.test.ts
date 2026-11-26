@@ -282,6 +282,9 @@ describe("plugin activation", () => {
 				endSession() {},
 				registerInstructions(c: { agents: string[]; text: string }) { if (c.agents.includes("practice")) instructions.push(c.text); return () => {}; },
 				registerTools(c: { agents: string[]; create: (context: PluginToolContext) => { name: string }[] }) { if (c.agents.includes("practice")) tools.push(c.create(context).map(t => t.name)); return () => {}; },
+				events: { on: () => () => {} },
+				beforeStop() {},
+				cleanup() {},
 			} as unknown as PluginBackendContext);
 		} finally {
 			console.info = info; console.warn = warn;

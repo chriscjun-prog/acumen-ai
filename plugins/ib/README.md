@@ -73,3 +73,13 @@ Under Learn next, **Learn these** (`src/learn-these.ts`) opens a Learn draft in 
 session's Topic with the Learn next Ideas: each proposition is attached to the session,
 and a written label, which has no proposition, goes into the goal. Free for all has no
 session Topic, so its Learn next is grouped by Topic with one button each.
+
+A Practice session left without End session still gets a Recap (`src/auto-recap.ts`).
+When a Practice turn settles, a timer starts. Any turn that starts cancels it, and also
+cancels a Recap model call already running. When the timer fires, one background call
+to the model that ran the session's last turn lists the session's Ideas with no
+retests, and the Recap tool writes them, so End session and the automatic Recap share
+one write-once path. The session ends, but no Recap card is added to the transcript.
+The timeout is 30 minutes; `LH_AUTO_RECAP_IDLE_SECONDS` overrides it. When the server
+stops on SIGTERM or SIGINT, `beforeStop` first writes the Recap of every session still
+waiting on its timer. Learn sessions are never Recapped this way.
