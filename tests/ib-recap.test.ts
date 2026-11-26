@@ -6,7 +6,9 @@ import { after, describe, it } from "node:test";
 import { RECORD_FILE, addDays, nextReturn, readRecaps, routeMisses, writeRecap, type IsoDate, type PracticeOutcome, type RecapIdea } from "../plugins/ib/src/practice-record.ts";
 import { recapParameters, recapTool, type RecapHost } from "../plugins/ib/src/recap.ts";
 import type { TopicId } from "../plugins/ib/src/topics.ts";
+import { renderRecap } from "../plugins/ib/src/main.ts";
 import { validatePluginSchema } from "../src/core/plugin-validation.ts";
+import { parseHTML } from "linkedom";
 
 const DAY = "2026-11-26" as IsoDate;
 const accounting = "accounting" as TopicId;
@@ -123,7 +125,8 @@ describe("the Recap tool", () => {
 		const { host: h, ended } = host();
 		const result = await run(h, { ideas: [{ proposition: "n_tax", misses: [] }, { label: "Working capital", misses: ["discrimination"] }] });
 		assert.equal(result.isError, undefined);
-		const recap = (result.details as { recap: { entries: Array<{ name: string; topic: string; at: string }> } }).recap;
+		assert.ok("recap" in result.details);
+		const recap = result.details.recap;
 		assert.deepEqual(recap.entries.map(e => [e.name, e.topic, e.at]), [["D&A tax shield", "accounting", "2026-11-26"], ["Working capital", "accounting", "2026-11-26"]]);
 		assert.deepEqual(ended, ["chat_a"]);
 		assert.equal(readRecaps(h.dataDirectory).length, 1);
@@ -161,6 +164,33 @@ describe("the Recap tool", () => {
 	it("takes each Idea's Topic in Free for all", async () => {
 		const { host: h } = host({});
 		const result = await run(h, { ideas: [{ label: "LBO returns", topic: "lbo", misses: [] }] });
-		assert.equal((result.details as { recap: { entries: Array<{ topic: string }> } }).recap.entries[0]!.topic, "lbo");
+		assert.ok("recap" in result.details);
+		assert.equal(result.details.recap.entries[0]!.topic, "lbo");
+	});
+});
+
+describe("the Recap on screen", () => {
+	const show = (recap: unknown, state: "output-available" | "input-available" = "output-available", isError = false) => {
+		const { document } = parseHTML("<body><div></div></body>");
+		const container = document.querySelector("div") as unknown as HTMLElement;
+		renderRecap(container, { toolName: "write_recap", toolCallId: "c", input: {}, state, result: { content: [], details: { recap }, isError }, signal: new AbortController().signal } as never);
+		const sections = [...container.querySelectorAll(".ib-recap-section")].map(s => [s.querySelector("h4")!.textContent, [...s.querySelectorAll("li")].map(li => li.textContent)]);
+		return { sections, text: container.textContent ?? "" };
+	};
+
+	it("shows Solid, Learn next and Careless in that order, hiding empty ones", () => {
+		const dir = scratch();
+		const { recap } = writeRecap(dir, "chat_a", [label("Careless one", ["careless"]), label("Held", []), label("Gap", ["structural"]), label("Slip", ["execution"])], DAY);
+		const { sections, text } = show(recap);
+		assert.deepEqual(sections, [["Solid", ["Held"]], ["Learn next", ["Gap"]], ["Careless", ["Careless one"]]]);
+		assert.match(text, /1 other idea will come back in Practice\./);
+		assert.doesNotMatch(text, /Slip/, "an execution slip is not listed for Learn");
+		assert.deepEqual(show(writeRecap(scratch(), "chat_b", [label("Gap", ["discrimination"])], DAY).recap).sections, [["Learn next", ["Gap"]]]);
+	});
+
+	it("says so when nothing was practiced, while writing, and on a refusal", () => {
+		assert.match(show({ session: "chat_a", at: DAY, entries: [] }).text, /Nothing was practiced in this session\./);
+		assert.equal(show(undefined, "input-available").text, "Writing the Recap…");
+		assert.equal(show(undefined, "output-available", true).text, "The Recap could not be written.");
 	});
 });

@@ -52,7 +52,8 @@ describe("an ended session", () => {
 	it("refuses every input with 403, so the wake pipeline parks instead of retrying", async () => {
 		const chat = chatStore.createChat("Accounting");
 		chatStore.endChat(chat.id);
-		for (const input of [{ type: "text", text: "one more thing" }, { type: "continue" }, { type: "steers", steers: [] }] as const) {
+		const inputs: Array<import("../src/core/input-events.ts").TurnInput> = [{ type: "text", text: "one more thing" }, { type: "continue" }, { type: "steers", steers: [] }];
+		for (const input of inputs) {
 			const res = await handleChatInput(chat.id, input);
 			assert.equal(res.status, 403, input.type);
 			assert.equal(((await res.json()) as { error: string }).error, SESSION_ENDED_ERROR);
