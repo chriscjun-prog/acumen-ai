@@ -49,6 +49,11 @@ misses into Solid, Learn next and Careless, schedules its next return (1, 3, 7, 
 A session's Recap is written once: a second call returns the stored Recap. The
 frontend renders the Recap card in the transcript.
 
+Under Learn next, **Learn these** (`src/learn-these.ts`) opens a Learn draft in the
+session's Topic with the Learn next Ideas: each proposition is attached to the session,
+and a written label, which has no proposition, goes into the goal. Free for all has no
+session Topic, so its Learn next is grouped by Topic with one button each.
+
 A Practice session left without End session still gets a Recap (`src/auto-recap.ts`).
 When a Practice turn settles, a timer starts. Any turn that starts cancels it, and also
 cancels a Recap model call already running. When the timer fires, one background call
