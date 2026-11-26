@@ -81,6 +81,11 @@ test("a multi-year Scenario shows a column per year, marking only the event's ye
 	assert.ok(flow.rows().includes("cashFlow.debt-repaid 0 -40*"));
 });
 
+test("a total too large to compute never shows as balanced", () => {
+	const flow = mount({ taxRate: 0.25, events: [{ event: "debt-issued", amount: 1e308, year: 1 }, { event: "debt-issued", amount: 1e308, year: 1 }] });
+	assert.equal(flow.text("statement-flow-balance"), "The balance sheet does not balance in year 1.");
+});
+
 test("a single event has no step buttons, and a refused Scenario throws a reason the student can read", () => {
 	const flow = mount({ taxRate: 0.25, events: [{ event: "depreciation", amount: 10, year: 1 }] });
 	assert.equal(flow.text("statement-flow-step"), "Statement Flow · Step 1 of 1 · Tax rate 25%");
