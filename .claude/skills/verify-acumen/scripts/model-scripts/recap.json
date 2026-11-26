@@ -21,11 +21,11 @@
 					"type": "toolCall",
 					"name": "conclude",
 					"arguments": {
-						"outcome": "solvedWithHints",
-						"verdict": "Scripted verdict: right in the end, after a nudge on the tax shield.",
-						"rung": "R1",
-						"missClass": "structural",
-						"retest": true
+						"outcome": "solved",
+						"verdict": "Scripted verdict: correct, and you applied the tax shield.",
+						"rung": null,
+						"missClass": null,
+						"retest": false
 					}
 				}
 			]
@@ -37,7 +37,7 @@
 		},
 		{
 			"content": [
-				{ "type": "text", "text": "Scripted wrap-up: you passed on the retest, so here is your Recap." },
+				{ "type": "text", "text": "Scripted wrap-up: no retest is owed, so here is your Recap." },
 				{
 					"type": "toolCall",
 					"name": "write_recap",
