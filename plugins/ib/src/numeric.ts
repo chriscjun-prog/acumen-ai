@@ -119,7 +119,7 @@ const within = (value: number, answer: NumericAnswer) =>
 	Math.abs(value - answer.value) <= answer.tolerance + 1e-9 * Math.max(1, Math.abs(answer.value));
 const fits = (given: StatedNumber, answer: NumericAnswer) => given.unit === null || given.unit === answer.unit;
 
-/** The value a clause's subject is not: "EBIT = 200" when the item asks for EBITDA. */
+/** The owner of a number stated for another quantity: "EBIT = 200" when the item asks for EBITDA. */
 const OTHER = -1;
 
 /** A number read in its clause. */

@@ -190,7 +190,6 @@ describe("the Question Bank", { skip: process.env.LH_CONTENT_DIR ? false : "set 
 		const graded = items.map(item => ({ id: item.id, statuses: checkNumeric(item.numeric!, item.modelAnswer).map(r => r.mark.status) }));
 		const disagreeing = graded.filter(g => g.statuses.some(s => s !== "correct" && s !== "unclear")).map(g => g.id).sort();
 		assert.deepEqual(disagreeing, MODEL_ANSWER_DISAGREES);
-		// The rest read correct, or unclear where a long answer states a later number the checker cannot place.
 		const correct = graded.filter(g => g.statuses.every(s => s === "correct")).length;
 		assert.ok(correct >= 414, `${correct} of ${items.length} model answers read correct`);
 	});
