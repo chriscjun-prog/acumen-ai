@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { loadBank, type NumericAnswer, type NumericAnswers } from "../plugins/ib/src/bank.ts";
-import { checkNumeric, readNumbers, type NumericMark } from "../plugins/ib/src/numeric.ts";
+import { checkNumeric, labelScale, readNumbers, type NumericMark } from "../plugins/ib/src/numeric.ts";
 
 const answer = (label: string, value: number, unit: NumericAnswer["unit"] = "$", tolerance = 0): NumericAnswer => ({ label, value, unit, tolerance });
 const statusOf = (expected: NumericAnswer, text: string): NumericMark["status"] => checkNumeric([expected], text)[0]!.mark.status;
@@ -60,11 +60,32 @@ describe("units", () => {
 		assert.equal(statusOf(answer("Company A net income ($)", 1_000_000), "NI is $1.0 mm"), "correct");
 		assert.equal(statusOf(answer("Gain ($K)", 250), "$250k"), "correct");
 	});
+	it("reads a decimal fraction as a percent", () => {
+		const margin = answer("EBITDA margin", 20, "%");
+		assert.equal(statusOf(margin, "The EBITDA margin is 0.2."), "correct");
+		assert.equal(statusOf(margin, "0.20"), "correct");
+		assert.equal(statusOf(margin, "0.25"), "wrong");
+		assert.equal(statusOf(answer("Dilution", -25, "%"), "EPS falls by 0.25"), "correct");
+	});
 	it("reads a value in any common scale when the label names none", () => {
 		const ev = answer("Enterprise value", 1100);
 		assert.equal(statusOf(ev, "$1,100M"), "correct");
 		assert.equal(statusOf(ev, "$1.1bn"), "correct");
 		assert.equal(statusOf(ev, "$1.2bn"), "wrong");
+	});
+	it("never matches a written scale that changes the size when the label names none", () => {
+		const price = answer("Implied share price", 5);
+		assert.equal(statusOf(price, "$5"), "correct");
+		assert.equal(statusOf(price, "$5k"), "wrong");
+		assert.equal(statusOf(price, "$5bn"), "wrong");
+		assert.equal(statusOf(price, "$5 billion"), "wrong");
+	});
+	it("reads a number written in full digits in the label's scale", () => {
+		const lfcf = answer("Levered free cash flow ($M)", 75);
+		assert.equal(statusOf(lfcf, "$75,000,000"), "correct");
+		assert.equal(statusOf(lfcf, "LFCF is 75000000"), "correct");
+		assert.equal(statusOf(lfcf, "$75,000"), "wrong");
+		assert.equal(statusOf(answer("Gain ($K)", 250), "$250,000"), "correct");
 	});
 	it("reads cents and par as a percent of par", () => {
 		const junior = answer("Junior price (% of par)", 66.7, "%", 0.5);
@@ -115,6 +136,31 @@ describe("reading numbers", () => {
 	});
 });
 
+describe("the final answer", () => {
+	const ebitda = answer("EBITDA", 400);
+	it("grades the number the learner settles on, not a step on the way", () => {
+		const walkthrough = "1000 - 600 = 400, then subtract D&A of 200, so EBITDA is 200.";
+		assert.equal(statusOf(ebitda, walkthrough), "wrong");
+		assert.equal(givenOf(ebitda, walkthrough), "200");
+		assert.equal(statusOf(ebitda, "Is it 400? No, EBITDA is 600."), "wrong");
+		assert.equal(givenOf(ebitda, "Is it 400? No, EBITDA is 600."), "600");
+		assert.equal(statusOf(ebitda, "400 + 200 = 600"), "wrong");
+		assert.equal(statusOf(ebitda, "I first thought 200, but EBITDA is 400."), "correct");
+		assert.equal(statusOf(ebitda, "EBITDA = 1,000 - 600 = 400, since the 600 already leaves out D&A."), "correct");
+	});
+	it("asks the Practitioner to confirm when a later number may be the final answer", () => {
+		const mark = checkNumeric([ebitda], "It's 400, or maybe 600.")[0]!.mark;
+		assert.equal(mark.status, "unclear");
+		assert.deepEqual(mark.status === "unclear" && [mark.given.text, mark.later.text], ["400", "600"]);
+	});
+	it("finds each value's own final answer in a multi-value answer", () => {
+		const answers: NumericAnswers = [answer("Enterprise value ($M)", 700), answer("Equity value ($M)", 500), answer("Implied share price", 5)];
+		const marks = (text: string) => checkNumeric(answers, text).map(r => r.mark.status);
+		assert.deepEqual(marks("EV = 7 x 100 = 700, equity value = 700 + 100 - 300 = 500, so the share price is 500 / 100 = $5"), ["correct", "correct", "correct"]);
+		assert.deepEqual(marks("EV = 7 x 100 = 700, equity value = 700 - 100 + 300 = 900, so the share price is $9"), ["correct", "wrong", "wrong"]);
+	});
+});
+
 /**
  * Numeric items whose own model answer does not state a value within its
  * tolerance: the value is derived but never written, the answer rounds more
@@ -127,11 +173,28 @@ const MODEL_ANSWER_DISAGREES = [
 ];
 
 describe("the Question Bank", { skip: process.env.LH_CONTENT_DIR ? false : "set LH_CONTENT_DIR to the content checkout" }, () => {
+	const numeric = () => loadBank(process.env.LH_CONTENT_DIR!).items.filter(item => item.numeric !== null);
+	const values = () => numeric().flatMap(item => item.numeric!);
+	const failing = (list: readonly NumericAnswer[], write: (value: NumericAnswer) => string) =>
+		list.filter(value => statusOf(value, write(value)) !== "correct").map(value => `${value.label} = ${value.value}: "${write(value)}"`);
+
 	it("grades every numeric item's own model answer correct, except the listed disagreements", () => {
-		const bank = loadBank(process.env.LH_CONTENT_DIR!);
-		const numeric = bank.items.filter(item => item.numeric !== null);
-		assert.ok(numeric.length >= 500, `${numeric.length} numeric items`);
-		const failing = numeric.filter(item => checkNumeric(item.numeric!, item.modelAnswer).some(r => r.mark.status !== "correct")).map(item => item.id).sort();
-		assert.deepEqual(failing, MODEL_ANSWER_DISAGREES);
+		const items = numeric();
+		assert.ok(items.length >= 500, `${items.length} numeric items`);
+		const failingItems = items.filter(item => checkNumeric(item.numeric!, item.modelAnswer).some(r => r.mark.status !== "correct")).map(item => item.id).sort();
+		assert.deepEqual(failingItems, MODEL_ANSWER_DISAGREES);
+	});
+
+	it("grades every non-zero percent written as a decimal fraction correct", () => {
+		const percents = values().filter(value => value.unit === "%" && value.value !== 0);
+		assert.ok(percents.length >= 200, `${percents.length} percents`);
+		assert.deepEqual(failing(percents, value => String(+(value.value / 100).toFixed(10))), []);
+	});
+
+	it("grades every value whose label states a scale correct when written in full digits", () => {
+		const scaled = values().filter(value => (labelScale(value.label) ?? 1) > 1);
+		assert.ok(scaled.length >= 300, `${scaled.length} scaled values`);
+		const digits = (value: NumericAnswer) => `${value.unit === "$" ? "$" : ""}${(value.value * labelScale(value.label)!).toLocaleString("en-US", { maximumFractionDigits: 6 })}`;
+		assert.deepEqual(failing(scaled, digits), []);
 	});
 });
