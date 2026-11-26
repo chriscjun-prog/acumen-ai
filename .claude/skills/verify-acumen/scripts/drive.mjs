@@ -332,7 +332,8 @@ const features = {
 		await t.shot("6-wrap-up");
 		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
 		const record = JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${chatId}.json`), "utf8"));
-		t.ok(record.settings?.model?.provider === "scripted", `chats/${chatId}.json is stamped with the scripted model`);
+		const served = (await api(base, `/api/chats/${chatId}`)).settings?.model;
+		t.ok(served?.provider === "scripted" && record.settings?.model === undefined, `GET /api/chats/:id serves the scripted model and chats/${chatId}.json saves none (${JSON.stringify(served)})`);
 		const handoff = record.messages.findIndex((m) => m.role === "toolResult" && m.toolName === "probe_done" && !m.isError);
 		const opened = record.messages.flatMap((m, i) => (m.role === "assistant" ? m.content.filter((c) => c.type === "text" && fence.test(c.text)).map((c) => ({ i, events: JSON.parse(c.text.match(fence)[1]).events.length })) : []));
 		t.ok(handoff >= 0 && opened.length === 2 && opened.every((o) => o.i > handoff), "both Statement Flows come from the teacher, after the probe hands off");
