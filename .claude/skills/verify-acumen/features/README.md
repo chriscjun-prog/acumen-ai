@@ -30,6 +30,7 @@ The maintained source for verifying user-facing behavior of the Acumen web app i
 - [Knowledge graph](./knowledge-graph.md) covers the graph home, Chains table, search, and Ctrl+G.
 - [Hosted mode](./hosted-mode.md) covers `LH_HOSTED=1`: refused key/sign-in/provider/prompt routes, the unavailable notice and the trimmed Settings. Needs a `--hosted` instance; `all` skips it.
 - [Practice on the scripted model](./practice-scripted.md) covers a Practice session with no key: the scripted problem, an answer through the dock, the conclude card and recap, and the end of the script. Needs a `--script` instance; `all` skips it.
+- [Taught-only graph reads](./taught-graph.md) covers the agents' `list_sessions` and `list_propositions` leaving out untaught Curriculum Graph propositions, while the graph view keeps them. Needs a `--seed curriculum --script` instance; `all` skips it.
 
 ## Not covered
 

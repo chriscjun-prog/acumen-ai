@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Start ONE isolated Acumen (learnharness) dev server in browser-only mode.
-#   scripts/launch.sh [--port 3010] [--seed golden|none] [--hosted] [--script FILE]
+#   scripts/launch.sh [--port 3010] [--seed golden|none|curriculum] [--hosted] [--script FILE]
 # --hosted: start with LH_HOSTED=1 (Acumen hosted mode); drive it with the `hosted` feature.
 # --script FILE: start with LH_SCRIPTED_MODEL (every model call answers from FILE, no key);
 #   drive it with the `practice-scripted` feature. The server refuses it beside --hosted.
 # Prints "READY http://localhost:<port>" once the UI AND the API answer.
 # --seed golden (default): copy tests/fixtures/golden-data into the scratch data
 #   dir so the sidebar has sessions and the graph has nodes. --seed none: empty.
+# --seed curriculum: golden plus a Curriculum Graph source (scripts/seed-curriculum.mjs).
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 SEED=golden
@@ -24,7 +25,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 parse_port "${ARGS[@]+"${ARGS[@]}"}"
-case "$SEED" in golden | none) ;; *) echo "error: --seed golden|none" >&2; exit 2 ;; esac
+case "$SEED" in golden | none | curriculum) ;; *) echo "error: --seed golden|none|curriculum" >&2; exit 2 ;; esac
 if [ -n "$SCRIPT" ]; then
 	[ -f "$SCRIPT" ] || { echo "error: --script $SCRIPT: no such file" >&2; exit 2; }
 	SCRIPT="$(cd "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")"
@@ -51,7 +52,8 @@ if [ ! -d plugins/drawing-pad/node_modules ]; then
 fi
 
 rm -rf "$RUN"; mkdir -p "$RUN/data" "$SKILL/.run/evidence"
-[ "$SEED" = golden ] && cp -R "$ROOT/tests/fixtures/golden-data/." "$RUN/data/"
+[ "$SEED" != none ] && cp -R "$ROOT/tests/fixtures/golden-data/." "$RUN/data/"
+[ "$SEED" = curriculum ] && node "$SKILL/scripts/seed-curriculum.mjs" "$RUN/data"
 echo '{}' >"$RUN/auth.json"
 [ -n "$HOSTED" ] && touch "$RUN/hosted"
 # The server reads this copy, and drive.mjs asserts against the same copy.

@@ -1,0 +1,26 @@
+{
+	"steps": [
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted: reading what you have been taught." },
+				{ "type": "toolCall", "name": "list_sessions", "arguments": {} },
+				{ "type": "toolCall", "name": "list_propositions", "arguments": { "session": "chat_mv27rrra_feff23b6" } },
+				{ "type": "toolCall", "name": "list_propositions", "arguments": { "session": "src_curriculum" } }
+			]
+		},
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted opener: one problem on what you were taught." },
+				{
+					"type": "toolCall",
+					"name": "problem",
+					"arguments": {
+						"statement": "Scripted problem: depreciation rises by 10 dollars and the tax rate is 25%. By how much does net income change?",
+						"mode": "recall",
+						"modelSolution": "Scripted solution: net income falls by 7.50 dollars, the 10 dollar expense less the 2.50 dollar tax saving."
+					}
+				}
+			]
+		}
+	]
+}

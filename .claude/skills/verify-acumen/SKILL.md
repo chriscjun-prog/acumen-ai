@@ -21,6 +21,7 @@ All paths are relative to the repo root (`/Users/chrisjun/Acumen AI/app`). Helpe
 ```bash
 .claude/skills/verify-acumen/scripts/launch.sh --port 3010          # seeded with golden fixtures (default)
 .claude/skills/verify-acumen/scripts/launch.sh --port 3010 --seed none   # empty data dir
+.claude/skills/verify-acumen/scripts/launch.sh --port 3010 --seed curriculum   # golden plus a Curriculum Graph source (scripts/seed-curriculum.mjs)
 .claude/skills/verify-acumen/scripts/launch.sh --port 3011 --hosted      # LH_HOSTED=1 (Acumen hosted mode)
 .claude/skills/verify-acumen/scripts/launch.sh --port 3011 --script .claude/skills/verify-acumen/scripts/model-scripts/practice-basic.json   # LH_SCRIPTED_MODEL
 ```
@@ -48,10 +49,10 @@ Read-only. Exit 0 means: the recorded wrapper is alive, the port is owned by a p
 Harness: `puppeteer-core` (already a dependency) driving `/Applications/Google Chrome.app` headless. Override with `CHROME_PATH`. One script covers every mapped feature:
 
 ```bash
-node .claude/skills/verify-acumen/scripts/drive.mjs <home|settings|shortcuts|sessions|graph|hosted|practice-scripted|all> --port 3010 [--out DIR]
+node .claude/skills/verify-acumen/scripts/drive.mjs <home|settings|shortcuts|sessions|graph|hosted|practice-scripted|taught-graph|all> --port 3010 [--out DIR]
 ```
 
-`all` runs every feature except `hosted` and `practice-scripted`. `hosted` needs an instance launched with `--hosted`, and `practice-scripted` needs one launched with `--script`. There is one instance per checkout, so run them one after the other. Each feature takes screenshots of the action and the result, asserts end state (DOM, `/api/*`, and files in the scratch data dir), prints `PASS`/`FAIL` lines, writes `result.json`, and exits 1 on any failure. The `sessions` feature renames a seeded chat, so relaunch (fresh seed) before repeating a full run.
+`all` runs every feature except `hosted`, `practice-scripted` and `taught-graph`. `hosted` needs an instance launched with `--hosted`, `practice-scripted` needs one launched with `--script`, and `taught-graph` needs `--seed curriculum --script .../taught-graph.json`. There is one instance per checkout, so run them one after the other. Each feature takes screenshots of the action and the result, asserts end state (DOM, `/api/*`, and files in the scratch data dir), prints `PASS`/`FAIL` lines, writes `result.json`, and exits 1 on any failure. The `sessions` feature renames a seeded chat, so relaunch (fresh seed) before repeating a full run.
 
 For ad-hoc checks write a throwaway script outside the repo that imports the helpers:
 
