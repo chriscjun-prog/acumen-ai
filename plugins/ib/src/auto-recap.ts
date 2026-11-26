@@ -91,6 +91,7 @@ function transcriptLines(message: Message): string[] {
 		case "assistant": return message.content.flatMap(b =>
 			b.type === "text" ? [`Practitioner: ${b.text}`] : b.type === "toolCall" ? [`Practitioner called ${b.name}: ${JSON.stringify(b.arguments)}`] : []);
 		case "custom": return message.customType === "graph-context" ? [] : [`[${message.customType}] ${message.content}`];
+		case "toolResult": return message.isError ? [`The host rejected ${message.toolName}: ${textOf(message.content)}`] : [];
 		default: return [];
 	}
 }
@@ -119,7 +120,7 @@ export async function autoRecap(host: AutoRecapHost, chatId: string, signal: Abo
 		});
 		if (signal.aborted) return "skipped";
 		const call = reply.content.find(b => b.type === "toolCall" && b.name === WRITE_RECAP);
-		if (call?.type !== "toolCall") throw new Error(reply.errorMessage ?? `the model did not call ${WRITE_RECAP}`);
+		if (reply.stopReason !== "toolUse" || call?.type !== "toolCall") throw new Error(reply.errorMessage ?? `the model did not call ${WRITE_RECAP}`);
 		ideas = call.arguments;
 	}
 	if (signal.aborted) return "skipped";
