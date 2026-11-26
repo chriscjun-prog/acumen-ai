@@ -96,6 +96,7 @@ a plugin.
 | Display a controlled hierarchy | `ctx.ui.mountTree`; [tree contract](plugin-tree-contract.md) |
 | Convert an uploaded PDF/text file | Frontend `ctx.documents.toMarkdown` below |
 | Read saved learning records | Backend `ctx.learning` below |
+| Show a line under each home-page Topic card | Backend `registerTopicLines` below |
 | Call models, run conversations or bounded tasks | Backend `ctx.inference`, `ctx.agents`, `ctx.workers` below |
 
 Feature contracts define lifecycle and acceptance rules; this guide is the entry point.
@@ -533,6 +534,12 @@ writes for important plugin-owned state under `ctx.dataDirectory`.
 Read transcripts for learner answers/thinking/mistakes: the graph is extracted from
 teacher prose, not a complete learner-response record. Cross-file reads are not
 transactional. Write derived feature data to plugin state, never core learning files.
+
+`registerTopicLines({lines(topicIds)})` puts one line of text under each home-page
+Topic card, such as progress from plugin-owned records. The host calls `lines`
+synchronously on every home render and expects an object keyed by Topic ID, so keep it
+fast. A throw drops only that plugin's lines for that render; the cards render without
+them. When two plugins give a line for one Topic, the first by plugin ID shows.
 
 ## Existing agents and content renderers
 
