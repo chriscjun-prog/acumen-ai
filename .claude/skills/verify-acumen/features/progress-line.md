@@ -6,7 +6,7 @@ Each Topic card on Home shows one line from the Practice Record, supplied by the
 
 - `progress-line-empty`: with no `practice-record.json`, all nine cards say "Not practiced yet" and Free for all has no line.
 - `progress-line-recap`: the whole `recap` feature runs (Practice on Accounting, End session, the Recap). Back on Home the Accounting card says "Nothing to revisit · last practiced today", because the next returns are 1 and 3 days away. The other cards still say "Not practiced yet".
-- `progress-line-due`: one day later the two misses are due: "2 Ideas to revisit · last practiced yesterday". Three days later all four are: "4 Ideas to revisit · last practiced 3 days ago".
+- `progress-line-due`: the feature opens a session from the sidebar, a day passes, and browser Back returns to Home. The card shows the two misses due, "2 Ideas to revisit · last practiced yesterday", not the line Home showed before. Three days later all four are due: "4 Ideas to revisit · last practiced 3 days ago".
 - `progress-line-narrow`: at 700px wide with the sidebar open, every card shows its line, and no card clips its line or its buttons.
 
 ## How to get to it (user POV)

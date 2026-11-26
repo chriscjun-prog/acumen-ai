@@ -351,10 +351,14 @@ const features = {
 		t.ok(others.every((id) => after[id] === "Not practiced yet") && !(await freeForAllLine()), "the other cards still say Not practiced yet, and Free for all has no line");
 		await t.shot("2-after-recap");
 
+		await page.click('[data-testid^="session-row"]');
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 30000 });
+		await W(1500);
 		daysPass(1);
-		await ctx.goHome();
-		const nextDay = (await lines()).accounting;
-		t.ok(nextDay === "2 Ideas to revisit · last practiced yesterday", `a day later the two misses are due back (${nextDay})`);
+		await page.goBack();
+		const nextDay = await page.waitForFunction(() => location.pathname === "/" && document.querySelector('[data-testid="topic-line-accounting"]')?.textContent.startsWith("2 Ideas"), { timeout: 15000 })
+			.then(() => lines(), () => lines()).then((l) => l.accounting);
+		t.ok(nextDay === "2 Ideas to revisit · last practiced yesterday", `a day later, browser Back to Home shows the two misses due back, not the line from before (${nextDay})`);
 		daysPass(2);
 		await ctx.goHome();
 		const later = (await lines()).accounting;
