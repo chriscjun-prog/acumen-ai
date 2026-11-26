@@ -48,3 +48,13 @@ misses into Solid, Learn next and Careless, schedules its next return (1, 3, 7, 
 21 days; a miss resets to 1; solid twice in a row retires it), and ends the session.
 A session's Recap is written once: a second call returns the stored Recap. The
 frontend renders the Recap card in the transcript.
+
+A Practice session left without End session still gets a Recap (`src/auto-recap.ts`).
+When a Practice turn settles, a timer starts. Any turn that starts cancels it, and also
+cancels a Recap model call already running. When the timer fires, one background call
+to the model that ran the session's last turn lists the session's Ideas with no
+retests, and the Recap tool writes them, so End session and the automatic Recap share
+one write-once path. The session ends, but no Recap card is added to the transcript.
+The timeout is 30 minutes; `LH_AUTO_RECAP_IDLE_SECONDS` overrides it. When the server
+stops on SIGTERM or SIGINT, `beforeStop` first writes the Recap of every session still
+waiting on its timer. Learn sessions are never Recapped this way.

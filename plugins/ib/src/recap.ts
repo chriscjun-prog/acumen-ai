@@ -11,13 +11,15 @@ export type RecapHost = Pick<PluginBackendContext, "dataDirectory" | "endSession
 	now?: () => Date;
 };
 
+export const IDEA_RULES = `- List each Idea this session tested, once. Use the proposition id when the problem had a target; otherwise give a short label for the idea.
+- For each Idea, give every miss it had in this session by class: cue, discrimination, execution, careless or structural. An Idea with no misses is solid, so list it with an empty misses list only if a problem in this session showed it held. Never list an Idea this session did not test.
+- In Free for all, give each Idea's Topic.`;
+
 export const RECAP_INSTRUCTIONS = `## The Recap
 
 The \`${WRITE_RECAP}\` tool writes the Recap: the summary that ends a Practice session and the only way anything reaches the student's Practice Record. Call it once, when the learner pressed End session or said they are done, after the retests they accepted. When the arc is complete, end the session with it instead of a text-only wrap. It is the one tool you may call right after a conclude, when the learner has ended the session and no retest is owed or they declined.
 
-- List each Idea this session tested, once. Use the proposition id when the problem had a target; otherwise give a short label for the idea.
-- For each Idea, give every miss it had in this session by class: cue, discrimination, execution, careless or structural. An Idea with no misses is solid, so list it with an empty misses list only if a problem in this session showed it held. Never list an Idea this session did not test.
-- In Free for all, give each Idea's Topic.
+${IDEA_RULES}
 - The tool sorts the Ideas into Solid, Learn next and Careless, schedules their returns, and ends the session. After it, say at most one short closing line and call no tools.`;
 
 const MAX_LABEL = 120;

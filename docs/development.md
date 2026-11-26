@@ -56,6 +56,7 @@ Nonsecret settings are deltas in `<data root>/settings.json`; absent values reso
 | `CHROME_PATH` | Chrome/Chromium executable fallback for demo verification; Electron's browser helper is primary. No extra Chromium is downloaded. |
 | `LH_ALLOWED_HOSTS` | Browser-only mode: extra host names the API accepts besides `localhost` and IP addresses. Comma-separated, case-insensitive, port ignored, no wildcards. |
 | `LH_HOSTED` | Acumen hosted mode when exactly `1`, for per-student servers. Hides and refuses (404) bring-your-own keys including Deepgram and search, subscription sign-in, the custom provider and prompt overrides, and ignores stored prompt overrides. Keys and the proxy endpoint must come from server configuration. Unset in local development. See `src/core/hosted.ts`. |
+| `LH_AUTO_RECAP_IDLE_SECONDS` | How long a Practice session stays idle before the IB plugin writes its Recap in the background. Default 1800 (30 minutes). Tests and `verify-acumen` set a few seconds. |
 | `LH_SMOKE_COMMUNITY_PLUGINS` | Test-only. `1` lets the packaged smoke test and a few integration tests load throwaway community plugin fixtures. Never set it on a real server. |
 
 Ordinary Next development can read `.env.local`. Real environment keys take precedence over saved keys. Saved auth is restrictive-permission plaintext, not an encrypted vault. Packaged Electron sets separate data/auth locations under `userData`; it does not use the repo development profile.
