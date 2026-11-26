@@ -5,7 +5,7 @@ import { Loader2Icon, MicIcon } from "lucide-react";
 import { useSettingsDialog } from "@/components/settings/settings-dialog";
 import { useHosted } from "@/components/hosted";
 import { Hint } from "@/components/ui/hint";
-import { deepgramListenUrl, type DictationLanguage } from "@/src/core";
+import { deepgramListenUrl, dictationKeyTerms, type DictationLanguage, type TopicId } from "@/src/core";
 import { useDictationLanguage } from "@/components/dictation-preference";
 import { setDictationActive } from "@/components/dictation-state";
 import { dispatchFocusedPluginShortcut } from "@/components/plugin-input-focus";
@@ -92,7 +92,6 @@ export { isDictationActive } from "@/components/dictation-state";
  * endpointing=300, no interims. Silence streams too (the worklet never
  * pauses), so the socket never idles — no KeepAlive needed.
  */
-// URL construction lives in the browser-safe core; only language varies.
 
 /** Meter tuning — the owner's tested values, see the file header. */
 const METER_FLOOR_DB = -50;
@@ -340,11 +339,12 @@ export type Dictation = {
  * Explicit plugin controllers never claim the primary target or finisher;
  * their asynchronous transcript delivery is part of finishing.
  */
-export function useDictation({ append, destination = "primary", disabled = false }: {
+export function useDictation({ append, destination = "primary", disabled = false, topic }: {
 	append: (text: string) => void;
 	/** Explicit destinations never register or consult the core primary target. */
 	destination?: "primary" | "explicit";
 	disabled?: boolean;
+	topic?: TopicId;
 }): Dictation {
 	const primary = destination === "primary";
 	const owner = useRef(Symbol("dictation")).current;
@@ -470,11 +470,11 @@ export function useDictation({ append, destination = "primary", disabled = false
 
 	/** Open the Deepgram socket and wire its messages. `gen` guards staleness. */
 	const openSocket = useCallback(
-		(gen: number, token: string, language: DictationLanguage) => {
+		(gen: number, token: string, url: string) => {
 			// Minted JWTs authenticate via the "bearer" subprotocol — ["token",
 			// jwt] is rejected at the handshake (verified live; "token" is for
 			// raw API keys only, as in the owner's pi dictate extension).
-			const ws = new WebSocket(deepgramListenUrl(language), ["bearer", token]);
+			const ws = new WebSocket(url, ["bearer", token]);
 			wsRef.current = ws;
 
 			ws.addEventListener("open", () => {
@@ -516,7 +516,7 @@ export function useDictation({ append, destination = "primary", disabled = false
 					reconnectsRef.current++;
 					mintFreshToken() // always FRESH — a stale warm token is the likely culprit
 						.then((t) => {
-							if (gen === genRef.current) openSocket(gen, t, language);
+							if (gen === genRef.current) openSocket(gen, t, url);
 						})
 						.catch(() => {
 							if (gen === genRef.current) {
@@ -639,8 +639,8 @@ export function useDictation({ append, destination = "primary", disabled = false
 		if (gen !== genRef.current) return;
 		// Mitigation B: the handshake fires the moment the graph is live,
 		// overlapping any remaining token wait — mic-gated, never before it.
-		openSocket(gen, token, language);
-	}, [openSocket, cleanup, getLanguage, owner, primary, setPhase]);
+		openSocket(gen, token, deepgramListenUrl(language, dictationKeyTerms(topic)));
+	}, [openSocket, cleanup, getLanguage, owner, primary, setPhase, topic]);
 
 	const stop = useCallback(() => {
 		const gen = genRef.current;
