@@ -1,3 +1,6 @@
+import keyTerms from "../../content/dictation-key-terms.json";
+import type { TopicId } from "./contracts.ts";
+
 /** Nova-3 monolingual language codes, including documented locale aliases.
  * Source: https://developers.deepgram.com/docs/models-languages-overview
  * Multilingual is a separate mode; its supported language set differs.
@@ -81,10 +84,18 @@ export function isDictationLanguage(value: unknown): value is DictationLanguage 
 	return DICTATION_LANGUAGES.some(({ code }) => code === value);
 }
 
-/** Only language varies. Keep the owner's tuned streaming parameters. */
-export function deepgramListenUrl(language: DictationLanguage): string {
+/** The key terms dictation boosts in a session: its Topic's list, or the
+ * combined list when the session has no Topic. */
+export function dictationKeyTerms(topic: TopicId | undefined): readonly string[] {
+	const lists: Readonly<Record<string, readonly string[]>> = keyTerms.topics;
+	return (topic && lists[topic]) || keyTerms.combined;
+}
+
+/** Only language and key terms vary. Keep the owner's tuned streaming parameters. */
+export function deepgramListenUrl(language: DictationLanguage, terms: readonly string[]): string {
 	return "wss://api.deepgram.com/v1/listen" +
 		"?model=nova-3&encoding=linear16&sample_rate=16000&channels=1" +
 		"&smart_format=true&punctuate=true&endpointing=300" +
-		`&language=${encodeURIComponent(language)}`;
+		`&language=${encodeURIComponent(language)}` +
+		terms.map((term) => `&keyterm=${encodeURIComponent(term)}`).join("");
 }
