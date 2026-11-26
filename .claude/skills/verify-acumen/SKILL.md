@@ -26,6 +26,7 @@ All paths are relative to the repo root (`/Users/chrisjun/Acumen AI/app`). Helpe
 .claude/skills/verify-acumen/scripts/launch.sh --port 3011 --script .claude/skills/verify-acumen/scripts/model-scripts/practice-basic.json   # LH_SCRIPTED_MODEL
 .claude/skills/verify-acumen/scripts/launch.sh --port 3011 --script .claude/skills/verify-acumen/scripts/model-scripts/topics.json   # for the topics feature
 .claude/skills/verify-acumen/scripts/launch.sh --port 3011 --script .claude/skills/verify-acumen/scripts/model-scripts/recap.json    # for the recap feature
+.claude/skills/verify-acumen/scripts/launch.sh --port 3011 --script .claude/skills/verify-acumen/scripts/model-scripts/dictation-key-terms.json   # for the dictation-key-terms feature
 ```
 
 What it does:
@@ -51,10 +52,10 @@ Read-only. Exit 0 means: the recorded wrapper is alive, the port is owned by a p
 Harness: `puppeteer-core` (already a dependency) driving `/Applications/Google Chrome.app` headless. Override with `CHROME_PATH`. One script covers every mapped feature:
 
 ```bash
-node .claude/skills/verify-acumen/scripts/drive.mjs <home|settings|shortcuts|sessions|graph|hosted|practice-scripted|recap|taught-graph|topics|all> --port 3010 [--out DIR]
+node .claude/skills/verify-acumen/scripts/drive.mjs <home|settings|shortcuts|sessions|graph|hosted|practice-scripted|recap|taught-graph|topics|dictation-key-terms|all> --port 3010 [--out DIR]
 ```
 
-`all` runs every feature except `hosted`, `practice-scripted`, `recap`, `taught-graph` and `topics`. `hosted` needs an instance launched with `--hosted`, `practice-scripted` needs one launched with `--script`, `topics` needs `--script .../topics.json`, `recap` needs `--script .../recap.json`, and `taught-graph` needs `--seed curriculum --script .../taught-graph.json`. There is one instance per checkout, so run them one after the other. Each feature takes screenshots of the action and the result, asserts end state (DOM, `/api/*`, and files in the scratch data dir), prints `PASS`/`FAIL` lines, writes `result.json`, and exits 1 on any failure. The `sessions` feature renames a seeded chat, so relaunch (fresh seed) before repeating a full run.
+`all` runs every feature except `hosted`, `practice-scripted`, `recap`, `taught-graph`, `topics` and `dictation-key-terms`. `hosted` needs an instance launched with `--hosted`, `practice-scripted` needs one launched with `--script`, `topics` needs `--script .../topics.json`, `recap` needs `--script .../recap.json`, `dictation-key-terms` needs `--script .../dictation-key-terms.json`, and `taught-graph` needs `--seed curriculum --script .../taught-graph.json`. There is one instance per checkout, so run them one after the other. Each feature takes screenshots of the action and the result, asserts end state (DOM, `/api/*`, and files in the scratch data dir), prints `PASS`/`FAIL` lines, writes `result.json`, and exits 1 on any failure. The `sessions` feature renames a seeded chat, so relaunch (fresh seed) before repeating a full run.
 
 For ad-hoc checks write a throwaway script outside the repo that imports the helpers:
 

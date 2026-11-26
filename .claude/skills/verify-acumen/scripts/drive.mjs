@@ -2,8 +2,8 @@
 // Drive the Acumen (learnharness) web UI in a normal Chrome via puppeteer-core.
 //   node .claude/skills/verify-acumen/scripts/drive.mjs <feature|all> [--port 3010] [--out DIR]
 // Features: home settings shortcuts sessions graph, plus hosted (--hosted instance), topics,
-// practice-scripted and recap (--script instances) and taught-graph (--seed curriculum
-// --script instance), which `all` skips.
+// dictation-key-terms, practice-scripted and recap (--script instances) and taught-graph
+// (--seed curriculum --script instance), which `all` skips.
 // Each feature screenshots the action and the resulting state, asserts an
 // observable end state (DOM text, API, and files in the scratch data dir),
 // and writes <out>/<feature>/result.json. Exit code 1 if any assertion fails.
@@ -480,6 +480,118 @@ const features = {
 		await domClick(page, '[data-testid="kind-filter-all"]');
 	},
 
+	// Dictation's Deepgram socket URL carries the session Topic's key terms,
+	// read from the browser's network log. A WebAudio tone stands in for the
+	// microphone (headless Chrome on macOS waits forever on the OS mic
+	// permission, even with its fake-device flags), the token route's answer
+	// is stubbed in the browser (no key exists), and api.deepgram.com
+	// resolves nowhere, so nothing leaves the machine.
+	async "dictation-key-terms"(ctx, t) {
+		const { base, dataDir } = ctx;
+		const scriptFile = path.join(dataDir, "..", "script.json");
+		t.ok(fs.existsSync(scriptFile), "instance was launched with --script");
+		if (!fs.existsSync(scriptFile)) return;
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const [topicReply, freeReply] = steps.map((s) => s.content.find((b) => b.type === "text")?.text);
+		t.ok(steps.length === 2 && topicReply && freeReply, "script has the dictation-key-terms shape (Topic Practice reply, Free for all reply)");
+		if (!(topicReply && freeReply)) return;
+		const lists = JSON.parse(fs.readFileSync(path.join(root, "content", "dictation-key-terms.json"), "utf8"));
+		const record = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
+
+		const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: [
+			"--autoplay-policy=no-user-gesture-required", "--host-resolver-rules=MAP api.deepgram.com ~NOTFOUND",
+		] });
+		try {
+			const page = await browser.newPage();
+			ctx.page = page; // t.shot screenshots this page
+			await page.setViewport({ width: 1400, height: 900 });
+			await page.evaluateOnNewDocument(() => {
+				navigator.mediaDevices.getUserMedia = async () => {
+					const audio = new AudioContext({ sampleRate: 16000 });
+					const tone = audio.createOscillator();
+					const out = audio.createMediaStreamDestination();
+					tone.connect(out);
+					tone.start();
+					return out.stream;
+				};
+			});
+			page.on("pageerror", (e) => ctx.consoleErrors.push(String(e)));
+			page.on("response", (r) => r.status() >= 400 && ctx.badResponses.push(`${r.status()} ${new URL(r.url()).pathname}`));
+			const cdp = await page.createCDPSession();
+			const sockets = [];
+			cdp.on("Network.webSocketCreated", ({ url }) => { if (new URL(url).host === "api.deepgram.com") sockets.push(url); });
+			await cdp.send("Network.enable");
+			cdp.on("Fetch.requestPaused", ({ requestId }) => cdp.send("Fetch.fulfillRequest", {
+				requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+				body: Buffer.from(JSON.stringify({ token: "verify-acumen-stub" })).toString("base64"),
+			}));
+			await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*/api/stt/token*" }] });
+
+			const settled = async (id) => {
+				for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
+				await W(1200);
+			};
+			const opened = async () => {
+				await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
+				return new URL(page.url()).pathname.split("/").pop();
+			};
+			const replied = (s) => page.waitForFunction((s) => document.body.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, s);
+			const home = async () => {
+				await page.goto(base + "/", { waitUntil: "networkidle2", timeout: 90000 });
+				await page.waitForSelector('[data-testid="topic-cards"]', { timeout: 60000 });
+				await W(800);
+			};
+			// Click Dictate, then read the socket URLs: the first try and the one
+			// reconnect, since the stub token never reaches Deepgram.
+			const dictate = async (shot) => {
+				sockets.length = 0;
+				await page.waitForSelector('[data-testid="dictation-toggle"]', { timeout: 30000 });
+				await page.click('[data-testid="dictation-toggle"]');
+				await page.waitForFunction(() => document.querySelector('[data-testid="dictation-toggle"]')?.getAttribute("aria-label")?.startsWith("Dictation failed"), { timeout: 30000 }).catch(() => {});
+				await t.shot(shot);
+				const error = await page.$eval('[data-testid="dictation-toggle"]', (b) => b.getAttribute("aria-label")).catch(() => null);
+				return { urls: sockets.map((u) => new URL(u)), error };
+			};
+			const carries = (label, { urls, error }, expected, name) => {
+				t.ok(urls.length === 2, `${label}: dictation opened the Deepgram socket, then its one reconnect (${urls.length} socket(s); button now "${error}")`);
+				t.ok(urls.length > 0 && urls.every((u) => JSON.stringify(u.searchParams.getAll("keyterm")) === JSON.stringify(expected)),
+					`${label}: every socket URL carries ${name}'s ${expected.length} key terms in order (${urls[0]?.searchParams.getAll("keyterm").join(", ")})`);
+				t.ok(urls[0]?.searchParams.get("model") === "nova-3" && urls[0]?.searchParams.get("language") === "en", `${label}: model nova-3 and language en survive (${urls[0]?.search.slice(0, 120)}...)`);
+			};
+
+			await page.goto(base + "/chat/new?topic=lbo", { waitUntil: "networkidle2", timeout: 90000 });
+			await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 60000 });
+			await W(800);
+			await t.shot("1-learn-lbo-goal-box");
+			carries("Learn LBO goal box", await dictate("2-learn-lbo-dictated"), lists.topics.lbo, "LBO");
+
+			await home();
+			await page.click('[data-testid="topic-practice-dcf"]');
+			const dcfId = await opened();
+			await replied(topicReply);
+			await settled(dcfId);
+			await t.shot("3-dcf-practice");
+			const dcf = record(dcfId);
+			t.ok(dcf.topic === "dcf" && dcf.kind === "practice", `chats/${dcfId}.json: topic "dcf", kind practice (${dcf.topic}, ${dcf.kind})`);
+			carries("DCF Practice session", await dictate("4-dcf-dictated"), lists.topics.dcf, "DCF");
+
+			await home();
+			await page.click('[data-testid="free-for-all-practice"]');
+			const freeId = await opened();
+			await replied(freeReply);
+			await settled(freeId);
+			await t.shot("5-free-for-all");
+			t.ok(!("topic" in record(freeId)), `chats/${freeId}.json: Free for all has no topic`);
+			carries("Free for all session", await dictate("6-free-for-all-dictated"), lists.combined, "the combined list");
+			t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
+		} catch (e) {
+			await t.shot("zz-failure").catch(() => {});
+			throw e;
+		} finally {
+			await browser.close();
+		}
+	},
+
 	// Settings dialog via Mod+, ; every nav tab renders content.
 	async settings(ctx, t) {
 		const { page } = ctx;
@@ -665,7 +777,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics", "recap"];
+	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics", "recap", "dictation-key-terms"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });
