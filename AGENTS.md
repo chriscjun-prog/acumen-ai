@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Fresh worktrees
 
-A new worktree has no installed packages. Before any typecheck, lint, test or verify run, run `npm ci` and then `npm run plugins:setup` in it.
+A new worktree has no installed packages. Run `npm ci` and then `npm run plugins:setup` once, before its first typecheck, lint, test or verify run, and reuse that install for every later check. Don't rerun them while another check or a verify-acumen server is running in the same worktree: `npm ci` deletes `node_modules` before reinstalling.
 
 # Who decides what
 
