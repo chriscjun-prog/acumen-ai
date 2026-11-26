@@ -273,7 +273,7 @@ const features = {
 		const leaks = rows.filter((r) => /7\.5|tolerance|"value"|model answer/i.test(r.text));
 		t.ok(!leaks.length, `no expanded tool row shows the expected value, a tolerance or the model answer (${leaks.map((r) => `${r.tool}: ${r.text.replace(/\s+/g, " ").slice(0, 160)}`).join(" | ") || "none"})`);
 
-		await answer("the tax saving is 2.50, so net income falls by $7.50");
+		await answer("10 - 2.50 = 7.50, so net income falls by $7.50");
 		await page.waitForSelector('[data-testid="conclude-card"]', { timeout: 60000 });
 		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, closing);
 		await settled(chatId);

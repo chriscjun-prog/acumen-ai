@@ -7,7 +7,7 @@ With a Question Bank loaded (`LH_CONTENT_DIR`), the IB plugin gives the Practiti
 ## Sub-features
 
 - `bank-draw`: Practice on the Accounting card. The scripted `bank_questions` call (basic level) returns the due item `acc-0001` first, then `acc-0003`. The solid Idea's `acc-0002` and the advanced `acc-0004` are left out. The result opens with "Bank questions are starting points, not scripts." and lists the due return before the new questions, with the numeric answer.
-- `numeric-check`: the learner answers "net income falls by $10" and the scripted `check_numeric` marks it wrong ("0 of 1 correct"). With the problem still open, the learner expands every tool row in the transcript, and none shows the expected value (-7.5), a tolerance or the model answer. After the hint, "net income falls by $7.50" is marked correct, and the scripted conclude follows.
+- `numeric-check`: the learner answers "net income falls by $10" and the scripted `check_numeric` marks it wrong ("0 of 1 correct"). With the problem still open, the learner expands every tool row in the transcript, and none shows the expected value (-7.5), a tolerance or the model answer. After the hint, "10 - 2.50 = 7.50, so net income falls by $7.50" is marked correct (the 10 and 2.50 are inputs to a sum with a stated result, so they do not count against it), and the scripted conclude follows.
 - `pick-ideas`: **Pick ideas** on the Accounting card opens "Practice Accounting". The picker reads "1 chain · 2 nodes" and lists only the source holding that chain. Picking it shows "2 ideas picked", and Enter starts an Accounting Practice session whose session context holds the two propositions.
 
 ## How to get to it (user POV)

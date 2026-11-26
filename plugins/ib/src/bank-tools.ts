@@ -150,15 +150,17 @@ function checkText(id: string, results: readonly NumericResult[]): string {
 		switch (mark.status) {
 			case "correct": return `- ${a.label}: correct (they gave "${mark.given.text}").`;
 			case "wrong": return `- ${a.label}: wrong (they gave "${mark.given.text}").`;
-			case "unclear": return `- ${a.label}: unclear. "${mark.given.text}" matches, but they later gave "${mark.later.text}", which may be their final answer. Ask which number is their answer, without saying which one is right, and check again once they reply.`;
+			case "unclear": return mark.other
+				? `- ${a.label}: unclear. They gave both "${mark.given.text}" and "${mark.other.text}" for it. Ask which number is their answer, without saying which one is right, and check again once they reply.`
+				: `- ${a.label}: unclear. They gave "${mark.given.text}", but not as their answer for it. Ask for their answer, without saying what it is, and check again once they reply.`;
 			case "sign": return `- ${a.label}: right size, but the direction is opposite or not stated (they gave "${mark.given.text}"). Read their words for the direction.`;
-			case "missing": return `- ${a.label}: missing (they gave no number in ${a.unit === "none" ? "plain units" : a.unit}).`;
+			case "missing": return `- ${a.label}: missing (they gave no number for it in ${a.unit === "none" ? "plain units" : a.unit}).`;
 		}
 	};
 	const right = results.filter(r => r.mark.status === "correct").length;
 	return [
 		`Code checked the learner's latest answer against ${id}: ${right} of ${results.length} correct.`,
 		...results.map(line),
-		"Each value is graded on the learner's final stated answer for it; the expected values are the question's numeric answers in your bank draw. Explain the misses in words, without giving away the correction before the verdict; never re-grade a number yourself.",
+		"A value is correct only when no number they gave for it disagrees; the expected values are the question's numeric answers in your bank draw. Explain the misses in words, without giving away the correction before the verdict; never re-grade a number yourself.",
 	].join("\n");
 }

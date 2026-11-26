@@ -191,7 +191,6 @@ describe("a value is correct only when nothing stated for it disagrees", () => {
 	});
 });
 
-/** The numeric answers of the Question Bank items the reviewers of PR 10 probed, as the content repo has them. */
 const PROBED = {
 	"acc-0013": [answer("Change in net income", -7)],
 	"acc-0115": [answer("Change in net income", -7.5), answer("Net change in cash", 2.5), answer("Change in debt", 10)],
@@ -201,7 +200,6 @@ const PROBED = {
 	"eve-0068": [answer("Enterprise value ($M)", 700), answer("Equity value ($M)", 500), answer("Implied share price", 5)],
 } satisfies Record<string, NumericAnswers>;
 
-/** An answer to a probed item, and the status each value it names should get, by position. */
 type Shape = readonly [item: keyof typeof PROBED, text: string, expected: Readonly<Record<number, NumericMark["status"]>>];
 
 const REVIEWS: ReadonlyArray<readonly [string, readonly Shape[]]> = [
@@ -295,6 +293,8 @@ describe("answer shapes from the reviews of PR 10", () => {
 	}
 });
 
+const MODEL_ANSWERS_READ_CORRECT = 29;
+
 /**
  * Numeric items whose own model answer does not state a value within its
  * tolerance: the value is derived but never written, the answer rounds more
@@ -318,9 +318,8 @@ describe("the Question Bank", { skip: process.env.LH_CONTENT_DIR ? false : "set 
 		const graded = items.map(item => ({ id: item.id, statuses: checkNumeric(item.numeric!, item.modelAnswer).map(r => r.mark.status) }));
 		const disagreeing = graded.filter(g => g.statuses.some(s => s !== "correct" && s !== "unclear")).map(g => g.id).sort();
 		assert.deepEqual(disagreeing, MODEL_ANSWER_DISAGREES);
-		// A model answer is a full walkthrough, so most state numbers for other quantities and read unclear.
 		const correct = graded.filter(g => g.statuses.every(s => s === "correct")).length;
-		assert.ok(correct >= 29, `${correct} of ${items.length} model answers read correct`);
+		assert.ok(correct >= MODEL_ANSWERS_READ_CORRECT, `${correct} of ${items.length} model answers read correct`);
 	});
 
 	it("holds the probed items' numeric answers as the tests above have them", () => {
