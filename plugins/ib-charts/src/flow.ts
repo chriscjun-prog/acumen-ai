@@ -21,7 +21,7 @@ export interface Line {
 }
 
 const ROUNDING_NOISE = 1e-9;
-export const moved = (value: number): boolean => Math.abs(value) > ROUNDING_NOISE;
+export const moved = (value: number): boolean => !(Math.abs(value) <= ROUNDING_NOISE);
 
 export const value = (statements: Statements, statement: Statement, id: string): number =>
 	(statements[statement] as Readonly<Record<string, number>>)[id]!;
