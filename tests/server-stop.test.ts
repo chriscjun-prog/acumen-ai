@@ -5,8 +5,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
 import { createPluginHost } from "../src/server/plugin-host.ts";
+import { STOP_DEADLINE_MS } from "../src/server/server-stop.ts";
+import packageJson from "../package.json" with { type: "json" };
 
-/** A server process: Next's start-server cleanup stands in as the first SIGTERM/SIGINT listener, as in `next start` and the `next dev` child. */
 function stop(task: string, { deadline = 5000, signals = ["SIGTERM"] } = {}) {
 	const script = `
 		const { installServerStopHook, onServerStop } = await import('./src/server/server-stop.ts');
@@ -40,6 +41,11 @@ describe("the server stop hook", () => {
 		assert.deepEqual(result.lines, ["task aborted", "next cleanup on SIGTERM"], result.stderr);
 		assert.match(result.stderr, /stopping after the 300 ms deadline/);
 		assert.ok(result.ms < 10_000, `${result.ms} ms`);
+	});
+
+	it("gets its deadline under npm run dev: the next dev parent waits longer than that before it kills its child", () => {
+		const wait = Number(/\bNEXT_EXIT_TIMEOUT_MS=(\d+) next dev\b/.exec(packageJson.scripts.dev)?.[1]);
+		assert.ok(wait > STOP_DEADLINE_MS, `NEXT_EXIT_TIMEOUT_MS=${wait}, deadline ${STOP_DEADLINE_MS}`);
 	});
 });
 
