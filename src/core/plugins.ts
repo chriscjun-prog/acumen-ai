@@ -357,6 +357,10 @@ export interface PluginFrontendContext {
 		pathname(): string;
 		/** Navigate to a native session by ID; does not create or run a session. */
 		openSession(id: string): void;
+		/** Navigate to the new Learn session draft, scoped to a Topic ID from
+		 * content/topics.json and with its goal box filled in. The learner sends it;
+		 * this does not create or run a session. An unknown Topic opens an unscoped draft. */
+		openNewSession(options?: { topic?: string; goal?: string }): void;
 		/** Navigate to the host home page. */
 		openHome(): void;
 		/** Navigate to this plugin's registered view ID, not another plugin's view. */

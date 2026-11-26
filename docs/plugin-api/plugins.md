@@ -694,6 +694,10 @@ export interface PluginFrontendContext {
     app: {
         pathname(): string;
         openSession(id: string): void;
+        openNewSession(options?: {
+            topic?: string;
+            goal?: string;
+        }): void;
         openHome(): void;
         openView(id: string): void;
         openSettings(): void;
@@ -729,6 +733,7 @@ export interface PluginFrontendContext {
 - [app](#pluginfrontendcontext-app)
 - [app.pathname](#pluginfrontendcontext-apppathname)
 - [app.openSession](#pluginfrontendcontext-appopensession)
+- [app.openNewSession](#pluginfrontendcontext-appopennewsession)
 - [app.openHome](#pluginfrontendcontext-appopenhome)
 - [app.openView](#pluginfrontendcontext-appopenview)
 - [app.openSettings](#pluginfrontendcontext-appopensettings)
@@ -1072,6 +1077,10 @@ Navigation methods are inert after activation expiry and do not await mounts.
 app: {
     pathname(): string;
     openSession(id: string): void;
+    openNewSession(options?: {
+        topic?: string;
+        goal?: string;
+    }): void;
     openHome(): void;
     openView(id: string): void;
     openSettings(): void;
@@ -1099,6 +1108,25 @@ openSession(id: string): void;
 | Parameter | Type |
 | --- | --- |
 | `id` | `string` |
+
+**Returns:** `void`.
+
+### PluginFrontendContext app.openNewSession
+
+Navigate to the new Learn session draft, scoped to a Topic ID from
+content/topics.json and with its goal box filled in. The learner sends it;
+this does not create or run a session. An unknown Topic opens an unscoped draft.
+
+```ts
+openNewSession(options?: {
+    topic?: string;
+    goal?: string;
+}): void;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `options?` | `{             topic?: string;             goal?: string;         }` |
 
 **Returns:** `void`.
 

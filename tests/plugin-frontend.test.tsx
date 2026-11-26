@@ -439,7 +439,8 @@ describe("plugin host APIs", () => {
 		f.manager.reconcile([info()]); await tick();
 		assert.equal(ctx.app.pathname(), "/chat/existing");
 		ctx.app.openSession("a/b"); ctx.app.openView("a/b"); ctx.app.openHome();
-		assert.deepEqual(f.navigations, ["/chat/a%2Fb", "/plugins/fixture/a%2Fb", "/"]);
+		ctx.app.openNewSession({ topic: "lbo", goal: "teach me LBO returns & IRR?" }); ctx.app.openNewSession();
+		assert.deepEqual(f.navigations, ["/chat/a%2Fb", "/plugins/fixture/a%2Fb", "/", "/chat/new?topic=lbo&goal=teach+me+LBO+returns+%26+IRR%3F", "/chat/new"]);
 		assert.equal(pluginViewPath("fixture", "overview"), "/plugins/fixture/overview");
 		assert.equal(pluginAssetUrl(info(), "main.js"), "/api/plugins/fixture/assets/main.js?revision=restart-1");
 		f.manager.dispose();

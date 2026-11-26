@@ -83,6 +83,12 @@ export interface PluginHost {
 export function pluginViewPath(pluginId: string, viewId: string): string {
 	return `/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(viewId)}`;
 }
+export function newSessionPath(options: { topic?: unknown; goal?: unknown } = {}): string {
+	const query = new URLSearchParams();
+	if (typeof options.topic === "string" && options.topic) query.set("topic", options.topic);
+	if (typeof options.goal === "string" && options.goal) query.set("goal", options.goal);
+	return query.size ? `/chat/new?${query}` : "/chat/new";
+}
 export function pluginAssetUrl(info: PluginInfo, path: string): string {
 	return `/api/plugins/${encodeURIComponent(info.id)}/assets/${encodeURIComponent(path)}?revision=${encodeURIComponent(info.revision)}`;
 }
@@ -467,6 +473,7 @@ export class PluginFrontendManager {
 				pathname: () => this.host.pathname(),
 				openHome: () => { if (this.current(life)) this.host.navigate("/"); },
 				openSession: id => { if (this.current(life)) this.host.navigate(`/chat/${encodeURIComponent(id)}`); },
+				openNewSession: options => { if (this.current(life)) this.host.navigate(newSessionPath(options)); },
 				openView: id => { if (this.current(life)) this.host.navigate(pluginViewPath(info.id, id)); },
 				openSettings: () => { if (this.current(life)) this.host.openSettings?.(info.id); },
 			},

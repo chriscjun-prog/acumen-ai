@@ -240,14 +240,14 @@ export function DraftShell({
 	);
 }
 
-export function NewSession({ initialConfigured, mode = "teach", topic }: { initialConfigured: boolean; mode?: "teach" | "practice"; topic?: Topic }) {
+export function NewSession({ initialConfigured, mode = "teach", topic, goal = "" }: { initialConfigured: boolean; mode?: "teach" | "practice"; topic?: Topic; goal?: string }) {
 	const router = useRouter();
-	const [text, setText] = useState("");
+	const [text, setText] = useState(goal);
 	/* The draft MIRROR ("nothing gets lost" round, 2026-10-01): the shell's
 	 * finish-first send calls THIS send after the dictation flush — which
 	 * landed via setState and may not have re-rendered yet. The send reads
 	 * the mirror; every write keeps it current. */
-	const textRef = useRef("");
+	const textRef = useRef(goal);
 	const applyText = (v: string) => {
 		textRef.current = v;
 		setText(v);
