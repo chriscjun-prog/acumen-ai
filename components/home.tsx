@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
@@ -68,6 +68,20 @@ export function TopicCards({ busy, onPractice, lines = {} }: {
 	);
 }
 
+// Browser Back and Forward reuse Home's earlier server render, whose Topic lines can predate a Recap.
+const shownHomes = new Set<string>();
+function useRefreshOnBack(router: ReturnType<typeof useRouter>) {
+	const [restored] = useState(() => shownHomes.has(router.bfcacheId));
+	const refreshed = useRef(false);
+	useEffect(() => {
+		shownHomes.add(router.bfcacheId);
+		if (restored && !refreshed.current) {
+			refreshed.current = true;
+			router.refresh();
+		}
+	}, [router, restored]);
+}
+
 export function Home({
 	initialConfigured,
 	rendering = true,
@@ -81,6 +95,7 @@ export function Home({
 	topicLines?: Readonly<Record<string, string>>;
 }) {
 	const router = useRouter();
+	useRefreshOnBack(router);
 	const pathname = usePathname();
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const surfaceTarget = usePageSurfaceBoundary({ active: pathname === "/", viewKey: "/", bodyRef });
