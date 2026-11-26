@@ -9,7 +9,7 @@ import { GraphView } from "@/components/graph-view";
 import { MinimalHome } from "@/components/minimal-home";
 import { SetupDialog } from "@/components/setup-dialog";
 import { ComposerActions } from "@/components/composer-actions";
-import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
+import { useModelSetup, startBlocker, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
 import { SidebarToggle } from "@/components/sidebar";
 import { StatsBar } from "@/components/stats-bar";
 import { SessionStarter } from "@/components/start-session";
@@ -20,13 +20,9 @@ const START_FAILURE = "Couldn’t start the session. Try again.";
 const ACTION =
 	"flex items-center gap-1 rounded-sm border border-border/60 px-2 py-0.5 text-[11px] uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
 
-/** One card per Topic, in content/topics.json order, each with Learn and
- * Practice; then Free for all, which offers Practice only. Learn opens the
- * Topic's goal box; Practice starts a session right away. */
 export function TopicCards({ busy, onPractice }: { busy: boolean; onPractice: (topic?: Topic) => void }) {
 	return (
 		<div data-testid="topic-cards" className="pointer-events-auto max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-lg">
-			{/* A row per Topic on a phone, a 3-column grid of cards from sm up. */}
 			<ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
 				{TOPICS.map((topic) => (
 					<li key={topic.id} data-testid={`topic-card-${topic.id}`} className="flex min-w-0 items-center gap-2 rounded-xl border border-border/60 bg-background px-3 py-2 sm:flex-col sm:items-stretch sm:py-2.5">
@@ -57,12 +53,6 @@ export function TopicCards({ busy, onPractice }: { busy: boolean; onPractice: (t
 	);
 }
 
-/**
- * Home — the knowledge graph is the main view, full-bleed edge to edge
- * (owner, graph-view round 1): the canvas owns the whole column, running
- * under the header and the Topic cards, both of which float over it
- * with no gradient scrims. Sessions live in the toggleable sidebar.
- */
 export function Home({
 	initialConfigured,
 	rendering = true,
@@ -78,10 +68,6 @@ export function Home({
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const surfaceTarget = usePageSurfaceBoundary({ active: pathname === "/", viewKey: "/", bodyRef });
 	const chromeStyle = useSurfaceChromeStyle(surfaceTarget);
-	// First-run gate (model-slots wave, owner 2026-09-20): chats cannot
-	// start until the user has picked all three slots — no defaults for
-	// 33 providers. The dock shows the CTA while unconfigured; Practice
-	// opens the setup dialog instead of starting.
 	const { catalog, configured, zeroKeys } = useModelSetup(initialConfigured);
 	const [setupOpen, setSetupOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
@@ -89,24 +75,11 @@ export function Home({
 	const starterRef = useRef(new SessionStarter());
 	const [startError, setStartError] = useState(false);
 
-	/* Practice starts right away: the Topic's label (or Free for all) is
-	 * the opening message, and the Topic rides the creation. */
 	const practice = async (topic?: Topic) => {
 		if (startingRef.current) return;
-		// The pre-send guards (owner interlude, no-orphan-chats): guard BEFORE
-		// POST /api/chats creates the record, or a refused first send leaves
-		// an orphan error-shell chat in the sidebar. Unconfigured or zero
-		// providers opens setup; an unavailable selection opens its picker.
-		// The server's admission gate remains the belt.
-		if (!configured || zeroKeys) {
-			setSetupOpen(true);
-			return;
-		}
-		const strong = catalog?.slots.strong?.model;
-		if (selectedModelUnavailable(catalog, strong ? `${strong.provider}:${strong.id}` : undefined)) {
-			openModelPicker();
-			return;
-		}
+		const blocker = startBlocker({ catalog, configured, zeroKeys });
+		if (blocker === "setup") return setSetupOpen(true);
+		if (blocker === "model") return openModelPicker();
 		startingRef.current = true;
 		setBusy(true);
 		setStartError(false);
@@ -137,21 +110,12 @@ export function Home({
 			    never needs to receive events — the mask routes the pixels. */}
 			<div className="lh-drag absolute inset-x-0 top-0 h-13" aria-hidden="true" />
 
-			{/* The main view — full-bleed (owner, graph-view round 1): no
-			    padding on any side; it runs from the sidebar to the right edge
-			    and from the bottom to the top, under everything else. With
-			    rendering OFF (graph.rendering, owner 2026-10-06) it is the
-			    MINIMAL HOME — a quiet knowledge-base summary + the graph
-			    chrome's survivors; the chain table stays behind its button. */}
 			<div ref={bodyRef} className="absolute inset-0">
 			<main className="absolute inset-0">
 				{rendering ? <GraphView /> : <MinimalHome />}
 			</main>
 
 
-			{/* The Topic cards — docked OVER the graph like the chat composer
-			    (no gradient: the graph runs clean under it to the bottom edge).
-			    Matches chat.tsx's DOCK geometry (max-w-[46rem] px-4). */}
 			<div className="pointer-events-none absolute inset-x-0 bottom-0 pb-5">
 				<div className="pointer-events-auto mx-auto w-full max-w-[46rem] px-4">
 					<ComposerActions
@@ -172,9 +136,6 @@ export function Home({
 					/>
 					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{START_FAILURE}</p>}
 					<TopicCards busy={busy} onPractice={(topic) => void practice(topic)} />
-					{/* The strong-slot control new sessions are stamped from (fix
-					    wave: the pills write /api/settings/models). No session yet,
-					    so the LEFT side renders nothing. */}
 					<StatsBar turns={[] as TurnUsage[]} />
 				</div>
 			</div>
@@ -190,10 +151,6 @@ export function Home({
 				</div>
 			</header>
 
-			{/* First-run setup (unconfigured): the CTA's target and the
-			    Practice interception's landing surface — stage 1 is the
-			    self-contained first-key screen (zero-keys wave); Save never
-			    starts a session (owner 2026-10-09). */}
 			<SetupDialog
 				open={setupOpen}
 				onClose={() => setSetupOpen(false)}

@@ -11,7 +11,7 @@ import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { SidebarToggle } from "@/components/sidebar";
 import { SetupDialog } from "@/components/setup-dialog";
-import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
+import { useModelSetup, startBlocker, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
 import { StatsBar } from "@/components/stats-bar";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
@@ -19,8 +19,6 @@ import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { SessionStarter } from "@/components/start-session";
 import type { ChatSettings, GraphSnapshot, Topic } from "@/src/core";
 
-/** The draft's pick set (owner round 10): the SAME shape the home pick
- *  bar lifts — resolved nodes as the learner SAW them at pick time. */
 export type DraftPick = { id: string; name: string; statement: string };
 
 /**
@@ -52,13 +50,8 @@ export async function startDraftSession(
 	settingsIdentity?: string,
 	topic?: Topic,
 ): Promise<string | null> {
-	// A Topic draft may be sent empty: the Topic's label becomes the goal.
 	const t = text.trim() || topic?.label;
 	if (!t) return null;
-	// THE PICKS RIDE THE CREATE (owner round 10): a practice draft seeded
-	// from the pick bar creates its session WITH the graph context — the
-	// same contract as the home screen's practice send (the marker with
-	// [id] name: statement lines, target validation's truth set).
 	return starter.start(
 		{
 			title: t,
@@ -115,7 +108,6 @@ export function DraftShell({
 	 *  the graph view (the overlay fills its column, never the sidebar).
 	 *  Passed as a node so the pick state stays in NewSession. */
 	overlay?: ReactNode;
-	/** A Topic card's Learn: the draft is scoped to the Topic and may be sent empty. */
 	topic?: Topic;
 }) {
 	const controller = useOptionalInteractionLayers();
@@ -302,25 +294,9 @@ export function NewSession({ initialConfigured, mode = "teach", topic }: { initi
 	const send = useCallback(() => {
 		const draft = textRef.current.trim();
 		if ((!draft && !topic) || startingRef.current) return;
-		if (!configured) {
-			setSetupOpen(true);
-			return;
-		}
-		// The pre-send KEY guards (owner interlude, no-orphan-chats): guard
-		// BEFORE startDraftSession creates the record — a refused first
-		// send would otherwise leave an orphan error-shell chat in the
-		// sidebar. Zero providers opens connection setup; an unavailable
-		// selection with another provider opens the ordinary Strong picker.
-		// The server's admission gate remains the belt.
-		if (zeroKeys) {
-			setSetupOpen(true);
-			return;
-		}
-		const strong = catalog?.slots.strong?.model;
-		if (selectedModelUnavailable(catalog, strong ? `${strong.provider}:${strong.id}` : undefined)) {
-			openModelPicker();
-			return; // The learner replaces it explicitly, then sends again.
-		}
+		const blocker = startBlocker({ catalog, configured, zeroKeys });
+		if (blocker === "setup") return setSetupOpen(true);
+		if (blocker === "model") return openModelPicker();
 		startingRef.current = true;
 		setBusy(true);
 		setStartError(false);

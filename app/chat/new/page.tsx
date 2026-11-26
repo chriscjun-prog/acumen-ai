@@ -14,8 +14,6 @@ export const dynamic = "force-dynamic";
  * The draft's model control binds the STRONG SLOT (the new-session
  * default); the session the first send creates is stamped from it
  * server-side (per-session models, owner 2026-09-28).
- *
- * ?topic=<id> is a Topic card's Learn: the draft is scoped to that Topic.
  */
 export default async function NewSessionPage({
 	searchParams,

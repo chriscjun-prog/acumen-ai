@@ -59,7 +59,6 @@ const api = async (base, p) => (await fetch(base + p)).json();
 const chatsOf = async (base) => (await api(base, "/api/chats")).chats;
 
 const features = {
-	// Home screen with no provider key: Topic cards, setup gate.
 	async home(ctx, t) {
 		const { page, base } = ctx;
 		await ctx.goHome();
@@ -258,9 +257,6 @@ const features = {
 		t.ok(TAUGHT.every((p) => cards.includes(p.name)) && !UNTAUGHT.some((p) => cards.includes(p.name)), "the expanded tool cards show the taught propositions and no untaught one");
 	},
 
-	// Topic home (launch.sh --script model-scripts/topics.json): nine Topic cards and
-	// Free for all; Accounting Practice and an empty Accounting Learn each start a
-	// session tagged "accounting" that the sidebar groups under Accounting.
 	async topics(ctx, t) {
 		const { page, base, dataDir } = ctx;
 		const scriptFile = path.join(dataDir, "..", "script.json");
@@ -306,7 +302,6 @@ const features = {
 		const free = await page.$$eval('[data-testid="free-for-all"] :is(a, button)', (els) => els.map((e) => e.textContent.trim()));
 		t.ok(free.join() === "Practice", `Free for all offers Practice only (${free.join(", ")})`);
 
-		// Accounting, then Practice: the session starts right away, tagged accounting.
 		await page.click('[data-testid="topic-practice-accounting"]');
 		const practiceId = await opened();
 		await replied(pose.statement);
@@ -320,7 +315,6 @@ const features = {
 		t.ok(g[0]?.heading === "Accounting" && g[0].rows.length === 1, `sidebar: the session is under Accounting (${JSON.stringify(g[0])})`);
 		t.ok(g.at(-1)?.heading === "Other sessions" && g.at(-1).rows.length === before.length, `sidebar: the ${before.length} seeded sessions with no Topic are under Other sessions, below the Topic groups`);
 
-		// Accounting, then Learn: the goal box opens scoped to Accounting and sends empty.
 		await ctx.goHome();
 		await page.click('[data-testid="topic-learn-accounting"]');
 		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "?topic=accounting", { timeout: 60000 });
@@ -339,7 +333,6 @@ const features = {
 		rec = record(learnId);
 		t.ok(rec.topic === "accounting" && !("kind" in rec) && rec.title === "Accounting", `chats/${learnId}.json: topic "accounting", a Learn session titled Accounting (${rec.topic}, ${rec.kind ?? "teach"}, ${rec.title})`);
 
-		// Free for all, then Practice: no Topic, so it joins Other sessions.
 		await ctx.goHome();
 		await page.click('[data-testid="free-for-all-practice"]');
 		const freeId = await opened();
@@ -356,7 +349,6 @@ const features = {
 		const after = await chatsOf(base);
 		t.ok(after.length === before.length + 3 && after.filter((c) => c.topic === "accounting").map((c) => c.id).sort().join() === [practiceId, learnId].sort().join(), "GET /api/chats: three new sessions, the two Accounting ones carry topic accounting");
 
-		// The Learn/Practice filter still applies inside the groups.
 		await domClick(page, '[data-testid="kind-filter-practice"]');
 		await W(500);
 		g = await groups();

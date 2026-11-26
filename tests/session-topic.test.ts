@@ -1,11 +1,3 @@
-/**
- * A session's Topic (T1, DECISIONS "Topics, Learn, and Practice"): an
- * optional record field like `kind`, set at creation through POST
- * /api/chats and never changed. Older records have no Topic and need no
- * migration; the sidebar shows them under the ungrouped heading. Runs
- * under an isolated LH_DATA_DIR, so every app-module import is dynamic.
- */
-
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as os from "node:os";

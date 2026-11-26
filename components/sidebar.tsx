@@ -402,23 +402,17 @@ export function RenameRow({ chat, onCommit, onCancel }: { chat: ChatListItem; on
 export type SessionKindFilter = "teach" | "all" | "practice";
 const KIND_FILTER_KEY = "lh:session-kind-filter";
 
-/** The heading for sessions with no Topic: Free for all and older sessions. */
 export const UNGROUPED_HEADING = "Other sessions";
 
-/** A session's place in the list: its Topic's home-page index, with every
- *  session that has no known Topic after the last Topic. */
 const topicRank = (chat: Pick<ChatSummary, "topic">) => {
 	const i = TOPICS.findIndex((t) => t.id === chat.topic);
 	return i === -1 ? TOPICS.length : i;
 };
 
-/** The sidebar heading a session sits under. */
 export function topicHeading(chat: Pick<ChatSummary, "topic">): string {
 	return TOPICS[topicRank(chat)]?.label ?? UNGROUPED_HEADING;
 }
 
-/** Topic groups in home-page order, then the ungrouped sessions. The sort
- *  is stable, so each group keeps the order it was given. */
 export function orderByTopic<T extends Pick<ChatSummary, "topic">>(list: readonly T[]): T[] {
 	return [...list].sort((a, b) => topicRank(a) - topicRank(b));
 }
@@ -451,9 +445,7 @@ function SessionsSidebar() {
 
 	/* FUZZY (owner round 8, 2026-10-05): subsequence match ranked by
 	 * fuzzyScore — prefix beats word-boundary beats scattered. Empty query
-	 * keeps the natural list order (scores are all 0, sort is stable).
-	 * The rows then group under their Topic headings, ranks kept within a
-	 * group, and this order is also the keyboard walk's order. */
+	 * keeps the natural list order (scores are all 0, sort is stable). */
 	const shown = useMemo(() => {
 		const q = query.trim();
 		let list = chats;
