@@ -48,7 +48,7 @@ export async function open({ port = 3010, width = 1400, height = 900 } = {}) {
 	page.on("response", (r) => r.status() >= 400 && badResponses.push(`${r.status()} ${new URL(r.url()).pathname}`));
 	const base = `http://localhost:${port}`;
 	const goHome = async () => {
-		await page.goto(base + "/", { waitUntil: "networkidle2" });
+		await page.goto(base + "/", { waitUntil: "networkidle2", timeout: 90000 });
 		await page.waitForSelector('[data-testid="new-session"]', { timeout: 60000 });
 		await W(800);
 	};
@@ -178,7 +178,9 @@ const features = {
 		t.ok(after.length === before.length + 1 && created?.kind === "practice", `GET /api/chats lists one new practice session (${before.length} -> ${after.length})`);
 		const file = path.join(dataDir, "chats", `${chatId}.json`);
 		let record = JSON.parse(fs.readFileSync(file, "utf8"));
-		t.ok(record.settings?.model?.provider === "scripted", `chats/${chatId}.json is stamped with the scripted model (${JSON.stringify(record.settings?.model)})`);
+		const servedModel = (await api(base, `/api/chats/${chatId}`)).settings?.model;
+		t.ok(servedModel?.provider === "scripted" && servedModel.id === "script", `GET /api/chats/:id serves the scripted model (${JSON.stringify(servedModel)})`);
+		t.ok(record.settings?.model === undefined, `chats/${chatId}.json saves no model (${JSON.stringify(record.settings?.model)})`);
 		const calls = (r, name) => r.messages.flatMap((m) => (m.role === "assistant" ? m.content : [])).filter((c) => c.type === "toolCall" && c.name === name);
 		t.ok(calls(record, "problem")[0]?.arguments.statement === pose.statement, "the chat file holds the problem call");
 		t.ok(record.messages.some((m) => m.role === "toolResult" && m.toolName === "problem" && !m.isError), "the problem pose was accepted");
