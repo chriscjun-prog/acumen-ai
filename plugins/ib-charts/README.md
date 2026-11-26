@@ -46,7 +46,20 @@ statement and cash flow lines are each year's flows. The balance sheet is the ch
 since the Scenario began, at each year's end. `TEMPLATE` lists every line in display
 order.
 
-## Build
+## Build and run
 
 `npm run build` bundles `src/` into `dist/engine.cjs`. The build fails if the engine
 uses a Node or browser API, so the renderer can run it on either side.
+
+`scripts/run-scenario.mjs` applies a Scenario file with the built engine and prints
+the lines each event moved, whether the balance sheet balances, and the key totals
+for each year. It exits 2 when the Scenario is refused and 1 when a balance sheet is
+off. To review every rule at once, run it on `examples/every-event.json`:
+
+```sh
+npm run build
+node scripts/run-scenario.mjs examples/every-event.json
+```
+
+`examples/d-and-a.json` is the build plan's example, and
+`examples/debt-funded-capex.json` is a two-year Scenario.
