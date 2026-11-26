@@ -55,13 +55,13 @@ test("the loader keeps valid items of every kind and rejects each broken line by
 		[12, "dcf-0105", /topic is dcf, but the item is in accounting\.jsonl/],
 		[13, "acc-0001", /duplicate id, first seen at accounting\.jsonl:1/],
 		[14, null, /^id:/],
-		[15, "lbo-0002", /^id:/], // another Topic's prefix
-		[16, "acc-", /^id:/], // no number
-		[17, "acc 0108", /^id:/], // a space
-		[18, " acc-0109", /^id:/], // padded
-		[19, "acc-0110", /^review\.reviewer:/], // approved with no reviewer
-		[20, "acc-0111", /^kind:/], // approved with no kind
-		[21, "acc-0112", /^rubric:/], // approved with no rubric
+		[15, "lbo-0002", /^id:/],
+		[16, "acc-", /^id:/],
+		[17, "acc 0108", /^id:/],
+		[18, " acc-0109", /^id:/],
+		[19, "acc-0110", /^review\.reviewer:/],
+		[20, "acc-0111", /^kind:/],
+		[21, "acc-0112", /^rubric:/],
 	];
 	assert.deepEqual(bank.rejects.map(r => [r.file, r.line, r.id]), expected.map(([line, id]) => ["accounting.jsonl", line, id]));
 	bank.rejects.forEach((reject, i) => assert.ok(reject.errors.some(e => expected[i]![2].test(e)), `line ${reject.line}: ${reject.errors.join("; ")}`));

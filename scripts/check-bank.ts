@@ -4,8 +4,8 @@
  *
  *   LH_CONTENT_DIR="/path/to/content" npx tsx scripts/check-bank.ts
  *
- * Exits 1 on any reject, on a Topic with no items (a truncated checkout), or
- * when the first load (the one plugin start pays) takes longer than 500 ms.
+ * Exits 1 on any reject, on a Topic with no items, or when the first load
+ * (the one plugin start pays) takes longer than 500 ms.
  */
 import { EMPTY_BANK, loadBank, type Bank } from "../plugins/ib/src/bank.ts";
 import { TOPICS } from "../plugins/ib/src/topics.ts";

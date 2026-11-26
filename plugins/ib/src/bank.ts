@@ -87,7 +87,6 @@ const fields = {
 		notes: z.string(),
 	}),
 };
-/** Each Topic's item ID prefix, as in the content repo's `scripts/validate_bank.py`. */
 const ID_PREFIX: Readonly<Record<string, string>> = {
 	accounting: "acc", "ev-equity": "eve", valuation: "val", dcf: "dcf",
 	"merger-model": "mrg", lbo: "lbo", restructuring: "rst", market: "mkt", "tech-banking": "tec",

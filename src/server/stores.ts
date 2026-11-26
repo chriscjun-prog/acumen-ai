@@ -23,8 +23,7 @@ export const settingsStore = scriptedSettingsStore({ readSettings, writeSettings
 export const readSettingsRecord = settingsStore.readSettings;
 export const writeSettingsRecord = settingsStore.writeSettings;
 
-/** The wired adapters. Satisfies core/graph.ts's GraphDeps structurally.
- *  The scripted model, LH_SCRIPTED_MODEL, replaces each chat's own model. */
+/** The wired adapters. Satisfies core/graph.ts's GraphDeps structurally. */
 export const stores = {
 	chatStore: scriptedChatStore(chatStore),
 	graphStore,

@@ -11,7 +11,6 @@ function directory(filename) {
 	const stat = fs.lstatSync(filename);
 	if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error(`Unsafe Core plugin directory: ${filename}`);
 }
-/** The Core plugin IDs, and the ones that start enabled until the user turns them off. */
 export function readCoreCatalog(root) {
 	const filename = path.join(root, "core-plugins.json");
 	if (!fs.lstatSync(filename).isFile() || fs.lstatSync(filename).isSymbolicLink()) throw new Error("Unsafe Core plugin catalog");
