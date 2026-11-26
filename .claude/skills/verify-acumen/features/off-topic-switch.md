@@ -1,12 +1,12 @@
 # Off-topic goals and Switch
 
-When a student types a goal from another Topic into a Learn session, the Prober calls the IB plugin's `offer_topic_switch` tool on its first turn. The tool renders a card with **Switch to <Topic>** and **Stay in <Topic>**, and the Prober's turn goes on with this Topic's side of the goal. Switch opens `/chat/new?topic=<id>&goal=<goal>`, the other Topic's Learn draft with the goal box filled in, and the student sends it. Stay folds the card to "Staying in <Topic>." for this view. Every agent's prompt also names the session's Topic; that line is covered by `tests/topic-instruction.test.ts`, not here, because the scripted model ignores the prompt.
+When a student types a goal from another Topic into a Learn session, the Prober calls the IB plugin's `offer_topic_switch` tool on its first turn. The tool renders a card with **Switch to <Topic>** and **Stay in <Topic>**, and the Prober's turn goes on with this Topic's side of the goal. Switch opens `/chat/new?topic=<id>&draft=<id>`, the other Topic's Learn draft with the goal box filled in from this tab's session storage (the goal never rides the URL), and the student sends it. Stay folds the card to "Staying in <Topic>." for this view. Every agent's prompt also names the session's Topic; that line is covered by `tests/topic-instruction.test.ts`, not here, because the scripted model ignores the prompt.
 
 ## Sub-features
 
 - `off-topic-offer`: typing "teach me LBO returns" into Accounting's Learn and pressing Enter starts an Accounting session. The script's Prober calls `offer_topic_switch` with `lbo`, and the card reads "This goal fits LBO." with **Switch to LBO** and **Stay in Accounting**. The Prober's text before and after the call both render. The chat file has `"topic": "accounting"` and the saved tool result's details carry Accounting, LBO and the goal.
 - `off-topic-stay`: Stay folds the card to "Staying in Accounting." and leaves the session open. After a reload the offer shows again.
-- `off-topic-switch`: Switch opens `/chat/new?topic=lbo&goal=teach+me+LBO+returns`, titled "Learn LBO", with the goal in the box and no session created yet. Enter starts a Learn session with `"topic": "lbo"`, no `kind`, the title "teach me LBO returns", and that goal as its first message. The script's LBO reply renders. The sidebar lists one session under **Accounting** and one under **LBO**.
+- `off-topic-switch`: Switch opens `/chat/new?topic=lbo&draft=<id>` with no goal text in the URL, titled "Learn LBO", with the goal in the box and no session created yet. Enter starts a Learn session with `"topic": "lbo"`, no `kind`, the title "teach me LBO returns", and that goal as its first message. The script's LBO reply renders. The sidebar lists one session under **Accounting** and one under **LBO**.
 
 ## How to get to it (user POV)
 

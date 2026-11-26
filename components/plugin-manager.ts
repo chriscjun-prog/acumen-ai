@@ -6,6 +6,7 @@ import type {
 
 import { preparePluginShortcut, copyPluginSubmissionTarget, preparePluginSubmissionInterceptor, type PluginSubmissionInterceptor, type PluginSubmissionTarget } from "../src/core/index.ts";
 import { orderSubmissionInterceptors, type SubmissionInterceptorRegistration } from "./plugin-submission-runner.ts";
+import { stashDraftGoal } from "./draft-goal.ts";
 
 export type PluginMount = (container: HTMLElement, signal: AbortSignal) => ReturnType<PluginView["mount"]>;
 export interface PluginRendererRegistration<T> {
@@ -83,10 +84,14 @@ export interface PluginHost {
 export function pluginViewPath(pluginId: string, viewId: string): string {
 	return `/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(viewId)}`;
 }
-export function newSessionPath(options: { topic?: unknown; goal?: unknown } = {}): string {
+function newSessionPath(options: { topic?: unknown; goal?: unknown } = {}): string {
 	const query = new URLSearchParams();
 	if (typeof options.topic === "string" && options.topic) query.set("topic", options.topic);
-	if (typeof options.goal === "string" && options.goal) query.set("goal", options.goal);
+	if (typeof options.goal === "string" && options.goal.trim()) {
+		const draft = stashDraftGoal(options.goal);
+		if (!draft) throw new Error("Couldn't carry the goal to the new session. Try again.");
+		query.set("draft", draft);
+	}
 	return query.size ? `/chat/new?${query}` : "/chat/new";
 }
 export function pluginAssetUrl(info: PluginInfo, path: string): string {

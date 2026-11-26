@@ -441,10 +441,11 @@ const features = {
 		await page.click('[data-testid="topic-switch-go"] button');
 		await page.waitForFunction(() => location.pathname === "/chat/new" && new URLSearchParams(location.search).get("topic") === "lbo", { timeout: 60000 });
 		await page.waitForSelector(composer, { timeout: 60000 });
+		await page.waitForFunction((sel, goal) => document.querySelector(sel)?.innerText.trim() === goal, { timeout: 15000 }, composer, goal).catch(() => {});
 		await W(800);
 		await t.shot("3-lbo-draft");
 		const query = Object.fromEntries(new URL(page.url()).searchParams);
-		t.ok(query.goal === goal, `Switch opens /chat/new?topic=lbo with the goal (${JSON.stringify(query)})`);
+		t.ok(Object.keys(query).join() === "topic,draft" && !page.url().includes("LBO+returns") && !page.url().includes("LBO%20returns"), `Switch opens /chat/new?topic=lbo&draft=<id>, with no goal text in the URL (${JSON.stringify(query)})`);
 		t.ok((await text(page)).includes("Learn LBO") && (await page.$eval(composer, (e) => e.innerText.trim())) === goal, "the draft is LBO's Learn with the goal box filled in");
 		t.ok((await chatsOf(base)).length === before.length + 1, "Switch creates nothing until the student sends");
 		await page.click(composer);

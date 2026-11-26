@@ -262,7 +262,8 @@ surfaces are separate overlay siblings, not children of the background scroll vi
 `ctx.app` exposes `pathname()`, `openSession(id)`, `openNewSession({topic, goal})`,
 `openHome()`, `openView(id)` and `openSettings()`; the latter two target this plugin.
 `openNewSession` opens the new Learn session draft with its Topic and goal filled in; the
-learner still sends it. It exposes no private React context or graph-selection internals.
+learner still sends it. The goal is handed over in session storage, not the URL, and the
+call throws without navigating when storage refuses it. It exposes no private React context or graph-selection internals.
 
 ### Actions
 

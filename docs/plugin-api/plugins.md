@@ -1116,6 +1116,8 @@ openSession(id: string): void;
 Navigate to the new Learn session draft, scoped to a Topic ID from
 content/topics.json and with its goal box filled in. The learner sends it;
 this does not create or run a session. An unknown Topic opens an unscoped draft.
+The goal travels in this tab's session storage, never the URL; when storage
+refuses it, this throws and does not navigate.
 
 ```ts
 openNewSession(options?: {

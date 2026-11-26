@@ -16,6 +16,7 @@ import { StatsBar } from "@/components/stats-bar";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
+import { readDraftGoal } from "@/components/draft-goal";
 import { SessionStarter } from "@/components/start-session";
 import type { ChatSettings, GraphSnapshot, Topic } from "@/src/core";
 
@@ -240,18 +241,24 @@ export function DraftShell({
 	);
 }
 
-export function NewSession({ initialConfigured, mode = "teach", topic, goal = "" }: { initialConfigured: boolean; mode?: "teach" | "practice"; topic?: Topic; goal?: string }) {
+export function NewSession({ initialConfigured, mode = "teach", topic, draft }: { initialConfigured: boolean; mode?: "teach" | "practice"; topic?: Topic; draft?: string }) {
 	const router = useRouter();
-	const [text, setText] = useState(goal);
+	const [text, setText] = useState("");
 	/* The draft MIRROR ("nothing gets lost" round, 2026-10-01): the shell's
 	 * finish-first send calls THIS send after the dictation flush — which
 	 * landed via setState and may not have re-rendered yet. The send reads
 	 * the mirror; every write keeps it current. */
-	const textRef = useRef(goal);
+	const textRef = useRef("");
 	const applyText = (v: string) => {
 		textRef.current = v;
 		setText(v);
 	};
+	useEffect(() => {
+		const goal = draft && readDraftGoal(draft);
+		if (!goal) return;
+		textRef.current = goal;
+		setText(goal);
+	}, [draft]);
 	const [busy, setBusy] = useState(false);
 	const startingRef = useRef(false);
 	const starterRef = useRef(new SessionStarter());
