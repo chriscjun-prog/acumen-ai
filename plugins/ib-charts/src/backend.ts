@@ -18,8 +18,8 @@ const STATEMENT_FLOW = [
 ].join("\n");
 
 const INSTRUCTIONS = {
-	teacher: `${STATEMENT_FLOW}\n\nShow one Accounting Event per reasoning step. Each block repeats the Scenario so far and adds exactly one new event at the end. After each block, ask one check question about that event and wait for the student's answer before you add the next event. Never show a whole Scenario and then ask a single check.`,
-	practice: `${STATEMENT_FLOW}\n\nShow the Statement Flow only after the student has answered, as the reveal. Never show it in a problem or before the answer.`,
+	teacher: `${STATEMENT_FLOW}\n\nShow one Accounting Event per reasoning step. Each block repeats the Scenario so far and adds exactly one new event at the end. After each block, check that event with \`quiz\` (type \`check\`) and wait for the answer. Add the next event only once the student has shown this one; on a miss, repair first. Never show a whole Scenario and then ask a single check.`,
+	practice: `${STATEMENT_FLOW}\n\nShow the Statement Flow only as the reveal, in your reply after \`conclude\`. Never put it in a problem statement, a hint, or a reply to an attempt before you conclude.`,
 } as const;
 
 export const activate: PluginBackendModule["activate"] = ctx => {

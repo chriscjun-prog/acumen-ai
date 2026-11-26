@@ -79,6 +79,8 @@ test("a multi-year Scenario shows a column per year, marking only the event's ye
 	assert.deepEqual([...flow.container.querySelectorAll("tbody:first-child th")].map(th => th.textContent).slice(0, 3), ["Income statement", "Year 1", "Year 2"]);
 	assert.ok(flow.rows().includes("balance.cash +100 +60*"));
 	assert.ok(flow.rows().includes("cashFlow.debt-repaid 0 -40*"));
+	assert.ok(flow.rows().includes("cashFlow.net-change-in-cash +100 -40*"), "cash flow columns are each year's change");
+	assert.match(flow.container.textContent ?? "", /cash flow figures are each year's change\. Balance sheet figures are the change since the Scenario began\./);
 });
 
 test("a total too large to compute never shows as balanced", () => {
@@ -105,5 +107,6 @@ test("only the tutor is told how to open it: the teacher one event per check, th
 	assert.deepEqual(registered.map(r => r.agents), [["teacher"], ["practice"]]);
 	for (const { text } of registered) for (const id of Object.keys(EVENTS)) assert.ok(text.includes(`\`${id}\``), `instructions list ${id}`);
 	assert.match(registered[0]!.text, /one Accounting Event per reasoning step/);
-	assert.match(registered[1]!.text, /only after the student has answered/);
+	assert.match(registered[0]!.text, /check that event with `quiz`/);
+	assert.match(registered[1]!.text, /only as the reveal, in your reply after `conclude`/);
 });

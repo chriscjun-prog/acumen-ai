@@ -50,7 +50,7 @@ export function mountStatementFlow(container: HTMLElement, block: Pick<PluginCod
 	const table = el("table", "statement-flow__table");
 	const scroll = el("div", "statement-flow__scroll");
 	scroll.append(table);
-	const note = el("p", "statement-flow__note", "Figures are changes from before the Scenario began.");
+	const note = el("p", "statement-flow__note", "Income statement and cash flow figures are each year's change. Balance sheet figures are the change since the Scenario began.");
 	const balance = el("p", "statement-flow__balance");
 	balance.dataset.testid = "statement-flow-balance";
 	root.append(head, scroll, note, balance);
