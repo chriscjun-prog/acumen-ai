@@ -1,7 +1,6 @@
 import type { PluginFrontendModule } from "learnharness-plugin-api";
 import { SWITCH_TOOL, readSwitchOffer } from "./switch-offer.ts";
 
-/** The Prober's Switch card: Switch opens the other Topic's Learn draft with the goal filled in; Stay hides the offer. */
 export const activate: PluginFrontendModule["activate"] = ctx => {
 	ctx.registerToolRenderer({
 		toolName: SWITCH_TOOL,

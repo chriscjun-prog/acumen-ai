@@ -370,8 +370,6 @@ const features = {
 		await domClick(page, '[data-testid="kind-filter-all"]');
 	},
 
-	// O1: an LBO goal typed into Accounting's Learn gets the Prober's Switch card,
-	// and Switch carries the goal to a new LBO Learn session.
 	async "off-topic-switch"(ctx, t) {
 		const { page, base, dataDir } = ctx;
 		const scriptFile = path.join(dataDir, "..", "script.json");

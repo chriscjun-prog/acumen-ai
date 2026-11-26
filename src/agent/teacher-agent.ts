@@ -110,7 +110,6 @@ const composedInstructions: Record<AgentKind, string> = {
 // (ChatStore.appendTurnUsage). The narrow param keeps the seam honest.
 export type StepUsageCollector = (usage: Usage) => void;
 
-/** Guard 1 (docs/acumen/DECISIONS.md): a Topic limits the goal, not the lesson tree. */
 export function topicLine(topic: Topic): string {
 	return `This session's Topic is ${topic.label}. The Topic limits the session's goal, not the prerequisites that goal depends on.`;
 }
@@ -135,7 +134,6 @@ export interface AgentBuildOptions {
 	/** Tests may pass a bare tool registry to drive deterministic flows.
 	 *  An explicit registry is NEVER toggle-filtered — the caller owns it. */
 	tools?: Record<string, AgentTool<any>>;
-	/** The session's Topic. Every agent kind gets its topicLine after the builtin prompt. */
 	topic?: Topic;
 	/** Server-owned per-turn resolver. Additive only; explicit tools test overrides
 	 * bypass contributions entirely. No conversation identity means no factory call. */

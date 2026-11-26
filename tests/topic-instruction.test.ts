@@ -26,11 +26,9 @@ const { OFF_TOPIC_INSTRUCTIONS } = await import("../plugins/ib/src/off-topic.ts"
 
 after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
-/** A faux engine that records each request's system prompt. */
 function recording() {
 	const prompts: string[] = [];
 	const faux = createFauxCore({});
-	// The app's request seam moves the system prompt into a leading system message.
 	faux.setResponses([(context) => { prompts.push(JSON.stringify(context.messages.filter(m => (m.role as string) === "system"))); return fauxAssistantMessage("ok"); }]);
 	const engine: PiEngine = { model: faux.getModel(), streamFn: faux.streamSimple };
 	return { engine, prompts };
@@ -97,6 +95,17 @@ describe("the IB plugin's off-topic check", () => {
 		const listed = OFF_TOPIC_INSTRUCTIONS.split("\n").filter(line => line.startsWith("- "));
 		assert.deepEqual(listed, TOPICS.map(t => `- ${t.id}: ${t.label}`), "the instruction lists every Topic, as ID: name");
 		assert.deepEqual(tools[0]!.create({ chatId: "c", agent: "prober" }).map(tool => tool.name), ["offer_topic_switch"]);
+	});
+
+	it("the Prober's prompt holds the host line that the instruction quotes", () => {
+		const { instructions } = activate({});
+		const quoted = OFF_TOPIC_INSTRUCTIONS.match(/The line "(.+) \.\.\." names this session's Topic\./)?.[1];
+		assert.ok(quoted, "the instruction quotes the start of the host's Topic line");
+		const prompt = createProberAgent({ chatId: "c" } as never, {
+			engine: recording().engine, chatId: "c", toolToggles: { research: false, pdf: false }, topic: findTopic("accounting")!,
+			pluginContributions: () => ({ instructions: instructions.map(i => i.text), tools: [] }),
+		}).state.systemPrompt;
+		assert.ok(prompt.includes(`${quoted} Accounting.`) && prompt.includes(OFF_TOPIC_INSTRUCTIONS));
 	});
 
 	it("the Switch carries both Topics and the student's latest goal, and refuses an offer that cannot apply", async () => {

@@ -4,10 +4,9 @@ import { TOPICS } from "./topics.ts";
 
 type NativeTool = ReturnType<PluginTools["create"]>[number];
 
-/** The Prober's off-topic doctrine (DECISIONS: Off-topic goals). The host's Topic line comes first. */
 export const OFF_TOPIC_INSTRUCTIONS = `## Off-topic goals
 
-The line "This session's Topic is ..." above names this session's Topic. Before you probe a goal, check it against that Topic. It is one of three cases.
+The line "This session's Topic is ..." names this session's Topic. Before you probe a goal, check it against that Topic. It is one of three cases.
 
 1. **The goal belongs to another Topic**, for example "how do LBO returns work?" in an Accounting session. Call \`${SWITCH_TOOL}\` once, with that Topic's ID. The student sees two buttons: Switch, which opens a new session in that Topic with the same goal, and Stay. Then carry on in this Topic: say in one sentence what this Topic's side of the goal is, and probe that side. If the student says they want to switch, point them to the Switch button.
 2. **The goal spans this Topic and others**, for example "how does depreciation affect an LBO?" in an Accounting session. Make no offer. Probe this Topic's part of the goal. Anything it needs from another Topic is a prerequisite, and you probe it like any other.
@@ -19,14 +18,13 @@ The Topics, as ID: name:
 ${TOPICS.topics.map(t => `- ${t.id}: ${t.label}`).join("\n")}`;
 
 function latestLearnerText(session: ChatRecord): string | undefined {
-	const message = session.messages.findLast(m => m.role === "user");
-	if (!message || message.role !== "user") return undefined;
+	const message = session.messages.findLast((m): m is Extract<typeof m, { role: "user" }> => m.role === "user");
+	if (!message) return undefined;
 	const text = typeof message.content === "string" ? message.content
 		: message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n");
 	return text.trim() || undefined;
 }
 
-/** Shows Switch and Stay; the Prober's turn goes on. */
 export function topicSwitchTool(learning: PluginLearningData, chatId: string): NativeTool {
 	return {
 		name: SWITCH_TOOL,
