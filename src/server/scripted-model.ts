@@ -1,14 +1,6 @@
 import { SCRIPTED_MODEL, scriptedModelRequested } from "../agent/scripted-model.ts";
+import type { ChatStore } from "../core/ports.ts";
 import type { AgentSettings, ModelsSettings, UserSettings } from "../core/settings.ts";
-
-/**
- * The scripted model's model selection (build plan F1). Under
- * LH_SCRIPTED_MODEL every slot holds the scripted model and no per-role
- * override applies, so every agent run resolves to the script and the
- * setup gates see a configured, keyed model. The stored selection is
- * never changed: reads see the scripted slots, and writes keep whatever
- * the file already held for `models` and `agent.models`.
- */
 
 const SCRIPTED_SLOTS: ModelsSettings = {
 	strong: { model: { ...SCRIPTED_MODEL } },
@@ -42,5 +34,17 @@ export function scriptedSettingsStore(file: FileSettingsStore): FileSettingsStor
 			const stored = file.readSettings();
 			return overlay(file.writeSettings(withSelection(raw as UserSettings, stored?.models, stored?.agent?.models)));
 		},
+	};
+}
+
+export function scriptedChatStore(file: ChatStore): ChatStore {
+	if (!scriptedModelRequested()) return file;
+	return {
+		...file,
+		getChat: (id) => {
+			const record = file.getChat(id);
+			return record && { ...record, settings: { model: { ...SCRIPTED_MODEL } } };
+		},
+		saveSettings: () => {},
 	};
 }
