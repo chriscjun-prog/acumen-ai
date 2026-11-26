@@ -32,6 +32,26 @@ when the first load takes longer than 500 ms:
 LH_CONTENT_DIR="/path/to/content" npx tsx scripts/check-bank.ts
 ```
 
+## The bank tools
+
+With a bank loaded, the Practitioner gets two tools and an instruction block
+(`src/bank-tools.ts`):
+
+- `bank_questions` draws up to three questions with their model answers, rubrics and
+  common wrong answers: Ideas the Practice Record says are due come first, then new
+  questions from the session's Topic (every Topic in Free for all) at the level asked.
+  It skips questions whose every Idea is in the record and not due yet, and never
+  repeats a question drawn earlier in the session (`src/draw.ts`).
+- `check_numeric` checks the learner's latest answer against a numeric question's
+  `numeric` answers in code, each within its tolerance (`src/numeric.ts`).
+
+Time a draw on the whole bank with a heavy Practice Record. It exits 1 when a call
+takes longer than 50 ms:
+
+```sh
+LH_CONTENT_DIR="/path/to/content" npx tsx scripts/bench-bank-draw.ts
+```
+
 ## Recap and the Practice Record
 
 The Practitioner's `write_recap` tool is the only writer of the Practice Record,
