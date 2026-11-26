@@ -7,7 +7,7 @@ export interface StatedNumber {
 	readonly unit: Exclude<NumericUnit, "none"> | null;
 	/** The multiplier of a written scale word (k, M, bn), or null when there is none. */
 	readonly scale: number | null;
-	/** The text gives the sign: a minus or plus, a direction word such as "down", or a phrase such as "no change". */
+	/** The text gives the sign: a minus or plus, parentheses, a direction word such as "down", or a phrase such as "no change". */
 	readonly signed: boolean;
 	readonly text: string;
 	/** Where the number starts and ends in the answer. */
@@ -38,13 +38,14 @@ const NUMBER = new RegExp([
 	String.raw`([-−–+]\s*)?(\$\s*)?([-−–]\s*)?`,
 	String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)`,
 	String.raw`(?:[^\S\n]*(k|thousands?|mm|mn|m|millions?|bn|b|billions?|tn|t|trillions?)(?![a-z]))?`,
-	String.raw`(?:\s*(%|percent(?:age points?)?\b|¢|cents\b|x(?![a-z])${NOT_A_UNIT_IF_A_NUMBER_FOLLOWS}|×${NOT_A_UNIT_IF_A_NUMBER_FOLLOWS}|times\b${NOT_A_UNIT_IF_A_NUMBER_FOLLOWS}|years?\b|yrs?\b))?`,
+	String.raw`(?:\s*(%|percent(?:age points?)?\b|¢|cents\b|x(?![a-z])${NOT_A_UNIT_IF_A_NUMBER_FOLLOWS}|×${NOT_A_UNIT_IF_A_NUMBER_FOLLOWS}|times\b${NOT_A_UNIT_IF_A_NUMBER_FOLLOWS}|years?\b|yrs?\b|dollars?\b))?`,
 ].join(""), "gi");
 const DOWN = String.raw`down|decreas(?:e|es|ed|ing)|declin(?:e|es|ed|ing)|fall(?:s|ing)?|fell|drop(?:s|ped|ping)?|lower(?:s|ed|ing)?|reduc(?:e|es|ed|ing|tion)|negative|minus|loss(?:es)?\s+of|outflow\s+of|dilutive|dilution\s+of`;
 const UP = String.raw`up|increas(?:e|es|ed|ing)|ris(?:e|es|ing)|rose|grow(?:s|ing)?|grew|higher|rais(?:e|es|ed|ing)|positive|plus|gains?\s+of|inflow\s+of|accretive|accretion\s+of`;
 /** A direction word just before a number: "down 16", "up by 15", "lowers net income by 7.5". Never "falls to 50". */
 const DIRECTION_BEFORE = new RegExp(String.raw`\b(?:(${DOWN})|(${UP}))(?:\s+(?:by|of))?(?:\s+(?!to\b|from\b)[a-z&'’.-]+){0,3}?(?:\s+by)?\s*[~≈]?\s*$`, "i");
-const DIRECTION_AFTER = /^\s*(?:(lower|less|smaller|(?:pre-?tax\s+)?loss(?:es)?|dilutive)|(higher|more|greater|accretive))\b/i;
+const DIRECTION_AFTER = /^\s*(?:(lower|less|smaller|(?:pre-?tax\s+)?loss(?:es)?|dilutive|decrease|decline|drop|fall|reduction)|(higher|more|greater|accretive|increase|rise|gain))\b(?!\s+(?:to|from)\b)/i;
+const ACCOUNTING_NEGATIVE_BEFORE = /(?:^|[:=,;\n$]|\b(?:is|are|was|were|be|of|by|at))\s*\(\s*\$?\s*$/i;
 const VALUES_WITHOUT_DIGITS: ReadonlyArray<readonly [RegExp, number, StatedNumber["unit"]]> = [
 	[/\b(?:no\s+(?:net\s+)?(?:change|impact|effect)|unchanged|(?:does\s*not|doesn['’]t|did\s*not|didn['’]t|will\s*not|won['’]t)\s+change|(?:stays?|remains?)\s+the\s+same|neither\s+accretive\s+nor\s+dilutive|zero)\b/gi, 0, null],
 	[/\bat\s+par\b/gi, 100, "%"],
@@ -55,6 +56,7 @@ function unitOf(written: string | undefined, dollar: boolean): StatedNumber["uni
 	const w = written.toLowerCase();
 	if (w === "%" || w.startsWith("percent") || w === "¢" || w === "cents") return "%";
 	if (w === "x" || w === "×" || w === "times") return "x";
+	if (w.startsWith("dollar")) return "$";
 	return "years";
 }
 
@@ -66,15 +68,16 @@ export function readNumbers(text: string): StatedNumber[] {
 		// Part of a word, ID or range, such as "Q4", "acc-0003" or "2024-2025".
 		if (/[\p{L}\p{N}_]/u.test(text[match.index - 1] ?? "")) continue;
 		const before = text.slice(0, match.index), after = text.slice(match.index + whole.length);
-		const minus = Boolean(sign && sign.trim() !== "+") || Boolean(innerSign);
-		const direction = sign || innerSign ? null : DIRECTION_AFTER.exec(after) ?? DIRECTION_BEFORE.exec(before);
+		const bracketed = !sign && !innerSign && ACCOUNTING_NEGATIVE_BEFORE.test(before) && /^\s*\)/.test(after);
+		const minus = Boolean(sign && sign.trim() !== "+") || Boolean(innerSign) || bracketed;
+		const direction = sign || innerSign || bracketed ? null : DIRECTION_AFTER.exec(after) ?? DIRECTION_BEFORE.exec(before);
 		const magnitude = Number(digits!.replace(/,/g, ""));
 		found.push({
 			value: minus || direction?.[1] ? -magnitude : magnitude,
-			unit: unitOf(unitWord, Boolean(dollar)),
+			unit: unitOf(unitWord, Boolean(dollar) || (bracketed && /\$\s*\(\s*$/.test(before))),
 			scale: scaleWord ? SCALES.find(([pattern]) => pattern.test(scaleWord))![1] : null,
-			signed: Boolean(sign || innerSign || direction),
-			text: whole.trim(),
+			signed: Boolean(sign || innerSign || bracketed || direction),
+			text: bracketed ? `(${whole.trim()})` : whole.trim(),
 			at: match.index,
 			end: match.index + whole.trimEnd().length,
 		});
