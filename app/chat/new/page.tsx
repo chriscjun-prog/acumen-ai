@@ -1,5 +1,5 @@
 import { NewSession } from "@/components/new-session";
-import { readSettingsRecord } from "@/src/server";
+import { listChats, readSettingsRecord } from "@/src/server";
 import { findTopic, slotsConfigured } from "@/src/core";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +14,9 @@ export const dynamic = "force-dynamic";
  * The draft's model control binds the STRONG SLOT (the new-session
  * default); the session the first send creates is stamped from it
  * server-side (per-session models, owner 2026-09-28).
+ *
+ * A Topic's Practice draft is Pick ideas: its picker lists only what that
+ * Topic's sessions taught, so the page passes their ids.
  */
 export default async function NewSessionPage({
 	searchParams,
@@ -21,11 +24,14 @@ export default async function NewSessionPage({
 	searchParams: Promise<{ mode?: string; topic?: string }>;
 }) {
 	const { mode, topic } = await searchParams;
+	const practice = mode === "practice";
+	const found = findTopic(topic);
 	return (
 		<NewSession
 			initialConfigured={slotsConfigured(readSettingsRecord()?.models)}
-			mode={mode === "practice" ? "practice" : "teach"}
-			topic={findTopic(topic)}
+			mode={practice ? "practice" : "teach"}
+			topic={found}
+			topicSessions={practice && found ? listChats().filter((chat) => chat.topic === found.id).map((chat) => chat.id) : undefined}
 		/>
 	);
 }
