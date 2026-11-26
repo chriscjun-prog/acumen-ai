@@ -105,3 +105,27 @@ test("plugin start logs one line and an empty bank without LH_CONTENT_DIR, and e
 	assert.equal(warn.mock.callCount(), 17);
 	assert.match(String(warn.mock.calls[0]!.arguments[0]), /accounting\.jsonl:5 acc-0101/);
 });
+
+test("check-bank fails a bank with an empty Topic, and passes a complete one", t => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "ib-check-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+	fs.mkdirSync(path.join(root, "bank"));
+	const prefix: Record<string, string> = { accounting: "acc", "ev-equity": "eve", valuation: "val", dcf: "dcf", "merger-model": "mrg", lbo: "lbo", restructuring: "rst", market: "mkt", "tech-banking": "tec" };
+	const item = JSON.parse(fs.readFileSync(path.join(fixture, "bank", "accounting.jsonl"), "utf8").split("\n")[0]!);
+	const write = (topic: string, lines: string) => fs.writeFileSync(path.join(root, "bank", `${topic}.jsonl`), lines);
+	const check = () => spawnSync(process.execPath, ["--import", "tsx", path.join(import.meta.dirname, "..", "scripts", "check-bank.ts")], { encoding: "utf8", env: { ...process.env, LH_CONTENT_DIR: root } });
+
+	for (const topic of TOPICS.topics) write(topic.id, "");
+	let run = check();
+	assert.equal(run.status, 1, run.stdout);
+	assert.match(run.stdout, /^FAIL: .*no items in accounting, ev-equity, valuation, dcf, merger-model, lbo, restructuring, market, tech-banking/m);
+
+	for (const topic of TOPICS.topics) write(topic.id, `${JSON.stringify({ ...item, id: `${prefix[topic.id]}-0001`, topic: topic.id })}\n`);
+	run = check();
+	assert.equal(run.status, 0, run.stdout);
+	assert.match(run.stdout, /^PASS$/m);
+
+	write("lbo", "");
+	run = check();
+	assert.equal(run.status, 1, run.stdout);
+	assert.match(run.stdout, /^FAIL: .*no items in lbo$/m);
+});
