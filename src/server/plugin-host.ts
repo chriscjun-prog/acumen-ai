@@ -554,7 +554,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 						if (text) own.set(topic, text);
 					}
 					for (const [topic, text] of own) if (!lines.has(topic)) lines.set(topic, text);
-				} catch (error) { console.warn(`[plugins] ${id}: Topic lines skipped: ${errorText(error)}`); }
+				} catch (error) { console.warn(`[plugins] ${id}: Topic lines skipped:`, error); }
 			}
 		}
 		return Object.fromEntries(lines);
