@@ -3,7 +3,6 @@ import type { Recap, RecapEntry } from "./practice-record.ts";
 
 const WRITE_RECAP = "write_recap";
 
-/** The Recap's sections, in the order the student sees them. Empty ones are hidden. */
 const SECTIONS: ReadonlyArray<{ id: string; title: string; holds: (entry: RecapEntry) => boolean }> = [
 	{ id: "solid", title: "Solid", holds: e => e.outcome === "solid" },
 	{ id: "learn-next", title: "Learn next", holds: e => e.learnNext === true },

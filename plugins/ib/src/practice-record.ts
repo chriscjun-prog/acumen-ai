@@ -24,25 +24,20 @@ export interface PracticeRecordEntry {
 	readonly nextReturn: IsoDate | null;
 }
 
-/** The Practitioner's miss classes, as the practice doctrine names them. */
 export const MISS_CLASSES = ["cue", "discrimination", "execution", "careless", "structural"] as const;
 export type MissClass = (typeof MISS_CLASSES)[number];
 
-/** One Recap line: the record entry, the name the student sees, and whether it is listed under Learn next. */
-export interface RecapEntry extends PracticeRecordEntry {
-	readonly name: string;
-	/** Only on missed entries: structural, discrimination or repeated cue misses. */
-	readonly learnNext?: true;
-}
+export type RecapEntry = PracticeRecordEntry & { readonly name: string } & (
+	| { readonly outcome: "missed"; readonly learnNext?: true }
+	| { readonly outcome: "solid" | "careless"; readonly learnNext?: never }
+);
 
-/** The Recap of one Practice session, written once. */
 export interface Recap {
 	readonly session: string;
 	readonly at: IsoDate;
 	readonly entries: readonly RecapEntry[];
 }
 
-/** One Idea as the Practitioner reports it: every miss it had this session. */
 export interface RecapIdea {
 	readonly idea: IdeaId;
 	readonly name: string;
@@ -50,37 +45,27 @@ export interface RecapIdea {
 	readonly misses: readonly MissClass[];
 }
 
-/** Days until an Idea returns, by how many sessions in a row it has held up (0 = just missed). */
-const RETURN_DAYS = [1, 3, 7, 21] as const;
+const RETURN_DAYS_BY_SESSIONS_HELD = [1, 3, 7, 21] as const;
 
-/**
- * Route one Idea's misses (DECISIONS, guard 5). Structural misses, discrimination
- * errors and repeated cue misses go to Learn next. Execution slips and a single cue
- * miss are recorded as missed and come back in Practice. A slip made once is careless;
- * the same slip twice is a miss. No miss at all is solid.
- */
-export function routeMisses(misses: readonly MissClass[]): { outcome: PracticeOutcome; learnNext: boolean } {
+export function routeMisses(misses: readonly MissClass[]): { outcome: "missed"; learnNext: boolean } | { outcome: "solid" | "careless"; learnNext: false } {
 	const count = (miss: MissClass) => misses.filter(m => m === miss).length;
 	if (count("structural") || count("discrimination") || count("cue") > 1) return { outcome: "missed", learnNext: true };
 	if (count("execution") || count("cue") || count("careless") > 1) return { outcome: "missed", learnNext: false };
 	return { outcome: count("careless") ? "careless" : "solid", learnNext: false };
 }
 
-/**
- * The return schedule. A miss comes back in 1 day. Each session it holds up (solid or
- * careless) moves it out to 3, 7, then 21 days. Solid twice in a row retires it (null).
- * `history` is the Idea's earlier outcomes, oldest first.
- */
-export function nextReturn(history: readonly PracticeOutcome[], outcome: PracticeOutcome, at: IsoDate): IsoDate | null {
-	if (outcome === "solid" && history.at(-1) === "solid") return null;
-	const outcomes = [...history, outcome];
-	let held = 0;
-	while (held < outcomes.length && outcomes[outcomes.length - 1 - held] !== "missed") held++;
-	return addDays(at, RETURN_DAYS[Math.min(held, RETURN_DAYS.length - 1)]!);
+function sessionsHeldSinceLastMiss(outcomes: readonly PracticeOutcome[]): number {
+	const lastMiss = outcomes.lastIndexOf("missed");
+	return outcomes.length - 1 - lastMiss;
 }
 
-/** The local calendar date of `time`. */
-export function isoDate(time: Date): IsoDate {
+export function nextReturn(history: readonly PracticeOutcome[], outcome: PracticeOutcome, at: IsoDate): IsoDate | null {
+	if (outcome === "solid" && history.at(-1) === "solid") return null;
+	const held = sessionsHeldSinceLastMiss([...history, outcome]);
+	return addDays(at, RETURN_DAYS_BY_SESSIONS_HELD[Math.min(held, RETURN_DAYS_BY_SESSIONS_HELD.length - 1)]!);
+}
+
+export function localIsoDate(time: Date): IsoDate {
 	const pad = (n: number) => String(n).padStart(2, "0");
 	return `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}` as IsoDate;
 }
@@ -89,7 +74,6 @@ export function addDays(date: IsoDate, days: number): IsoDate {
 	return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10) as IsoDate;
 }
 
-/** Ideas match by proposition ID, or by label text ignoring case and spacing. */
 export function ideaKey(idea: IdeaId): string {
 	return idea.kind === "proposition" ? `p:${idea.id}` : `l:${idea.text.trim().replace(/\s+/g, " ").toLowerCase()}`;
 }
@@ -116,7 +100,6 @@ type RecordFile = { version: 1; recaps: Recap[] };
 
 export const RECORD_FILE = "practice-record.json";
 
-/** Every Recap written so far, oldest first. A missing file is an empty record. */
 export function readRecaps(directory: string): readonly Recap[] {
 	return readFile(path.join(directory, RECORD_FILE)).recaps;
 }
@@ -128,11 +111,6 @@ function readFile(file: string): RecordFile {
 	return fileSchema.parse(JSON.parse(raw)) as RecordFile;
 }
 
-/**
- * Write a session's Recap to the Practice Record, once. A session that already has a
- * Recap keeps it: the call returns the stored Recap and writes nothing. Synchronous, so
- * no other write can land between the read and the rename.
- */
 export function writeRecap(directory: string, session: string, ideas: readonly RecapIdea[], today: IsoDate): { recap: Recap; written: boolean } {
 	const file = path.join(directory, RECORD_FILE);
 	const record = readFile(file);
@@ -142,11 +120,9 @@ export function writeRecap(directory: string, session: string, ideas: readonly R
 	const entries = ideas.map((item): RecapEntry => {
 		const key = ideaKey(item.idea);
 		const history = earlier.filter(e => ideaKey(e.idea) === key).map(e => e.outcome);
-		const { outcome, learnNext } = routeMisses(item.misses);
-		return {
-			idea: item.idea, name: item.name, topic: item.topic, outcome, at: today,
-			nextReturn: nextReturn(history, outcome, today), ...(learnNext ? { learnNext: true as const } : {}),
-		};
+		const route = routeMisses(item.misses);
+		const entry = { idea: item.idea, name: item.name, topic: item.topic, at: today, nextReturn: nextReturn(history, route.outcome, today) };
+		return route.outcome === "missed" && route.learnNext ? { ...entry, outcome: "missed", learnNext: true } : { ...entry, outcome: route.outcome };
 	});
 	const recap: Recap = { session, at: today, entries };
 	fs.mkdirSync(directory, { recursive: true });

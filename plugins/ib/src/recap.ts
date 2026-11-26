@@ -1,12 +1,11 @@
 import type { PluginBackendContext, PluginToolContext } from "learnharness-plugin-api";
 import * as z from "zod";
 import "./zod-messages.ts";
-import { MISS_CLASSES, isoDate, ideaKey, writeRecap, type IdeaId, type Recap, type RecapIdea } from "./practice-record.ts";
+import { MISS_CLASSES, localIsoDate, ideaKey, writeRecap, type IdeaId, type Recap, type RecapIdea } from "./practice-record.ts";
 import { TOPICS, type TopicId } from "./topics.ts";
 
 export const WRITE_RECAP = "write_recap";
 
-/** What the Recap tool reads and does; tests pass fakes. */
 export type RecapHost = Pick<PluginBackendContext, "dataDirectory" | "endSession"> & {
 	learning: Pick<PluginBackendContext["learning"], "getSession" | "graph">;
 	now?: () => Date;
@@ -61,7 +60,6 @@ const refuse = (problems: string[]): Result => ({
 	details: { problems }, isError: true,
 });
 
-/** Resolve the Practitioner's list into Recap Ideas, or say what is wrong with it. */
 export function readIdeas(raw: unknown, sessionTopic: TopicId | undefined, propositionName: (id: string) => string | undefined): { ideas: RecapIdea[] } | { problems: string[] } {
 	const parsed = input.safeParse(raw);
 	if (!parsed.success) return { problems: parsed.error.issues.map(issue => `${issue.path.join(".") || "input"}: ${issue.message}`) };
@@ -117,7 +115,7 @@ export function recapTool(host: RecapHost, context: PluginToolContext) {
 			const propositionName = (id: string) => (names ??= new Map(host.learning.graph().propositions.map(n => [n.id, n.name]))).get(id);
 			const read = readIdeas(raw, session.topic, propositionName);
 			if ("problems" in read) return refuse(read.problems);
-			const { recap, written } = writeRecap(host.dataDirectory, context.chatId, read.ideas, isoDate(host.now?.() ?? new Date()));
+			const { recap, written } = writeRecap(host.dataDirectory, context.chatId, read.ideas, localIsoDate(host.now?.() ?? new Date()));
 			host.endSession(context.chatId);
 			return { content: [{ type: "text", text: summary(recap, written) }], details: { recap } };
 		},

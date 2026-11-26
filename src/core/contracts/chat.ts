@@ -273,14 +273,10 @@ export const CONCLUDE_ACK_TEXT =
 export const NEXT_PROBLEM_TEXT =
 	"[NEXT PROBLEM] — the learner's explicit go-ahead: pose the next problem now per the selection rules, or wrap the session in text if the arc is complete.";
 
-/** The learner's End session request in Practice: the model-facing text of
- *  the practice-end marker. The session ends when its Recap is written
- *  (PluginBackendContext.endSession), not when this arrives. */
 export const END_SESSION_TEXT =
 	"[END SESSION] — the learner pressed End session. If a problem is active, conclude it: the learner asked to end it. Then offer a fresh-surface retest for each miss, hint-heavy item or surrendered problem that has not had one, run the retests the learner accepts, and then close the session.";
 
-/** What an ended session answers to any input, and what it shows in place of its composer. */
-export const SESSION_ENDED_ERROR = "This session has ended.";
+export const SESSION_ENDED_TEXT = "This session has ended.";
 
 /** The compaction marker's model-facing header (owner round 14,
  *  2026-10-05). The marker's content is this header + the summary — the

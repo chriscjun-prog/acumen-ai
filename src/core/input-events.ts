@@ -78,9 +78,6 @@ export type ChatInput =
 	 *  chip or Enter on an empty composer. Practice sessions only, and
 	 *  only with nothing active (mid-problem input rides the dock). */
 	| { type: "next" }
-	/** End session in Practice: asks the Practitioner to finish any retests
-	 *  the learner accepts and write the Recap. Learn sessions end through
-	 *  POST /api/chats/:id/end, with no turn. */
 	| { type: "end" };
 
 /** A wake-pipeline steer delivery — same turn composition, server-origin.

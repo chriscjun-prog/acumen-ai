@@ -11,7 +11,7 @@ import { usePageSurfaceBoundary, SurfaceRegion } from "./plugin-surfaces";
 import { findSurfaceBoundary } from "./plugin-surface-targets";
 import { scheduleOpeningSubmission } from "./plugin-submission-opening";
 import { activeProblemOccurrenceOf, buildAnswer, toClientQuestion, type PluginSubmission, type PluginSubmissionTarget, type QuestionData } from "@/src/core";
-import { validatePluginBuiltinSubmissionAnswer, SESSION_ENDED_ERROR } from "@/src/core";
+import { validatePluginBuiltinSubmissionAnswer, SESSION_ENDED_TEXT } from "@/src/core";
 import { visibleQueuedSteers } from "@/components/session-core";
 import { SetupDialog } from "@/components/setup-dialog";
 import { Hint } from "@/components/ui/hint";
@@ -282,7 +282,6 @@ export function Chat({
 	 *  renders no phase chip (no probe→teach arc applies) and a Practice
 	 *  tag rides the header instead. */
 	kind?: "teach" | "practice";
-	/** When the session ended, if it has: the composer gives way to a notice. */
 	initialEndedAt?: string;
 	initialPrompt?: string;
 	/** A teacher turn is running server-side but attached to no client
@@ -588,9 +587,7 @@ export function Chat({
 	const [endedAt, setEndedAt] = useState(initialEndedAt);
 	const ended = endedAt !== undefined;
 	const [ending, setEnding] = useState(false);
-	// Learn ends here with no turn. Practice asks the Practitioner to wrap
-	// up; its Recap ends the session, and the settle sync reads endedAt.
-	const endSession = async () => {
+	const pressEndSession = async () => {
 		if (kind === "practice") { void send({ type: "end" }); return; }
 		setEnding(true);
 		try {
@@ -1764,7 +1761,7 @@ export function Chat({
 							disabled={busy || compacting || ending}
 							onClick={(e) => {
 								blurAfterPointerClick(e);
-								void endSession();
+								void pressEndSession();
 							}}
 							className="lh-no-drag flex shrink-0 cursor-pointer items-center rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground disabled:cursor-default disabled:opacity-50"
 						>
@@ -2147,7 +2144,7 @@ export function Chat({
 					}
 					composer={ended ? (
 						<p data-testid="session-ended" className="px-4 py-3 text-center text-sm text-muted-foreground">
-							{SESSION_ENDED_ERROR}
+							{SESSION_ENDED_TEXT}
 						</p>
 					) : (
 						<ChatSessionComposer

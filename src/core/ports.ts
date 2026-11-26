@@ -81,8 +81,6 @@ export interface ChatStore {
 	 * Like saveSettings: a rename is NOT conversation activity — updatedAt
 	 * stays put, so sidebar order never churns on a rename. */
 	renameChat(id: string, title: string): ChatRecord;
-	/** Mark the session ended (End session). The first end wins: ending an
-	 *  ended session returns it unchanged. Not conversation activity. */
 	endChat(id: string): ChatRecord;
 	/** Delete the session record entirely (session-deletion wave 6, owner
 	 *  2026-09-22). False when the id is unknown. The graph-ledger purge and

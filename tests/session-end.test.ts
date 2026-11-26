@@ -13,7 +13,7 @@ const { handleChatInput } = await import("../src/server/chat-handler.ts");
 const { inputAppends, parseChatInput } = await import("../src/core/input-events.ts");
 const { newProblemDismissedMarker, newUserMessage, toLlmMessages, asAgentMessages, PRACTICE_PROBLEM_TOOL } = await import("../src/core/native-messages.ts");
 const { projectView } = await import("../src/core/index.ts");
-const { END_SESSION_TEXT, SESSION_ENDED_ERROR } = await import("../src/core/contracts/chat.ts");
+const { END_SESSION_TEXT, SESSION_ENDED_TEXT } = await import("../src/core/contracts/chat.ts");
 const { createPluginHost } = await import("../src/server/plugin-host.ts");
 type LhMessage = import("../src/core/native-messages.ts").LhMessage;
 
@@ -56,7 +56,7 @@ describe("an ended session", () => {
 		for (const input of inputs) {
 			const res = await handleChatInput(chat.id, input);
 			assert.equal(res.status, 403, input.type);
-			assert.equal(((await res.json()) as { error: string }).error, SESSION_ENDED_ERROR);
+			assert.equal(((await res.json()) as { error: string }).error, SESSION_ENDED_TEXT);
 		}
 		assert.equal(chatStore.getChat(chat.id)!.messages.length, 0);
 	});

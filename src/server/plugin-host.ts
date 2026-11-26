@@ -54,7 +54,6 @@ export interface PluginHostDependencies {
 	onChange?: () => void;
 	onNotification?: (notification: PluginNotification) => void;
 	subscribeEvents?: (listener: (event: ServerEvent) => void) => () => void;
-	/** Marks a native session ended (PluginBackendContext.endSession). */
 	endSession?: (chatId: string) => void;
 	/** Startup installation/recovery failures, including failures before a package directory exists. */
 	installationErrors?: Record<string, string>;

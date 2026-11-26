@@ -209,9 +209,6 @@ const features = {
 		t.ok((await api(base, `/api/chats/${chatId}`)).turnInFlight === false, "past the end of the script the error text renders and the turn ends");
 	},
 
-	// End session, the Recap and the Practice Record (launch.sh --script model-scripts/recap.json).
-	// Practice ends through the Practitioner's write_recap; Learn ends at once with no turn.
-	// It uses up the script, so relaunch before repeating it.
 	async recap(ctx, t) {
 		const { page, base, dataDir } = ctx;
 		const scriptFile = path.join(dataDir, "..", "script.json");

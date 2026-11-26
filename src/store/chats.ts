@@ -204,10 +204,6 @@ function renameChat(id: string, title: string): ChatRecord {
 	return record;
 }
 
-/** End a session (End session, or the Recap that ends a Practice session).
- *  One synchronous read-modify-write, like updateSideChats, so a turn's
- *  saveMessages (which re-reads the record) never drops the mark. Like
- *  renameChat, ending is not conversation activity: updatedAt stays put. */
 function endChat(id: string): ChatRecord {
 	const record = getChat(id);
 	if (!record) throw new Error(`Chat not found: ${id}`);

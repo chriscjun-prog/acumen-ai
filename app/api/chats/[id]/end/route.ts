@@ -1,10 +1,5 @@
 import { getChat, isTurnRunning, stores } from "@/src/server";
 
-/**
- * End session for a Learn session: no turn, no Recap. A Practice session
- * ends through its Recap instead, so the chat route's `end` input asks the
- * Practitioner to wrap up. Ending an ended session returns it unchanged.
- */
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
 	const { id } = await params;
 	const chat = getChat(id);

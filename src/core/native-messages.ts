@@ -388,8 +388,6 @@ export function newNextMessage(): LhMarkerMessage {
 	};
 }
 
-/** The learner's End session request in Practice. Its content is
- *  END_SESSION_TEXT; the transcript renders its own line off the marker. */
 export function newEndMessage(): LhMarkerMessage {
 	return {
 		id: newMessageId(),
