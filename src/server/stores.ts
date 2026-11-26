@@ -15,7 +15,7 @@ import { themeStore } from "../store/themes.ts";
 import { resolveSettings, type EffectiveSettings } from "../core/settings-resolution.ts";
 import { syncCustomProvider } from "./custom-provider.ts";
 import { configureWorkerRequestAdmission } from "../agent/worker-request-admission.ts";
-import { scriptedSettingsStore } from "./scripted-model.ts";
+import { scriptedChatStore, scriptedSettingsStore } from "./scripted-model.ts";
 
 /** The settings record as every reader and writer sees it (the scripted
  *  model, LH_SCRIPTED_MODEL, replaces its model selection). */
@@ -23,9 +23,10 @@ export const settingsStore = scriptedSettingsStore({ readSettings, writeSettings
 export const readSettingsRecord = settingsStore.readSettings;
 export const writeSettingsRecord = settingsStore.writeSettings;
 
-/** The wired adapters. Satisfies core/graph.ts's GraphDeps structurally. */
+/** The wired adapters. Satisfies core/graph.ts's GraphDeps structurally.
+ *  The scripted model, LH_SCRIPTED_MODEL, replaces each chat's own model. */
 export const stores = {
-	chatStore,
+	chatStore: scriptedChatStore(chatStore),
 	graphStore,
 	sourceOrganizationStore,
 	jobStore,
