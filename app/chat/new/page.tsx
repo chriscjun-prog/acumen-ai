@@ -24,7 +24,7 @@ export default async function NewSessionPage({
 	const attached = propositionPicks([attach ?? []].flat());
 	return (
 		<NewSession
-			key={attached.map((p) => p.id).join(" ")}
+			key={JSON.stringify([mode, topic, draft, attach])}
 			initialConfigured={slotsConfigured(readSettingsRecord()?.models)}
 			mode={mode === "practice" ? "practice" : "teach"}
 			topic={findTopic(topic)}
