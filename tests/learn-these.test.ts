@@ -35,7 +35,6 @@ after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 const node = (id: string, name: string, statement: string, chatId: string) => ({
 	id, name, statement, aliases: [] as string[], createdAt: "2026-10-01T00:00:00.000Z", provenance: [{ chatId, messageId: "" }],
 });
-// One proposition a past session taught, one only the Curriculum Graph holds.
 const past = chatStore.createChat("A past Accounting lesson");
 const TAUGHT = node("n_taught", "Depreciation lowers net income", "A rise in depreciation lowers net income by the expense less its tax saving.", past.id);
 const UNTAUGHT = node("n_untaught", "Depreciation tax shield", "Each dollar of depreciation lowers taxes by the tax rate.", "src_curriculum");

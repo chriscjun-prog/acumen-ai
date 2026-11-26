@@ -250,7 +250,6 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, at
 	mode?: "teach" | "practice";
 	topic?: Topic;
 	draft?: string;
-	/** Propositions the draft starts with (the page resolves `?attach=` IDs). */
 	attached?: DraftPick[];
 }) {
 	const router = useRouter();
@@ -283,9 +282,6 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, at
 		picksRef.current = next;
 		setPicks(next);
 	};
-	// Another draft URL (a second Learn these, + New session) replaces the attachment.
-	const attachedIds = attached.map((p) => p.id).join(" ");
-	useEffect(() => applyPicks(attached), [attachedIds]);
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
 	const openPicker = () => {

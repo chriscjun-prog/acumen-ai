@@ -26,8 +26,6 @@ export function graphView(): GraphSnapshot {
 	return graphSnapshot(stores, names);
 }
 
-/** The graph's propositions with these IDs, in the given order and once each, to
- *  attach to a new session. IDs not in the graph are dropped. */
 export function propositionPicks(ids: readonly string[]): GraphContextPick[] {
 	if (ids.length === 0) return [];
 	const byId = new Map(getGraph(stores.graphStore).nodes.map((n) => [n.id, n]));

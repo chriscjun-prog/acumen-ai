@@ -746,7 +746,6 @@ const features = {
 			};
 		};
 
-		// A Topic session: one Learn these, in Accounting.
 		await ctx.goHome();
 		await page.click('[data-testid="topic-practice-accounting"]');
 		const practiceId = await opened();
@@ -806,7 +805,6 @@ const features = {
 		await t.shot("3-accounting-learn-session");
 		t.ok((await text(page, '[data-testid="graph-context-body"]')).includes(byId.n_c0000000a001.name) && (await text(page)).includes(said(4)), "the transcript shows the attached propositions in its Graph context card, and the Prober answers");
 
-		// Free for all: Learn next grouped by Topic, a button each.
 		await ctx.goHome();
 		await page.click('[data-testid="free-for-all-practice"]');
 		const freeId = await opened([practiceId, learnId]);

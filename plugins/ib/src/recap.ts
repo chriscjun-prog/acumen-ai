@@ -54,7 +54,6 @@ export const recapParameters = {
 	},
 } as const;
 
-/** What the Recap card renders. Free for all has no session Topic, so its Learn next is grouped by Topic. */
 export interface RecapDetails {
 	readonly recap: Recap;
 	readonly learnThese: readonly LearnThese[];

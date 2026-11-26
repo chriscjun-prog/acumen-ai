@@ -14,9 +14,6 @@ export const dynamic = "force-dynamic";
  * The draft's model control binds the STRONG SLOT (the new-session
  * default); the session the first send creates is stamped from it
  * server-side (per-session models, owner 2026-09-28).
- *
- * `attach` (repeatable) names graph propositions the draft starts with, as
- * the Recap's Learn these does; they resolve here against the current graph.
  */
 export default async function NewSessionPage({
 	searchParams,
@@ -24,13 +21,15 @@ export default async function NewSessionPage({
 	searchParams: Promise<{ mode?: string; topic?: string; draft?: string; attach?: string | string[] }>;
 }) {
 	const { mode, topic, draft, attach } = await searchParams;
+	const attached = propositionPicks([attach ?? []].flat());
 	return (
 		<NewSession
+			key={attached.map((p) => p.id).join(" ")}
 			initialConfigured={slotsConfigured(readSettingsRecord()?.models)}
 			mode={mode === "practice" ? "practice" : "teach"}
 			topic={findTopic(topic)}
 			draft={typeof draft === "string" ? draft : undefined}
-			attached={propositionPicks([attach ?? []].flat())}
+			attached={attached}
 		/>
 	);
 }

@@ -340,9 +340,6 @@ export function newGraphContextMessage(picks: readonly GraphContextPick[], chain
 				"Propositions (id — name: statement; the problem tool's target field uses these ids):",
 			]
 			: [
-				// A Learn session attaches what the learner wants to learn, such as
-				// the Recap's Learn next Ideas: the probe starts there, and an
-				// attachment never counts as held (ADR 0002).
 				"[Session context] — attached when starting this session: the learner wants to learn these propositions, so the probe starts at them. None of them counts as already held.",
 				"",
 				"Propositions (id — name: statement):",
