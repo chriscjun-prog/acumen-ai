@@ -4,10 +4,11 @@
  *
  *   LH_CONTENT_DIR="/path/to/content" npx tsx scripts/check-bank.ts
  *
- * Exits 1 on any reject, or when the first load (the one plugin start pays)
- * takes longer than 500 ms.
+ * Exits 1 on any reject, on a Topic with no items (a truncated checkout), or
+ * when the first load (the one plugin start pays) takes longer than 500 ms.
  */
 import { EMPTY_BANK, loadBank, type Bank } from "../plugins/ib/src/bank.ts";
+import { TOPICS } from "../plugins/ib/src/topics.ts";
 
 const BUDGET_MS = 500;
 const RUNS = 7;
@@ -42,6 +43,11 @@ const sorted = [...warm].sort((a, b) => a - b);
 const ms = (value: number) => `${value.toFixed(1)} ms`;
 console.log(`load: first ${ms(first)} (budget ${BUDGET_MS} ms); later ${RUNS - 1} runs median ${ms(sorted[Math.floor(sorted.length / 2)]!)}, range ${ms(sorted[0]!)} to ${ms(sorted.at(-1)!)}`);
 
-const failures = [bank.rejects.length ? `${bank.rejects.length} rejected item(s)` : "", first > BUDGET_MS ? `first load over ${BUDGET_MS} ms` : ""].filter(Boolean);
+const empty = TOPICS.topics.filter(topic => !bank.items.some(item => item.topic === topic.id)).map(topic => topic.id);
+const failures = [
+	bank.rejects.length ? `${bank.rejects.length} rejected item(s)` : "",
+	empty.length ? `no items in ${empty.join(", ")}` : "",
+	first > BUDGET_MS ? `first load over ${BUDGET_MS} ms` : "",
+].filter(Boolean);
 console.log(failures.length ? `FAIL: ${failures.join("; ")}` : "PASS");
 process.exitCode = failures.length ? 1 : 0;
