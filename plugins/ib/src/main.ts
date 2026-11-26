@@ -1,5 +1,7 @@
 import type { PluginFrontendContext, PluginFrontendModule, PluginToolRenderProps } from "learnharness-plugin-api";
 import type { Recap, RecapEntry } from "./practice-record.ts";
+import type { RecapDetails } from "./recap.ts";
+import { learnTheseDraft, type LearnThese } from "./learn-these.ts";
 import { SWITCH_TOOL, readSwitchOffer } from "./switch-offer.ts";
 
 const WRITE_RECAP = "write_recap";
@@ -18,18 +20,39 @@ function element<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag
 	return node;
 }
 
-function recapOf(tool: PluginToolRenderProps): Recap | undefined {
-	const details = (tool.result?.details ?? tool.output) as { recap?: Recap } | undefined;
-	return tool.state === "output-available" && !tool.result?.isError ? details?.recap : undefined;
+function recapOf(tool: PluginToolRenderProps): (Partial<RecapDetails> & { recap: Recap }) | undefined {
+	const details = (tool.result?.details ?? tool.output) as Partial<RecapDetails> | undefined;
+	const recap = tool.state === "output-available" && !tool.result?.isError ? details?.recap : undefined;
+	return recap && { ...details, recap };
 }
 
-export function renderRecap(container: HTMLElement, tool: PluginToolRenderProps): void {
-	const recap = recapOf(tool);
-	if (!recap) {
+type RecapHost = Pick<PluginFrontendContext, "ui" | "app">;
+
+function renderLearnThese(ctx: RecapHost, block: HTMLElement, groups: readonly LearnThese[], freeForAll: boolean, signal: AbortSignal): void {
+	for (const group of groups) {
+		let parent = block;
+		if (freeForAll) {
+			parent = element(block, "div", "ib-recap-topic");
+			parent.setAttribute("role", "group");
+			parent.setAttribute("aria-label", `Learn next in ${group.topic.label}`);
+			element(parent, "h5", "ib-recap-topic-heading", group.topic.label);
+		}
+		const list = element(parent, "ul", "ib-recap-list");
+		for (const idea of group.ideas) element(list, "li", "ib-recap-item", idea.name);
+		const slot = element(parent, "span", "ib-recap-learn");
+		slot.dataset.testid = `learn-these-${group.topic.id}`;
+		ctx.ui.mountButton(slot, { label: "Learn these", size: "sm", onClick: () => ctx.app.openNewSession(learnTheseDraft(group)) }, { signal });
+	}
+}
+
+export function renderRecap(ctx: RecapHost, container: HTMLElement, tool: PluginToolRenderProps): void {
+	const details = recapOf(tool);
+	if (!details) {
 		const failed = tool.state === "output-error" || tool.result?.isError;
 		element(container, "p", "ib-recap-status", failed ? "The Recap could not be written." : "Writing the Recap…");
 		return;
 	}
+	const { recap } = details;
 	const card = element(container, "section", "ib-recap");
 	card.dataset.testid = "recap";
 	element(card, "h3", "ib-recap-title", "Recap");
@@ -39,6 +62,10 @@ export function renderRecap(container: HTMLElement, tool: PluginToolRenderProps)
 		const block = element(card, "div", "ib-recap-section");
 		block.dataset.testid = `recap-${section.id}`;
 		element(block, "h4", "ib-recap-heading", section.title);
+		if (section.id === "learn-next" && details.learnThese) {
+			renderLearnThese(ctx, block, details.learnThese, details.freeForAll === true, tool.signal);
+			continue;
+		}
 		const list = element(block, "ul", "ib-recap-list");
 		for (const entry of entries) element(list, "li", "ib-recap-item", entry.name);
 	}
@@ -96,7 +123,7 @@ export const activate: PluginFrontendModule["activate"] = ctx => {
 	ctx.registerToolRenderer({
 		toolName: WRITE_RECAP,
 		mount(container, tool) {
-			renderRecap(container, tool);
+			renderRecap(ctx, container, tool);
 			return () => container.replaceChildren();
 		},
 	});

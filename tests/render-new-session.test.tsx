@@ -257,6 +257,17 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 		assert.equal(readOpeningPrompt("c_topic"), "what is goodwill?");
 	});
 
+	it("a Topic's Learn draft started with attached ideas sends them as graphContext, with no kind", async () => {
+		const { f, calls } = fakeFetch("c_attached");
+		const accounting = TOPICS[0]!;
+		const picks = [{ id: "n_1", name: "Tax shield", statement: "Depreciation lowers taxes." }];
+		await startDraftSession("", f, undefined, picks, undefined, undefined, accounting);
+		assert.deepEqual(calls.map((c) => c.body), [{ title: "Accounting", graphContext: { propositions: picks }, topic: "accounting" }]);
+		const html = renderToStaticMarkup(<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} topic={accounting} picks={[...picks, { ...picks[0]!, id: "n_2" }]} />);
+		assert.ok(html.includes("Type a goal, or press Enter to start with the 2 attached ideas."));
+		assert.match(html, /2 nodes selected/);
+	});
+
 	it("a Topic's Learn draft names the Topic and keeps send enabled while empty", () => {
 		const html = renderToStaticMarkup(<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} topic={TOPICS[0]!} />);
 		assert.match(html, /Learn Accounting/);

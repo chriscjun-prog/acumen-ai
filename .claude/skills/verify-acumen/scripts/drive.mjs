@@ -2,8 +2,8 @@
 // Drive the Acumen (learnharness) web UI in a normal Chrome via puppeteer-core.
 //   node .claude/skills/verify-acumen/scripts/drive.mjs <feature|all> [--port 3010] [--out DIR]
 // Features: home settings shortcuts sessions graph, plus hosted (--hosted instance), topics,
-// dictation-key-terms, practice-scripted and recap (--script instances) and taught-graph
-// (--seed curriculum --script instance), which `all` skips.
+// dictation-key-terms, practice-scripted and recap (--script instances) and taught-graph and
+// learn-these (--seed curriculum --script instances), which `all` skips.
 // Each feature screenshots the action and the resulting state, asserts an
 // observable end state (DOM text, API, and files in the scratch data dir),
 // and writes <out>/<feature>/result.json. Exit code 1 if any assertion fails.
@@ -686,6 +686,192 @@ const features = {
 		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
 	},
 
+	async "learn-these"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const scriptFile = path.join(dataDir, "..", "script.json");
+		const sources = JSON.parse(fs.readFileSync(path.join(dataDir, "graph", "sources.json"), "utf8"));
+		const steps = fs.existsSync(scriptFile) ? JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps : [];
+		const said = (i) => steps[i]?.content.find((b) => b.type === "text")?.text;
+		const recapAt = (i) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === "write_recap")?.arguments;
+		const shaped = steps.length === 9 && sources[CURRICULUM_SOURCE] && recapAt(1) && recapAt(6) && steps[3]?.content.some((b) => b.name === "list_sessions");
+		t.ok(shaped, "instance runs learn-these.json on --seed curriculum (two Practice Recaps, each followed by a Learn these session)");
+		if (!shaped) return;
+		const byId = Object.fromEntries([...UNTAUGHT, ...TAUGHT].map((p) => [p.id, p]));
+		const record = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
+		const settled = async (id) => {
+			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
+			await W(1200);
+		};
+		const opened = async (not = []) => {
+			await page.waitForFunction((not) => location.pathname.startsWith("/chat/chat_") && !not.some((id) => location.pathname.endsWith(`/${id}`)), { timeout: 90000 }, not);
+			return new URL(page.url()).pathname.split("/").pop();
+		};
+		const shows = (s) => page.waitForFunction((s) => document.body.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, s);
+		const scriptHeld = async () => t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
+		const composer = 'div[aria-label="What do you want to learn?"]';
+		const learnNext = () => page.evaluate(() => {
+			const block = document.querySelector('[data-testid="recap-learn-next"]');
+			if (!block) return null;
+			const groups = [...block.querySelectorAll(".ib-recap-topic")];
+			const read = (el) => ({
+				heading: el.querySelector("h5")?.textContent ?? null,
+				ideas: [...el.querySelectorAll(":scope > ul > li")].map((li) => li.textContent),
+				button: el.querySelector(":scope > [data-testid^='learn-these-']")?.dataset.testid ?? null,
+			});
+			return groups.length ? groups.map(read) : [read(block)];
+		});
+		const draftState = () => page.evaluate((sel) => ({
+			title: document.body.innerText.match(/Learn [A-Z][^\n]*/)?.[0] ?? null,
+			goal: document.querySelector(sel)?.innerText.trim() ?? null,
+			chip: document.querySelector('[data-testid="practice-props-chip"]')?.textContent.trim() ?? null,
+		}), composer);
+		const endPractice = async (id, closing) => {
+			await page.click('[data-testid="end-session"]');
+			await page.waitForSelector('[data-testid="recap"]', { timeout: 60000 });
+			await shows(closing);
+			await settled(id);
+			await page.evaluate(() => document.querySelector('[data-testid="recap"]')?.scrollIntoView({ block: "center" }));
+		};
+		const learnSession = (id, attached, goal) => {
+			const rec = record(id);
+			const [marker, first] = rec.messages;
+			const lines = attached.map((p) => `- [${p.id}] ${p.name}: ${p.statement}`);
+			return {
+				rec,
+				ok: !("kind" in rec) && marker?.role === "custom" && marker.customType === "graph-context" &&
+					JSON.stringify(marker.details.propositions.map((p) => p.id)) === JSON.stringify(attached.map((p) => p.id)) &&
+					marker.content.startsWith("[Session context] — attached when starting this session: the learner wants to learn these propositions") &&
+					lines.every((l) => marker.content.includes(l)) && first?.role === "user" && first.content === goal,
+				summary: `kind ${rec.kind ?? "none"}, topic ${rec.topic}, title ${JSON.stringify(rec.title)}, message[0] ${marker?.customType} ${JSON.stringify(marker?.details?.propositions?.map((p) => p.id))}, message[1] ${JSON.stringify(first?.content)}`,
+			};
+		};
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-practice-accounting"]');
+		const practiceId = await opened();
+		await shows(said(0));
+		await settled(practiceId);
+		await endPractice(practiceId, said(2));
+		await t.shot("1-accounting-recap");
+		await scriptHeld();
+		const accountingNext = [byId.n_c0000000a001.name, byId.n_c0000000b001.name, "Sign of the change in cash"];
+		let groups = await learnNext();
+		t.ok(JSON.stringify(groups) === JSON.stringify([{ heading: null, ideas: accountingNext, button: "learn-these-accounting" }]),
+			`an Accounting Recap lists Learn next with one Learn these under it and no Topic heading (${JSON.stringify(groups)})`);
+		t.ok((await text(page, '[data-testid="learn-these-accounting"]')).trim() === "Learn these", "the button reads Learn these");
+		const before = (await chatsOf(base)).length;
+		await page.click('[data-testid="learn-these-accounting"] button');
+		await page.waitForFunction(() => location.pathname === "/chat/new", { timeout: 60000 });
+		await page.waitForSelector(composer, { timeout: 60000 });
+		await page.waitForFunction((sel) => document.querySelector(sel)?.innerText.trim().length > 0, { timeout: 15000 }, composer).catch(() => {});
+		await W(800);
+		await t.shot("2-accounting-draft");
+		const query = new URL(page.url()).searchParams;
+		const draftUrl = page.url();
+		t.ok(query.get("topic") === "accounting" && query.getAll("attach").join() === "n_c0000000a001,n_c0000000b001" && query.has("draft") && !page.url().includes("Sign"),
+			`Learn these opens /chat/new?topic=accounting with the two propositions attached and the label's goal in session storage, not the URL (${new URL(page.url()).search})`);
+		let draft = await draftState();
+		t.ok(draft.title === "Learn Accounting" && draft.goal === "Sign of the change in cash" && draft.chip === "2 nodes selected" && (await text(page)).includes("Type a goal, or press Enter to start with the 2 attached ideas."),
+			`the draft is Accounting's Learn with the written label in the goal box and the 2 propositions attached (${JSON.stringify(draft)})`);
+		t.ok((await chatsOf(base)).length === before, "Learn these creates nothing until the student sends");
+		await page.click('[data-testid="new-session"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "", { timeout: 30000 });
+		await W(1200);
+		draft = await draftState();
+		t.ok(draft.chip === null && draft.goal === "", `+ New session from that draft starts empty, with no attachment or goal (${JSON.stringify(draft)})`);
+		await page.goBack({ waitUntil: "networkidle2" });
+		await page.waitForFunction((url) => location.href === url, { timeout: 30000 }, draftUrl);
+		await page.waitForFunction(() => document.querySelector('[data-testid="practice-props-chip"]')?.textContent.trim() === "2 nodes selected", { timeout: 15000 }).catch(() => {});
+		await W(800);
+		draft = await draftState();
+		t.ok(draft.chip === "2 nodes selected" && draft.goal === "Sign of the change in cash", `Back restores the Learn these draft (${JSON.stringify(draft)})`);
+		await page.click(composer);
+		await page.keyboard.press("End");
+		await page.keyboard.press("Enter");
+		const learnId = await opened([practiceId]);
+		await shows(said(4));
+		await settled(learnId);
+		await scriptHeld();
+		const learn = learnSession(learnId, [byId.n_c0000000a001, byId.n_c0000000b001], "Sign of the change in cash");
+		t.ok(learn.ok && learn.rec.topic === "accounting" && learn.rec.title === "Sign of the change in cash",
+			`chats/${learnId}.json: a Learn session in Accounting whose message[0] attaches both propositions for the Prober, then the goal (${learn.summary})`);
+		const reads = learn.rec.messages.filter((m) => m.role === "toolResult" && ["list_sessions", "list_propositions"].includes(m.toolName) && !m.isError).map((m) => m.content.map((c) => c.text ?? "").join(""));
+		t.ok(reads.length === 2 && reads[1].includes(byId.n_c0000000b001.name) && !reads.some((r) => r.includes(byId.n_c0000000a001.name)),
+			"the Prober's first turn reads the map: the attached taught proposition is listed, the attached untaught one is not (graph reads stay taught-only)");
+		await page.click('[data-testid="graph-context-toggle"]');
+		await page.waitForSelector('[data-testid="graph-context-body"]', { timeout: 10000 });
+		await page.evaluate(() => document.querySelector('[data-testid="graph-context-card"]')?.scrollIntoView({ block: "start" }));
+		await W(600);
+		await t.shot("3-accounting-learn-session");
+		t.ok((await text(page, '[data-testid="graph-context-body"]')).includes(byId.n_c0000000a001.name) && (await text(page)).includes(said(4)), "the transcript shows the attached propositions in its Graph context card, and the Prober answers");
+
+		await ctx.goHome();
+		await page.click('[data-testid="free-for-all-practice"]');
+		const freeId = await opened([practiceId, learnId]);
+		await shows(said(5));
+		await settled(freeId);
+		await endPractice(freeId, said(7));
+		await t.shot("4-free-for-all-recap");
+		await scriptHeld();
+		groups = await learnNext();
+		const want = [
+			{ heading: "Accounting", ideas: ["Accrual timing"], button: "learn-these-accounting" },
+			{ heading: "Enterprise & equity value", ideas: [byId.n_c0000000a003.name], button: "learn-these-ev-equity" },
+			{ heading: "DCF", ideas: [byId.n_c0000000a004.name], button: "learn-these-dcf" },
+		];
+		t.ok(JSON.stringify(groups) === JSON.stringify(want), `a Free for all Recap groups Learn next by Topic in home order, with one Learn these each (${JSON.stringify(groups)})`);
+		await page.click('[data-testid="learn-these-dcf"] button');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && new URLSearchParams(location.search).get("topic") === "dcf", { timeout: 60000 });
+		await page.waitForSelector(composer, { timeout: 60000 });
+		await page.waitForFunction(() => document.querySelector('[data-testid="practice-props-chip"]'), { timeout: 15000 }).catch(() => {});
+		await W(800);
+		await t.shot("5-dcf-draft");
+		const dcfQuery = new URL(page.url()).searchParams;
+		draft = await draftState();
+		t.ok(dcfQuery.getAll("attach").join() === "n_c0000000a004" && !dcfQuery.has("draft") && draft.title === "Learn DCF" && draft.goal === "" && draft.chip === "1 node selected",
+			`DCF's Learn these opens DCF's Learn draft with WACC attached and an empty goal (${new URL(page.url()).search}, ${JSON.stringify(draft)})`);
+		await page.click(composer);
+		await page.keyboard.press("Enter");
+		const dcfId = await opened([practiceId, learnId, freeId]);
+		await shows(said(8));
+		await settled(dcfId);
+		await t.shot("6-dcf-learn-session");
+		await scriptHeld();
+		const dcf = learnSession(dcfId, [byId.n_c0000000a004], "DCF");
+		t.ok(dcf.ok && dcf.rec.topic === "dcf" && dcf.rec.title === "DCF", `chats/${dcfId}.json: a Learn session in DCF with WACC attached ahead of the Topic goal (${dcf.summary})`);
+
+		await page.goto(`${base}/chat/${freeId}`, { waitUntil: "networkidle2" });
+		await page.waitForSelector('[data-testid="learn-these-accounting"] button', { timeout: 60000 });
+		await page.click('[data-testid="learn-these-accounting"] button');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && new URLSearchParams(location.search).get("topic") === "accounting", { timeout: 60000 });
+		await page.waitForFunction((sel) => document.querySelector(sel)?.innerText.trim() === "Accrual timing", { timeout: 15000 }, composer).catch(() => {});
+		draft = await draftState();
+		const labelOnly = new URL(page.url()).searchParams;
+		t.ok(!labelOnly.has("attach") && labelOnly.has("draft") && draft.goal === "Accrual timing" && draft.chip === null, `a label-only Learn these fills the goal and attaches nothing (${new URL(page.url()).search}, ${JSON.stringify(draft)})`);
+		await page.click('[data-testid="new-session"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "", { timeout: 30000 });
+		await W(1200);
+		draft = await draftState();
+		t.ok(draft.goal === "" && draft.chip === null, `+ New session from the label-only draft does not inherit its goal (${JSON.stringify(draft)})`);
+		await page.click('[data-testid="new-session-practice"]');
+		await page.waitForFunction(() => location.search === "?mode=practice", { timeout: 30000 });
+		await page.waitForSelector('[data-testid="practice-props-chip"]', { timeout: 30000 });
+		await page.click('[data-testid="practice-props-chip"]');
+		await page.waitForSelector('[data-testid^="cluster-checkbox-"]:not(:disabled)', { timeout: 30000 });
+		await page.click('[data-testid^="cluster-checkbox-"]:not(:disabled)');
+		await page.click('[data-testid="chain-table-close"]');
+		await page.waitForFunction(() => /nodes? selected/.test(document.querySelector('[data-testid="practice-props-chip"]')?.textContent ?? ""), { timeout: 15000 });
+		const picked = (await draftState()).chip;
+		await t.shot("7-practice-picks");
+		await page.click('[data-testid="new-session"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "", { timeout: 30000 });
+		await W(1200);
+		await t.shot("8-teaching-after-picks");
+		draft = await draftState();
+		t.ok(/nodes? selected/.test(picked ?? "") && draft.chip === null, `nodes picked in a Practice draft do not follow + New session into Learn (${picked} -> ${draft.chip})`);
+		t.ok((await chatsOf(base)).length === before + 3, "the draft checks created no session");
+	},
+
 	// Settings dialog via Mod+, ; every nav tab renders content.
 	async settings(ctx, t) {
 		const { page } = ctx;
@@ -871,7 +1057,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics", "recap", "off-topic-switch", "dictation-key-terms"];
+	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics", "recap", "off-topic-switch", "dictation-key-terms", "learn-these"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });

@@ -440,6 +440,10 @@ describe("plugin host APIs", () => {
 		assert.equal(ctx.app.pathname(), "/chat/existing");
 		ctx.app.openSession("a/b"); ctx.app.openView("a/b"); ctx.app.openHome(); ctx.app.openNewSession({ topic: "lbo" });
 		assert.deepEqual(f.navigations, ["/chat/a%2Fb", "/plugins/fixture/a%2Fb", "/", "/chat/new?topic=lbo"]);
+		ctx.app.openNewSession({ topic: "accounting", propositions: ["n_1", "n/2"] });
+		assert.equal(f.navigations.at(-1), "/chat/new?topic=accounting&attach=n_1&attach=n%2F2", "attached proposition IDs ride the URL");
+		assert.throws(() => ctx.app.openNewSession({ topic: "accounting", propositions: [1] as never }), /proposition IDs/);
+		assert.equal(f.navigations.length, 5, "a malformed attachment does not navigate");
 		assert.equal(pluginViewPath("fixture", "overview"), "/plugins/fixture/overview");
 		assert.equal(pluginAssetUrl(info(), "main.js"), "/api/plugins/fixture/assets/main.js?revision=restart-1");
 		f.manager.dispose();

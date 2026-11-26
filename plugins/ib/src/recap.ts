@@ -3,6 +3,7 @@ import * as z from "zod";
 import "./zod-messages.ts";
 import { MISS_CLASSES, localIsoDate, ideaKey, writeRecap, type IdeaId, type Recap, type RecapIdea } from "./practice-record.ts";
 import { TOPICS, type TopicId } from "./topics.ts";
+import { learnThese, type LearnThese } from "./learn-these.ts";
 
 export const WRITE_RECAP = "write_recap";
 
@@ -53,7 +54,13 @@ export const recapParameters = {
 	},
 } as const;
 
-type Result = { content: [{ type: "text"; text: string }]; details: { recap: Recap } | { problems: string[] }; isError?: true };
+export interface RecapDetails {
+	readonly recap: Recap;
+	readonly learnThese: readonly LearnThese[];
+	readonly freeForAll: boolean;
+}
+
+type Result = { content: [{ type: "text"; text: string }]; details: RecapDetails | { problems: string[] }; isError?: true };
 
 const refuse = (problems: string[]): Result => ({
 	content: [{ type: "text", text: `The Recap was not written:\n${problems.map(p => `- ${p}`).join("\n")}` }],
@@ -117,7 +124,8 @@ export function recapTool(host: RecapHost, context: PluginToolContext) {
 			if ("problems" in read) return refuse(read.problems);
 			const { recap, written } = writeRecap(host.dataDirectory, context.chatId, read.ideas, localIsoDate(host.now?.() ?? new Date()));
 			host.endSession(context.chatId);
-			return { content: [{ type: "text", text: summary(recap, written) }], details: { recap } };
+			const details: RecapDetails = { recap, learnThese: learnThese(recap, session.topic, TOPICS.topics), freeForAll: session.topic === undefined };
+			return { content: [{ type: "text", text: summary(recap, written) }], details };
 		},
 	};
 }
