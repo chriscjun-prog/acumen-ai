@@ -44,6 +44,7 @@ import {
 	CONCLUDE_ACK_TEXT,
 	HANDOFF_TEXT,
 	NEXT_PROBLEM_TEXT,
+	END_SESSION_TEXT,
 	THINKING_LABEL,
 } from "./contracts/chat.ts";
 import { compactAnswerForModel, type QuestionAnswerData } from "./question-core.ts";
@@ -81,6 +82,7 @@ export interface LhMarkerMessage {
 		| "practice-thinking"
 		| "plugin-problem-submission"
 		| "practice-next"
+		| "practice-end"
 		| "problem-dismissed"
 		| "compaction"
 		| "side-question"
@@ -380,6 +382,20 @@ export function newNextMessage(): LhMarkerMessage {
 		role: "custom",
 		customType: "practice-next",
 		content: NEXT_PROBLEM_TEXT,
+		display: true,
+		details: {},
+		timestamp: Date.now(),
+	};
+}
+
+/** The learner's End session request in Practice. Its content is
+ *  END_SESSION_TEXT; the transcript renders its own line off the marker. */
+export function newEndMessage(): LhMarkerMessage {
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "practice-end",
+		content: END_SESSION_TEXT,
 		display: true,
 		details: {},
 		timestamp: Date.now(),
@@ -987,7 +1003,7 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "system" || message.role === "assistant") return "neutral";
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
-		if (["practice-thinking", "plugin-problem-submission", "practice-next"].includes(message.customType)) return "learner";
+		if (["practice-thinking", "plugin-problem-submission", "practice-next", "practice-end"].includes(message.customType)) return "learner";
 		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {

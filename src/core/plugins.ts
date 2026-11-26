@@ -147,6 +147,9 @@ export interface PluginBackendContext {
 	cleanup(dispose: PluginCleanup): void;
 	/** Read-only native learning records; not a programmable core-data write API. */
 	learning: PluginLearningData;
+	/** End a native session: from now on it refuses learner input and shows that it
+	 * ended. A turn already running finishes. Idempotent; an unknown ID throws. */
+	endSession(chatId: string): void;
 	/** Host-authenticated raw model requests, scoped to activation; can incur cost. */
 	inference: PluginInference;
 	/** Persistent plugin conversations, not native data/chats sessions. */

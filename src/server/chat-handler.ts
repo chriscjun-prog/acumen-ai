@@ -38,6 +38,7 @@ import { prepareSubmissionImages, prepareSubmissionImageChannels, prepareProblem
 import { preparePluginProblemSubmission, requirePluginProblemTarget, type ProblemTypeResolver } from "./plugin-problems.ts";
 import { providerKeyPresent } from "./keys.ts";
 import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
+import { SESSION_ENDED_ERROR } from "../core/contracts/chat.ts";
 import {
 	extractionEnabled,
 	graphToolsEnabled,
@@ -217,6 +218,9 @@ export async function handleChatInput(
 	if (!initialRecord) {
 		return Response.json({ error: "Unknown chat" }, { status: 404 });
 	}
+	// 403, not 409: an ended session never reopens, so the wake pipeline
+	// parks its steers instead of retrying.
+	if (initialRecord.endedAt) return Response.json({ error: SESSION_ENDED_ERROR }, { status: 403 });
 	let record = initialRecord;
 
 	const capturedSession = { createdAt: record.createdAt, kind: record.kind };

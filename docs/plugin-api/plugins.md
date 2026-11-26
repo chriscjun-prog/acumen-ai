@@ -256,6 +256,7 @@ export interface PluginBackendContext {
     readonly signal: AbortSignal;
     cleanup(dispose: PluginCleanup): void;
     learning: PluginLearningData;
+    endSession(chatId: string): void;
     inference: PluginInference;
     agents: PluginAgentService;
     workers: PluginWorkerService;
@@ -282,6 +283,7 @@ export interface PluginBackendContext {
 - [signal](#pluginbackendcontext-signal)
 - [cleanup](#pluginbackendcontext-cleanup)
 - [learning](#pluginbackendcontext-learning)
+- [endSession](#pluginbackendcontext-endsession)
 - [inference](#pluginbackendcontext-inference)
 - [agents](#pluginbackendcontext-agents)
 - [workers](#pluginbackendcontext-workers)
@@ -348,6 +350,21 @@ Read-only native learning records; not a programmable core-data write API.
 ```ts
 learning: PluginLearningData;
 ```
+
+### PluginBackendContext endSession
+
+End a native session: from now on it refuses learner input and shows that it
+ended. A turn already running finishes. Idempotent; an unknown ID throws.
+
+```ts
+endSession(chatId: string): void;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `chatId` | `string` |
+
+**Returns:** `void`.
 
 ### PluginBackendContext inference
 

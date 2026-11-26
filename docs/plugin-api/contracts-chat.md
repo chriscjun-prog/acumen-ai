@@ -160,6 +160,7 @@ export interface ChatRecord {
     imageSnapshots?: Record<string, ImageSnapshot>;
     kind?: ChatKind;
     topic?: TopicId;
+    endedAt?: string;
     tree?: PlanTree;
     turns?: TurnUsage[];
     extractions?: ExtractionRunUsage[];
@@ -181,6 +182,7 @@ export interface ChatRecord {
 - [imageSnapshots](#chatrecord-imagesnapshots)
 - [kind](#chatrecord-kind)
 - [topic](#chatrecord-topic)
+- [endedAt](#chatrecord-endedat)
 - [tree](#chatrecord-tree)
 - [turns](#chatrecord-turns)
 - [extractions](#chatrecord-extractions)
@@ -241,6 +243,15 @@ changed. Absent on Free for all sessions and on older sessions.
 
 ```ts
 topic?: TopicId;
+```
+
+### ChatRecord endedAt
+
+When the session ended (End session, or the Recap that ends a Practice
+session). Set once; an ended session accepts no learner input.
+
+```ts
+endedAt?: string;
 ```
 
 ### ChatRecord tree
@@ -375,6 +386,7 @@ export interface ChatSummary {
     updatedAt: string;
     kind: ChatKind;
     topic?: TopicId;
+    endedAt?: string;
     messageCount: number;
     phase: Phase3;
     pendingQuestion: boolean;
@@ -393,6 +405,7 @@ export interface ChatSummary {
 - [updatedAt](#chatsummary-updatedat)
 - [kind](#chatsummary-kind)
 - [topic](#chatsummary-topic)
+- [endedAt](#chatsummary-endedat)
 - [messageCount](#chatsummary-messagecount)
 - [phase](#chatsummary-phase)
 - [pendingQuestion](#chatsummary-pendingquestion)
@@ -437,6 +450,14 @@ The record's Topic, when it has one.
 
 ```ts
 topic?: TopicId;
+```
+
+### ChatSummary endedAt
+
+When the session ended, if it has.
+
+```ts
+endedAt?: string;
 ```
 
 ### ChatSummary messageCount

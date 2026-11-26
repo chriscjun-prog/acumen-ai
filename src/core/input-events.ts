@@ -40,6 +40,7 @@ import {
 	danglingQuestionOf,
 	newAnswerResult,
 	newNextMessage,
+	newEndMessage,
 	newProblemDismissedMarker,
 	newThinkingMessage,
 	newUserMessage,
@@ -76,7 +77,11 @@ export type ChatInput =
 	 *  explicit go-ahead during the between-problems pause — the Next
 	 *  chip or Enter on an empty composer. Practice sessions only, and
 	 *  only with nothing active (mid-problem input rides the dock). */
-	| { type: "next" };
+	| { type: "next" }
+	/** End session in Practice: asks the Practitioner to finish any retests
+	 *  the learner accepts and write the Recap. Learn sessions end through
+	 *  POST /api/chats/:id/end, with no turn. */
+	| { type: "end" };
 
 /** A wake-pipeline steer delivery — same turn composition, server-origin.
  *  Wave C (2026-09-26): the idle wake carries EVERY queued marker as its
@@ -282,6 +287,8 @@ export function parseChatInput(input: unknown): ChatInput {
 		}
 		case "next":
 			return { type: "next" };
+		case "end":
+			return { type: "end" };
 		default:
 			throw new ChatInputError(`unknown input type: ${String(i.type)}`);
 	}
@@ -345,6 +352,9 @@ export function inputAppends(
 			}
 			return [...dismissalConclusion(record), newNextMessage()];
 		}
+		case "end":
+			if (record.kind !== "practice") throw new ChatInputError("end input is a practice-session affordance");
+			return [...dismissalConclusion(record), newEndMessage()];
 	}
 }
 
