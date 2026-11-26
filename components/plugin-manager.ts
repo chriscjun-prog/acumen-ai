@@ -84,9 +84,15 @@ export interface PluginHost {
 export function pluginViewPath(pluginId: string, viewId: string): string {
 	return `/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(viewId)}`;
 }
-function newSessionPath(options: { topic?: unknown; goal?: unknown } = {}): string {
+function newSessionPath(options: { topic?: unknown; goal?: unknown; propositions?: unknown } = {}): string {
 	const query = new URLSearchParams();
 	if (typeof options.topic === "string" && options.topic) query.set("topic", options.topic);
+	if (options.propositions !== undefined) {
+		if (!Array.isArray(options.propositions) || !options.propositions.every((id) => typeof id === "string" && id)) {
+			throw new TypeError("openNewSession propositions must be an array of proposition IDs.");
+		}
+		for (const id of options.propositions) query.append("attach", id);
+	}
 	if (typeof options.goal === "string" && options.goal.trim()) {
 		const draft = stashDraftGoal(options.goal);
 		if (!draft) throw new Error("Couldn't carry the goal to the new session. Try again.");

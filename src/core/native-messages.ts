@@ -321,7 +321,7 @@ export interface GraphContextPick {
  *  to a user message by toLlmMessages like every marker); `details`
  *  feeds the transcript's collapsible GraphContextCard. No more seed
  *  text glued into the first prompt. */
-export function newGraphContextMessage(picks: readonly GraphContextPick[], chains: readonly string[]): LhMarkerMessage {
+export function newGraphContextMessage(picks: readonly GraphContextPick[], chains: readonly string[], kind?: "practice"): LhMarkerMessage {
 	// IDS FIRST (owner round 9, 2026-10-05 — the mastery-trace contract):
 	// each proposition is introduced ONCE with its id, name, and statement;
 	// the problem tool's `target` field takes these ids (names normalize to
@@ -333,9 +333,20 @@ export function newGraphContextMessage(picks: readonly GraphContextPick[], chain
 		// in the learner's voice channel, so it must not read like a system
 		// broadcast. The bracket convention (NEXT_PROBLEM_TEXT's kin) marks
 		// it honestly as injected session context, not learner speech.
-		"[Session context] — picked from the learner's knowledge map when starting this session:",
-		"",
-		"Propositions (id — name: statement; the problem tool's target field uses these ids):",
+		...(kind === "practice"
+			? [
+				"[Session context] — picked from the learner's knowledge map when starting this session:",
+				"",
+				"Propositions (id — name: statement; the problem tool's target field uses these ids):",
+			]
+			: [
+				// A Learn session attaches what the learner wants to learn, such as
+				// the Recap's Learn next Ideas: the probe starts there, and an
+				// attachment never counts as held (ADR 0002).
+				"[Session context] — attached when starting this session: the learner wants to learn these propositions, so the probe starts at them. None of them counts as already held.",
+				"",
+				"Propositions (id — name: statement):",
+			]),
 		...picks.map((p) => `- [${p.id}] ${p.name}: ${p.statement}`),
 	];
 	if (chains.length > 0) {

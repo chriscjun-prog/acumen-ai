@@ -3,7 +3,8 @@ import { LEDGER_FILES, POSITIONS_FILE } from "../../config.ts";
 import type { GraphSnapshot } from "../core/contracts.ts";
 import type { GraphCostSummary } from "../core/cost-summary.ts";
 import { graphCostSummary } from "../core/cost-summary.ts";
-import { graphSnapshot } from "../core/graph.ts";
+import { getGraph, graphSnapshot } from "../core/graph.ts";
+import type { GraphContextPick } from "../core/native-messages.ts";
 import { birthSessionPartition } from "../core/session-clusters.ts";
 import {
 	deleteNodeTraces,
@@ -23,6 +24,17 @@ export function graphView(): GraphSnapshot {
 	const organization = stores.sourceOrganizationStore.read();
 	const names = Object.fromEntries(Object.entries(organization.placements).flatMap(([id, p]) => p.name === undefined ? [] : [[id, p.name]]));
 	return graphSnapshot(stores, names);
+}
+
+/** The graph's propositions with these IDs, in the given order and once each, to
+ *  attach to a new session. IDs not in the graph are dropped. */
+export function propositionPicks(ids: readonly string[]): GraphContextPick[] {
+	if (ids.length === 0) return [];
+	const byId = new Map(getGraph(stores.graphStore).nodes.map((n) => [n.id, n]));
+	return [...new Set(ids)].flatMap((id) => {
+		const node = byId.get(id);
+		return node ? [{ id: node.id, name: node.name, statement: node.statement }] : [];
+	});
 }
 
 /** The graph view's cost surface (GET /api/graph/costs — the 2026-09 cost
