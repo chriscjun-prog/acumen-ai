@@ -6,6 +6,7 @@ import type {
 
 import { preparePluginShortcut, copyPluginSubmissionTarget, preparePluginSubmissionInterceptor, type PluginSubmissionInterceptor, type PluginSubmissionTarget } from "../src/core/index.ts";
 import { orderSubmissionInterceptors, type SubmissionInterceptorRegistration } from "./plugin-submission-runner.ts";
+import { stashDraftGoal } from "./draft-goal.ts";
 
 export type PluginMount = (container: HTMLElement, signal: AbortSignal) => ReturnType<PluginView["mount"]>;
 export interface PluginRendererRegistration<T> {
@@ -82,6 +83,16 @@ export interface PluginHost {
 
 export function pluginViewPath(pluginId: string, viewId: string): string {
 	return `/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(viewId)}`;
+}
+function newSessionPath(options: { topic?: unknown; goal?: unknown } = {}): string {
+	const query = new URLSearchParams();
+	if (typeof options.topic === "string" && options.topic) query.set("topic", options.topic);
+	if (typeof options.goal === "string" && options.goal.trim()) {
+		const draft = stashDraftGoal(options.goal);
+		if (!draft) throw new Error("Couldn't carry the goal to the new session. Try again.");
+		query.set("draft", draft);
+	}
+	return query.size ? `/chat/new?${query}` : "/chat/new";
 }
 export function pluginAssetUrl(info: PluginInfo, path: string): string {
 	return `/api/plugins/${encodeURIComponent(info.id)}/assets/${encodeURIComponent(path)}?revision=${encodeURIComponent(info.revision)}`;
@@ -467,6 +478,7 @@ export class PluginFrontendManager {
 				pathname: () => this.host.pathname(),
 				openHome: () => { if (this.current(life)) this.host.navigate("/"); },
 				openSession: id => { if (this.current(life)) this.host.navigate(`/chat/${encodeURIComponent(id)}`); },
+				openNewSession: options => { if (this.current(life)) this.host.navigate(newSessionPath(options)); },
 				openView: id => { if (this.current(life)) this.host.navigate(pluginViewPath(info.id, id)); },
 				openSettings: () => { if (this.current(life)) this.host.openSettings?.(info.id); },
 			},

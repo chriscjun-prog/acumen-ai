@@ -244,8 +244,8 @@ describe("plugin activation", () => {
 				dataDirectory: scratch(),
 				learning: host({}).learning,
 				endSession() {},
-				registerInstructions(c: { text: string }) { instructions.push(c.text); return () => {}; },
-				registerTools(c: { create: (context: PluginToolContext) => { name: string }[] }) { tools.push(c.create(context).map(t => t.name)); return () => {}; },
+				registerInstructions(c: { agents: string[]; text: string }) { if (c.agents.includes("practice")) instructions.push(c.text); return () => {}; },
+				registerTools(c: { agents: string[]; create: (context: PluginToolContext) => { name: string }[] }) { if (c.agents.includes("practice")) tools.push(c.create(context).map(t => t.name)); return () => {}; },
 			} as unknown as PluginBackendContext);
 		} finally {
 			console.info = info; console.warn = warn;

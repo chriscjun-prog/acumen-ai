@@ -16,6 +16,7 @@ import { StatsBar } from "@/components/stats-bar";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
+import { readDraftGoal } from "@/components/draft-goal";
 import { SessionStarter } from "@/components/start-session";
 import { taughtInTopic, type ChatSettings, type GraphSnapshot, type Topic } from "@/src/core";
 
@@ -249,10 +250,11 @@ export function DraftShell({
 	);
 }
 
-export function NewSession({ initialConfigured, mode = "teach", topic, topicSessions }: {
+export function NewSession({ initialConfigured, mode = "teach", topic, draft, topicSessions }: {
 	initialConfigured: boolean;
 	mode?: "teach" | "practice";
 	topic?: Topic;
+	draft?: string;
 	/** Pick ideas: the Topic's session ids. The picker then lists only the ideas they taught. */
 	topicSessions?: readonly string[];
 }) {
@@ -267,6 +269,12 @@ export function NewSession({ initialConfigured, mode = "teach", topic, topicSess
 		textRef.current = v;
 		setText(v);
 	};
+	useEffect(() => {
+		const goal = draft && readDraftGoal(draft);
+		if (!goal) return;
+		textRef.current = goal;
+		setText(goal);
+	}, [draft]);
 	const [busy, setBusy] = useState(false);
 	const startingRef = useRef(false);
 	const starterRef = useRef(new SessionStarter());

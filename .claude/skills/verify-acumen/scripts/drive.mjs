@@ -480,6 +480,106 @@ const features = {
 		await domClick(page, '[data-testid="kind-filter-all"]');
 	},
 
+	async "off-topic-switch"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const scriptFile = path.join(dataDir, "..", "script.json");
+		const steps = fs.existsSync(scriptFile) ? JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps : [];
+		const call = steps[0]?.content.find((b) => b.type === "toolCall" && b.name === "offer_topic_switch")?.arguments;
+		const [offerText, stayText, lboText] = [0, 1, 2].map((i) => steps[i]?.content.find((b) => b.type === "text")?.text);
+		const shaped = steps.length === 3 && call?.topic === "lbo" && offerText && stayText && lboText;
+		t.ok(shaped, "instance runs the off-topic-switch script (offer_topic_switch to lbo, the Accounting side, the LBO reply)");
+		if (!shaped) return;
+		const goal = "teach me LBO returns";
+		const record = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
+		const settled = async (id) => {
+			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
+			await W(1200);
+		};
+		const opened = async (not) => {
+			await page.waitForFunction((not) => location.pathname.startsWith("/chat/chat_") && !location.pathname.endsWith(`/${not}`), { timeout: 90000 }, not ?? "");
+			return new URL(page.url()).pathname.split("/").pop();
+		};
+		const replied = (s) => page.waitForFunction((s) => document.body.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, s);
+		const card = () => page.evaluate(() => {
+			const el = document.querySelector('[data-testid="topic-switch"]');
+			return el && { text: el.innerText, buttons: [...el.querySelectorAll("button")].map((b) => b.textContent.trim()) };
+		});
+		const composer = 'div[aria-label="What do you want to learn?"]';
+		const groups = () => page.evaluate(() => {
+			const out = [];
+			for (const el of document.querySelectorAll('[data-testid="session-group"], [data-testid^="session-row"]')) {
+				if (el.dataset.testid === "session-group") out.push({ heading: el.textContent.trim(), rows: [] });
+				else out.at(-1)?.rows.push(el.innerText.split("\n")[0]);
+			}
+			return out;
+		});
+
+		await ctx.goHome();
+		const before = await chatsOf(base);
+		await page.click('[data-testid="topic-learn-accounting"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "?topic=accounting", { timeout: 60000 });
+		await page.waitForSelector(composer, { timeout: 60000 });
+		await W(800);
+		await page.click(composer);
+		await page.keyboard.type(goal);
+		await page.keyboard.press("Enter");
+		const accountingId = await opened();
+		await replied(stayText);
+		await settled(accountingId);
+		await page.waitForSelector('[data-testid="topic-switch"]', { timeout: 30000 });
+		await t.shot("1-accounting-offer");
+		const body = await text(page);
+		t.ok(!body.includes("Scripted model error"), "the script still has its steps (relaunch to replay it)");
+		t.ok(body.includes(offerText) && body.includes(stayText), "the Prober's reply renders around the card, and its turn went on to the Accounting side");
+		let c = await card();
+		t.ok(c?.text.includes("This goal fits LBO.") && c.buttons.join() === "Switch to LBO,Stay in Accounting", `typing "${goal}" in Accounting offers Switch to LBO and Stay in Accounting (${JSON.stringify(c)})`);
+		let rec = record(accountingId);
+		const result = rec.messages.find((m) => m.role === "toolResult" && m.toolName === "offer_topic_switch");
+		t.ok(rec.topic === "accounting" && result && !result.isError && result.details?.to?.id === "lbo" && result.details?.from?.id === "accounting" && result.details?.goal === goal,
+			`chats/${accountingId}.json: topic accounting, and the saved offer carries Accounting to LBO with the goal (${JSON.stringify(result?.details)})`);
+
+		await page.click('[data-testid="topic-switch-stay"] button');
+		await page.waitForFunction(() => document.querySelector('[data-testid="topic-switch"]')?.innerText.includes("Staying in Accounting."), { timeout: 10000 });
+		await W(3000);
+		await t.shot("2-stay");
+		c = await card();
+		t.ok(c?.buttons.length === 0 && new URL(page.url()).pathname === `/chat/${accountingId}`, `Stay keeps the session and the card stays folded to "Staying in Accounting." through host re-renders (${JSON.stringify(c)})`);
+		await page.reload({ waitUntil: "networkidle2" });
+		await page.waitForSelector('[data-testid="topic-switch-go"] button', { timeout: 30000 });
+		c = await card();
+		t.ok(c?.buttons.join() === "Switch to LBO,Stay in Accounting", "after a reload the offer shows again, so the student can still switch");
+
+		await page.click('[data-testid="topic-switch-go"] button');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && new URLSearchParams(location.search).get("topic") === "lbo", { timeout: 60000 });
+		await page.waitForSelector(composer, { timeout: 60000 });
+		await page.waitForFunction((sel, goal) => document.querySelector(sel)?.innerText.trim() === goal, { timeout: 15000 }, composer, goal).catch(() => {});
+		await W(800);
+		await t.shot("3-lbo-draft");
+		const query = Object.fromEntries(new URL(page.url()).searchParams);
+		t.ok(Object.keys(query).join() === "topic,draft" && !page.url().includes("LBO+returns") && !page.url().includes("LBO%20returns"), `Switch opens /chat/new?topic=lbo&draft=<id>, with no goal text in the URL (${JSON.stringify(query)})`);
+		t.ok((await text(page)).includes("Learn LBO") && (await page.$eval(composer, (e) => e.innerText.trim())) === goal, "the draft is LBO's Learn with the goal box filled in");
+		t.ok((await chatsOf(base)).length === before.length + 1, "Switch creates nothing until the student sends");
+		await page.click(composer);
+		await page.keyboard.press("End");
+		await page.keyboard.press("Enter");
+		const lboId = await opened(accountingId);
+		await replied(lboText);
+		await settled(lboId);
+		await t.shot("4-lbo-session");
+		t.ok((await text(page)).includes(lboText), "the new LBO session's Prober answers");
+		rec = record(lboId);
+		const first = rec.messages.find((m) => m.role === "user");
+		t.ok(rec.topic === "lbo" && !("kind" in rec) && rec.title === goal && first?.content === goal,
+			`chats/${lboId}.json: a Learn session tagged lbo, titled and opened with the same goal (${rec.topic}, ${rec.kind ?? "teach"}, ${rec.title})`);
+		t.ok(record(accountingId).topic === "accounting", "the Accounting session keeps its Topic");
+		const g = await groups();
+		await t.shot("5-sidebar");
+		const of = (h) => g.find((x) => x.heading === h)?.rows ?? [];
+		t.ok(of("Accounting").join() === goal && of("LBO").join() === goal && g.findIndex((x) => x.heading === "Accounting") < g.findIndex((x) => x.heading === "LBO"),
+			`sidebar: one session under Accounting and one under LBO, in Topic order (${g.map((x) => `${x.heading}: ${x.rows.join(" | ")}`).join("; ")})`);
+		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
+	},
+
 	// Settings dialog via Mod+, ; every nav tab renders content.
 	async settings(ctx, t) {
 		const { page } = ctx;
@@ -665,7 +765,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics", "recap"];
+	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics", "recap", "off-topic-switch"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });

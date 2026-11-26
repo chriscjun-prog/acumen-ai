@@ -18,6 +18,14 @@ inside the plugin trusts the result.
 `BankItem` is a union on `kind`. A numeric item always has `numeric` answers, a
 conceptual item never does, and a walkthrough item may.
 
+## Off-topic goals
+
+The Prober gets an instruction (`src/off-topic.ts`) for a goal that belongs to another
+Topic, spans several, or is not about IB technical interviews. For another Topic it calls
+`offer_topic_switch`, whose card (`src/main.ts`) shows **Switch to <Topic>** and
+**Stay in <Topic>**. Switch opens that Topic's Learn draft with the goal filled in. The
+host names the session's Topic in every agent's prompt, so the instruction refers to it.
+
 ## Question Bank
 
 The bank is never bundled or copied into this repository. In development, set
