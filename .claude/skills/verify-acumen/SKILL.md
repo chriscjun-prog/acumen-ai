@@ -28,7 +28,7 @@ All paths are relative to the repo root (`/Users/chrisjun/Acumen AI/app`). Helpe
 
 What it does:
 - Refuses ports 3000-3004 (the owner's standing assignments), an occupied port, and any other `next dev` in this checkout (Next 16 allows one dev server per checkout). It never touches an instance it did not start.
-- Runs `npm run plugins:setup` once if `plugins/drawing-pad/node_modules` is missing (needs network, about 15 seconds). This is verification scaffolding that stays on disk, ignored by git.
+- Runs `npm run plugins:setup` once if any `plugins/*/` folder with a `package.json` has no `node_modules` (needs network, about 15 seconds). This is verification scaffolding that stays on disk, ignored by git.
 - Creates a scratch data dir and an empty `auth.json` under `.claude/skills/verify-acumen/.run/instances/<port>/`, copies `tests/fixtures/golden-data/` in when seeded, and starts `npm run dev` with `LH_DATA_DIR`, `LH_AUTH_FILE`, `LH_IGNORE_ENV_KEYS=1`, `PORT`.
 - With `--script FILE`, copies FILE to `.run/instances/<port>/script.json` and sets `LH_SCRIPTED_MODEL` to that copy. The server stops at startup if the script is malformed or the instance is also `--hosted`, and the launcher prints the log tail.
 - First `next dev` may print a one-time upgrade notice and exit. The launcher retries once by itself.

@@ -44,9 +44,14 @@ for p in $(pgrep -f "next dev|next-server" 2>/dev/null || true); do
 done
 
 cd "$ROOT"
-# Verification scaffolding: plugin sources need their own node_modules before `npm run dev`.
-if [ ! -d plugins/drawing-pad/node_modules ]; then
-	echo "plugins not set up; running npm run plugins:setup (needs network, ~15s)"
+# Verification scaffolding: every plugin with a package.json needs its own node_modules
+# before `npm run dev` (the same set scripts/setup-plugins.mjs installs).
+missing=
+for pkg in plugins/*/package.json; do
+	[ -d "${pkg%package.json}node_modules" ] || missing="$missing ${pkg%/package.json}"
+done
+if [ -n "$missing" ]; then
+	echo "plugins not set up (no node_modules in$missing); running npm run plugins:setup (needs network, ~15s)"
 	mkdir -p "$SKILL/.run"
 	npm run plugins:setup >"$SKILL/.run/plugins-setup.log" 2>&1 || { echo "plugins:setup failed; see $SKILL/.run/plugins-setup.log"; exit 1; }
 fi
