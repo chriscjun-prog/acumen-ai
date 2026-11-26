@@ -40,6 +40,15 @@ test("a plugin whose lines throw is skipped for that render, and other plugins' 
 	assert.match(String(warn.mock.calls[0]?.arguments[0]), /a-throws/);
 });
 
+test("a thrown value that cannot become a string still skips only that plugin", async t => {
+	const { host, plugin, enable } = fixture(t);
+	plugin("a-throws", `() => { throw Object.create(null); }`);
+	plugin("b-progress", `() => ({ accounting: "from b" })`);
+	await enable("a-throws", "b-progress");
+	t.mock.method(console, "warn", () => {});
+	assert.deepEqual(host.topicLines(CARDS), { accounting: "from b" });
+});
+
 test("a promise, a non-object or a throwing getter gives no lines from that plugin", async t => {
 	const { host, plugin, enable } = fixture(t);
 	plugin("a-async", `async () => ({ accounting: "late" })`);
