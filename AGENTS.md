@@ -8,6 +8,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+# Fresh worktrees
+
+A new worktree has no installed packages. Before any typecheck, lint, test or verify run, run `npm ci` and then `npm run plugins:setup` in it.
+
 # Who decides what
 
 The owner decides the product. You decide the implementation. Check `docs/acumen/DECISIONS.md`, `docs/acumen/BUILD-PLAN.md`, `GLOSSARY.md` and `docs/adr/` first: a question they already answer is not open, so don't ask it again.
