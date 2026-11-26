@@ -1,6 +1,6 @@
 ---
 name: verify-acumen
-description: Launch and drive the Acumen AI web app (this repo, package name learnharness, Next.js) in browser-only mode in a normal Chrome, not Electron, and capture screenshot and file evidence. Use when you must prove a UI change, shortcut, settings, sidebar, knowledge-graph, or scripted Practice turn works in the real running app.
+description: Launch and drive the Acumen AI web app (this repo, package name learnharness, Next.js) in browser-only mode in a normal Chrome, not Electron, and capture screenshot and file evidence. Use when you must prove a UI change, shortcut, settings, sidebar, knowledge-graph, scripted Practice turn, or Statement Flow works in the real running app.
 ---
 
 # Verify Acumen (browser-only, plain Chrome)
@@ -12,7 +12,7 @@ All paths are relative to the repo root (`/Users/chrisjun/Acumen AI/app`). Helpe
 ## What you can and cannot prove
 
 - **Provable with no model key:** home and composer gate, settings, keyboard shortcuts, sidebar sessions (search, filter, open, rename), the knowledge graph and Chains table, and hosted mode (`LH_HOSTED=1`). See [features/README.md](features/README.md).
-- **Provable on the scripted model:** a Practice turn end to end (pose, answer, conclude, recap) with `launch.sh --script`. The server answers every model call from a JSON script (`LH_SCRIPTED_MODEL`), free and the same every run. Write a new script under `scripts/model-scripts/` for another turn shape. See [features/practice-scripted.md](features/practice-scripted.md).
+- **Provable on the scripted model:** a Practice turn end to end (pose, answer, conclude, recap) and a Learn session that opens the Statement Flow, with `launch.sh --script`. The server answers every model call from a JSON script (`LH_SCRIPTED_MODEL`), free and the same every run. Write a new script under `scripts/model-scripts/` for another turn shape. See [features/practice-scripted.md](features/practice-scripted.md) and [features/statement-flow.md](features/statement-flow.md).
 - **Not provable here:** a real model's judgment, such as what it poses or how it grades. That needs a provider key and spends money. The launcher hides all env keys (`LH_IGNORE_ENV_KEYS=1`). Report such behavior as unverified. Do not fake a key.
 - The product is mid-rebrand from LearnHarness. The page title and UI still say "Learning Harness". Roadmap items in `docs/acumen/ROADMAP.md` (Topic cards, Recap, End session) do not exist yet. Do not look for them.
 
@@ -48,10 +48,10 @@ Read-only. Exit 0 means: the recorded wrapper is alive, the port is owned by a p
 Harness: `puppeteer-core` (already a dependency) driving `/Applications/Google Chrome.app` headless. Override with `CHROME_PATH`. One script covers every mapped feature:
 
 ```bash
-node .claude/skills/verify-acumen/scripts/drive.mjs <home|settings|shortcuts|sessions|graph|hosted|practice-scripted|all> --port 3010 [--out DIR]
+node .claude/skills/verify-acumen/scripts/drive.mjs <home|settings|shortcuts|sessions|graph|hosted|practice-scripted|statement-flow|all> --port 3010 [--out DIR]
 ```
 
-`all` runs every feature except `hosted` and `practice-scripted`. `hosted` needs an instance launched with `--hosted`, and `practice-scripted` needs one launched with `--script`. There is one instance per checkout, so run them one after the other. Each feature takes screenshots of the action and the result, asserts end state (DOM, `/api/*`, and files in the scratch data dir), prints `PASS`/`FAIL` lines, writes `result.json`, and exits 1 on any failure. The `sessions` feature renames a seeded chat, so relaunch (fresh seed) before repeating a full run.
+`all` runs every feature except `hosted`, `practice-scripted` and `statement-flow`. `hosted` needs an instance launched with `--hosted`, and `practice-scripted` and `statement-flow` each need one launched with `--script` and their own script. There is one instance per checkout, so run them one after the other. Each feature takes screenshots of the action and the result, asserts end state (DOM, `/api/*`, and files in the scratch data dir), prints `PASS`/`FAIL` lines, writes `result.json`, and exits 1 on any failure. The `sessions` feature renames a seeded chat, so relaunch (fresh seed) before repeating a full run.
 
 For ad-hoc checks write a throwaway script outside the repo that imports the helpers:
 
@@ -62,7 +62,7 @@ await goHome();
 ```
 
 Stable handles (all real, from the source):
-- `data-testid`: `new-session`, `new-session-practice`, `session-search`, `session-row`, `kind-filter-teach|practice|all`, `settings-entry`, `settings-dialog`, `settings-nav-<keys|agent|appearance|graph|keyboard|general|core-plugins>`, `settings-content`, `home-mode-teach|practice`, `setup-cta-keys`, `open-chain-table`, `chain-table`, `chain-table-search`, `chain-table-close`, `cheat-sheet`, `ctx-rename`, `ctx-delete`, `ctx-export-md`, `session-rename-input`, `problem-card`, `user-message`, `practice-dock`, `practice-thinking-field`, `practice-send`, `conclude-card`, `next-problem-button`.
+- `data-testid`: `new-session`, `new-session-practice`, `session-search`, `session-row`, `kind-filter-teach|practice|all`, `settings-entry`, `settings-dialog`, `settings-nav-<keys|agent|appearance|graph|keyboard|general|core-plugins>`, `settings-content`, `home-mode-teach|practice`, `setup-cta-keys`, `open-chain-table`, `chain-table`, `chain-table-search`, `chain-table-close`, `cheat-sheet`, `ctx-rename`, `ctx-delete`, `ctx-export-md`, `session-rename-input`, `problem-card`, `user-message`, `practice-dock`, `practice-thinking-field`, `practice-send`, `conclude-card`, `next-problem-button`, `composer` (the session composer), `plugin-ib-charts`, `statement-flow`, `statement-flow-step`, `statement-flow-event`, `statement-flow-previous`, `statement-flow-next`, `statement-flow-show-all`, `statement-flow-balance`.
 - ARIA: `input[aria-label="Search sessions"]`, `div[aria-label="What do you want to learn?"]` (the composer; `What do you want to practice?` in Practice mode), `[aria-label="Open sidebar"]` (its `aria-hidden` is `"false"` only when the sidebar is collapsed).
 - Routes: `/` (graph home), `/chat/new`, `/chat/<id>`, `/settings`. Session open is a client navigation: wait for `location.pathname` to start with `/chat/`. First compile can take 30+ seconds.
 - Keys: `Ctrl+,` settings, `Ctrl+B` sidebar, `Ctrl+G` graph, `?` cheat sheet (blur the composer first, it autofocuses). The app accepts Ctrl or Cmd on every platform.

@@ -2,7 +2,7 @@
 // Drive the Acumen (learnharness) web UI in a normal Chrome via puppeteer-core.
 //   node .claude/skills/verify-acumen/scripts/drive.mjs <feature|all> [--port 3010] [--out DIR]
 // Features: home settings shortcuts sessions graph, plus hosted (--hosted instance)
-// and practice-scripted (--script instance), which `all` skips.
+// and practice-scripted and statement-flow (--script instance), which `all` skips.
 // Each feature screenshots the action and the resulting state, asserts an
 // observable end state (DOM text, API, and files in the scratch data dir),
 // and writes <out>/<feature>/result.json. Exit code 1 if any assertion fails.
@@ -216,6 +216,129 @@ const features = {
 		t.ok((await api(base, `/api/chats/${chatId}`)).turnInFlight === false, "past the end of the script the error text renders and the turn ends");
 	},
 
+	// Statement Flow on the scripted model (launch.sh --script model-scripts/statement-flow.json):
+	// a Learn session hands off to the teacher, whose replies open the Statement Flow one
+	// Accounting Event per check. The student steps through it and shows every line.
+	// It uses up the script, so relaunch before repeating it.
+	async "statement-flow"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const scriptFile = path.join(dataDir, "..", "script.json");
+		t.ok(fs.existsSync(scriptFile), "instance was launched with --script");
+		if (!fs.existsSync(scriptFile)) return;
+		const texts = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps.map((s) => s.content.find((b) => b.type === "text")?.text ?? "");
+		const fence = /```statement-flow\n([\s\S]*?)\n```/;
+		const lessons = texts.filter((s) => fence.test(s));
+		const checks = lessons.map((s) => s.split("```").at(-1).trim());
+		const wrapUp = texts.at(-1);
+		t.ok(lessons.length === 2 && JSON.parse(lessons[1].match(fence)[1]).events.length === 2, "script has the statement-flow shape (two lesson steps, the second a two-event Scenario)");
+		if (lessons.length !== 2) return;
+
+		const catalog = await api(base, "/api/plugins");
+		const info = catalog.plugins.find((p) => p.id === "ib-charts");
+		t.ok(info?.origin === "core" && info.enabled === true && info.status === "active", `GET /api/plugins: ib-charts is a core plugin, enabled and active (${info?.status})`);
+		await ctx.goHome();
+		await chord(page, ",");
+		await page.waitForSelector('[data-testid="settings-dialog"]', { timeout: 15000 });
+		await domClick(page, '[data-testid="settings-nav-core-plugins"]');
+		await page.waitForSelector('[data-testid="plugin-ib-charts"]', { timeout: 10000 });
+		await page.evaluate(() => document.querySelector('[data-testid="plugin-ib-charts"]').scrollIntoView({ block: "center" }));
+		await W(500);
+		await t.shot("1-core-plugins-ib-charts");
+		const row = await text(page, '[data-testid="plugin-ib-charts"]');
+		t.ok(/IB charts/.test(row) && /\bEnabled\b/.test(row), `Core plugins lists "IB charts ... Enabled" (${JSON.stringify(row.split("\n").slice(0, 2))})`);
+		await page.keyboard.press("Escape");
+		await page.waitForFunction(() => !document.querySelector('[data-testid="settings-dialog"]'), { timeout: 5000 });
+
+		const flows = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="statement-flow"]')].map((root) => ({
+			step: root.querySelector('[data-testid="statement-flow-step"]')?.textContent,
+			event: root.querySelector('[data-testid="statement-flow-event"]')?.textContent,
+			balance: root.querySelector('[data-testid="statement-flow-balance"]')?.textContent,
+			buttons: [...root.querySelectorAll("button")].map((b) => b.textContent + (b.disabled ? " (disabled)" : "")),
+			rows: [...root.querySelectorAll("tr[data-line]")].map((tr) => [tr.dataset.line, ...[...tr.querySelectorAll("td")].map((td) => td.textContent + ("changed" in td.dataset ? "*" : ""))].join(" ")),
+		})));
+		const show = async (i) => {
+			await page.evaluate((n) => document.querySelectorAll('[data-testid="statement-flow"]')[n].scrollIntoView({ block: "start" }), i);
+			await W(400);
+		};
+		const click = (i, testid) => page.evaluate((n, id) => document.querySelectorAll('[data-testid="statement-flow"]')[n].querySelector(`[data-testid="${id}"]`).click(), i, testid);
+		const waitFor = (s) => page.waitForFunction((x) => document.body.innerText.includes(x) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, s);
+		const alerts = () => page.evaluate(() => [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent).filter((a) => a.includes("statement-flow")));
+
+		const before = await chatsOf(base);
+		await domClick(page, '[data-testid="home-mode-teach"]');
+		await page.click('div[aria-label="What do you want to learn?"]');
+		await page.keyboard.type("verify: debt-funded capex through the three statements");
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
+		const chatId = new URL(page.url()).pathname.split("/").pop();
+		const settled = async () => {
+			for (let i = 0; i < 60 && (await api(base, `/api/chats/${chatId}`)).turnInFlight; i++) await W(500);
+			await W(800);
+		};
+		await waitFor(checks[0]);
+		await settled();
+		const unused = !(await text(page)).includes("Scripted model error");
+		t.ok(unused, "the script still has its steps (it is used up after one run; relaunch to replay it)");
+		if (!unused) return;
+		const after = await chatsOf(base);
+		t.ok(after.length === before.length + 1 && after.find((c) => c.id === chatId)?.kind !== "practice", `GET /api/chats lists one new Learn session (${before.length} -> ${after.length})`);
+		await show(0);
+		await t.shot("2-step-1-of-1");
+		let [first, second] = await flows();
+		t.ok(first?.step === "Statement Flow · Step 1 of 1 · Tax rate 25%" && first.event === "Debt issued: 100 in year 1", `the teacher's first reply opens the Statement Flow on its one event (${first?.step} / ${first?.event})`);
+		t.ok(!second, "one Statement Flow before the first check");
+		t.ok(JSON.stringify(first.rows) === JSON.stringify(["income.net-income 0", "cashFlow.debt-issued +100*", "cashFlow.financing +100*", "cashFlow.net-change-in-cash +100*", "balance.cash +100*", "balance.total-assets +100*", "balance.debt +100*", "balance.total-liabilities +100*", "balance.total-liabilities-and-equity +100*"]), `only changed lines and key totals show, changed ones marked (${first.rows.join(", ")})`);
+		t.ok(/^The balance sheet balances/.test(first.balance), "the balance sheet visibly balances");
+		t.ok(JSON.stringify(first.buttons) === JSON.stringify(["Show all lines"]), `a one-event Scenario has no step buttons (${first.buttons.join(", ")})`);
+		t.ok((await text(page)).includes(checks[0]), "the check question follows the Statement Flow");
+
+		await page.click('[data-testid="composer"] [contenteditable]');
+		await page.keyboard.type("verify answer: cash and debt both rise by 100");
+		await page.keyboard.press("Enter");
+		await waitFor(checks[1]);
+		await settled();
+		await show(1);
+		await t.shot("3-step-2-of-2");
+		[first, second] = await flows();
+		t.ok(first?.step === "Statement Flow · Step 1 of 1 · Tax rate 25%", "the first Statement Flow still shows only its one event");
+		t.ok(second?.step === "Statement Flow · Step 2 of 2 · Tax rate 25%" && second.event === "Capex: 100 in year 1", `after the answer, the next reply adds one event and opens on it (${second?.step} / ${second?.event})`);
+		t.ok(JSON.stringify(second.rows) === JSON.stringify(["income.net-income 0", "cashFlow.capex -100*", "cashFlow.investing -100*", "cashFlow.net-change-in-cash 0*", "balance.cash 0*", "balance.ppe +100*", "balance.total-assets +100", "balance.total-liabilities-and-equity +100"]), `unchanged lines hide; unchanged key totals show unmarked (${second.rows.join(", ")})`);
+		t.ok(JSON.stringify(second.buttons) === JSON.stringify(["Previous", "Next (disabled)", "Show all lines"]), `Previous is on, Next is off at the last event (${second.buttons.join(", ")})`);
+
+		await click(1, "statement-flow-previous");
+		await W(300);
+		await show(1);
+		await t.shot("4-step-1-of-2");
+		second = (await flows())[1];
+		t.ok(second.step === "Statement Flow · Step 1 of 2 · Tax rate 25%" && second.event === "Debt issued: 100 in year 1", `Previous steps back one event (${second.step} / ${second.event})`);
+		t.ok(!second.rows.some((r) => r.startsWith("cashFlow.capex")), "a later event's lines do not show before its step");
+		await click(1, "statement-flow-next");
+		await click(1, "statement-flow-show-all");
+		await W(300);
+		await show(1);
+		await t.shot("5-show-all-lines");
+		second = (await flows())[1];
+		t.ok(second.step === "Statement Flow · Step 2 of 2 · Tax rate 25%" && second.rows.length === 33, `Next returns to the last event, and Show all lines shows all 33 lines (${second.rows.length})`);
+		t.ok(second.rows.includes("balance.debt +100") && second.rows.includes("income.revenue 0"), "Show all lines reveals unchanged lines, unmarked");
+		t.ok(!(await alerts()).length, "no Statement Flow fell back to its raw source");
+
+		await page.click('[data-testid="composer"] [contenteditable]');
+		await page.keyboard.type("verify answer: cash went down and PP&E went up by the same 100");
+		await page.keyboard.press("Enter");
+		await waitFor(wrapUp);
+		await settled();
+		await page.evaluate((s) => [...document.querySelectorAll("p")].find((p) => p.textContent.includes(s))?.scrollIntoView({ block: "center" }), wrapUp);
+		await W(400);
+		await t.shot("6-wrap-up");
+		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
+		const record = JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${chatId}.json`), "utf8"));
+		t.ok(record.settings?.model?.provider === "scripted", `chats/${chatId}.json is stamped with the scripted model`);
+		const handoff = record.messages.findIndex((m) => m.role === "toolResult" && m.toolName === "probe_done" && !m.isError);
+		const opened = record.messages.flatMap((m, i) => (m.role === "assistant" ? m.content.filter((c) => c.type === "text" && fence.test(c.text)).map((c) => ({ i, events: JSON.parse(c.text.match(fence)[1]).events.length })) : []));
+		t.ok(handoff >= 0 && opened.length === 2 && opened.every((o) => o.i > handoff), "both Statement Flows come from the teacher, after the probe hands off");
+		t.ok(JSON.stringify(opened.map((o) => o.events)) === "[1,2]", "each reply adds one Accounting Event to the Scenario so far");
+	},
+
 	// Settings dialog via Mod+, ; every nav tab renders content.
 	async settings(ctx, t) {
 		const { page } = ctx;
@@ -401,9 +524,9 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	// `hosted` and `practice-scripted` need their own instance (--hosted, --script);
+	// `hosted`, `practice-scripted` and `statement-flow` need their own instance (--hosted, --script);
 	// `all` covers the normal (local dev) instance.
-	for (const f of name === "all" ? Object.keys(features).filter((f) => f !== "hosted" && f !== "practice-scripted") : [name]) {
+	for (const f of name === "all" ? Object.keys(features).filter((f) => f !== "hosted" && f !== "practice-scripted" && f !== "statement-flow") : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });
 		const checks = [];

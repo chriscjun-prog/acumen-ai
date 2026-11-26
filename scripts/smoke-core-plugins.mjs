@@ -19,7 +19,7 @@ function hashes(root) {
 	walk(root); return result;
 }
 // Mirrors `enabledByDefault` in src/server/plugins.ts.
-const ENABLED_BY_DEFAULT = new Set(["ib"]);
+const ENABLED_BY_DEFAULT = new Set(["ib", "ib-charts"]);
 export async function verifyCorePlugins({ root, standalone, dataDirectory, url }) {
 	const ids = readCoreCatalog(root), code = path.join(standalone, "core-plugins"), before = hashes(code);
 	const request = async (route, body) => {
