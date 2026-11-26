@@ -438,12 +438,35 @@ describe("plugin host APIs", () => {
 		const f = fixture({ activate(context) { ctx = context; } });
 		f.manager.reconcile([info()]); await tick();
 		assert.equal(ctx.app.pathname(), "/chat/existing");
-		ctx.app.openSession("a/b"); ctx.app.openView("a/b"); ctx.app.openHome();
-		ctx.app.openNewSession({ topic: "lbo", goal: "teach me LBO returns & IRR?" }); ctx.app.openNewSession();
-		assert.deepEqual(f.navigations, ["/chat/a%2Fb", "/plugins/fixture/a%2Fb", "/", "/chat/new?topic=lbo&goal=teach+me+LBO+returns+%26+IRR%3F", "/chat/new"]);
+		ctx.app.openSession("a/b"); ctx.app.openView("a/b"); ctx.app.openHome(); ctx.app.openNewSession({ topic: "lbo" });
+		assert.deepEqual(f.navigations, ["/chat/a%2Fb", "/plugins/fixture/a%2Fb", "/", "/chat/new?topic=lbo"]);
 		assert.equal(pluginViewPath("fixture", "overview"), "/plugins/fixture/overview");
 		assert.equal(pluginAssetUrl(info(), "main.js"), "/api/plugins/fixture/assets/main.js?revision=restart-1");
 		f.manager.dispose();
+	});
+
+	it("a new draft's goal travels in session storage, never in the URL, and a failed handover stays put", async () => {
+		const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+		const stored = new Map<string, string>();
+		const storage = { setItem: (k: string, v: string) => { stored.set(k, v); }, getItem: (k: string) => stored.get(k) ?? null, removeItem: (k: string) => { stored.delete(k); } };
+		Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: storage });
+		try {
+			let ctx!: PluginFrontendContext;
+			const f = fixture({ activate(context) { ctx = context; } });
+			f.manager.reconcile([info()]); await tick();
+			const goal = "Walk me through this LBO case & its returns?\n".repeat(2000);
+			ctx.app.openNewSession({ topic: "lbo", goal });
+			assert.equal(f.navigations.length, 1);
+			assert.match(f.navigations[0]!, /^\/chat\/new\?topic=lbo&draft=[\w-]{8,64}$/, "only an opaque draft ID rides the URL");
+			assert.deepEqual([...stored.values()], [goal]);
+			Object.defineProperty(globalThis, "sessionStorage", { configurable: true, get() { throw new Error("storage blocked"); } });
+			assert.throws(() => ctx.app.openNewSession({ topic: "lbo", goal }), /goal/);
+			assert.equal(f.navigations.length, 1, "no navigation when the goal can't be handed over");
+			f.manager.dispose();
+		} finally {
+			if (original) Object.defineProperty(globalThis, "sessionStorage", original);
+			else Reflect.deleteProperty(globalThis, "sessionStorage");
+		}
 	});
 });
 

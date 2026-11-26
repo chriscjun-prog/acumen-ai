@@ -122,4 +122,18 @@ describe("the IB plugin's off-topic check", () => {
 		await assert.rejects(offer(tools, "untagged", "lbo"), /no Topic/);
 		await assert.rejects(offer(tools, "unstated", "lbo"), /not stated a goal/);
 	});
+
+	it("a goal made concrete through ask_user_question carries its answers, but not quiz answers", async () => {
+		const said = (text: string) => ({ role: "user", content: text, timestamp: 0 }) as ChatRecord["messages"][number];
+		const answered = (toolName: string, details: unknown) => ({ role: "toolResult", toolName, toolCallId: toolName, content: [], details, isError: false, timestamp: 0 }) as unknown as ChatRecord["messages"][number];
+		const { tools } = activate({
+			clarified: { topic: "accounting" as TopicId, messages: [
+				said("Help me prepare"),
+				answered("ask_user_question", { kind: "ask", answers: [{ index: 2, label: "LBO returns" }], other: "mostly IRR", dontKnow: false }),
+				answered("quiz", { kind: "quiz", answers: [{ index: 1, label: "Debt paydown" }], dontKnow: false }),
+			] },
+		});
+		const result = await offer(tools, "clarified", "lbo");
+		assert.equal((result.details as { goal: string }).goal, "Help me prepare\nLBO returns\nmostly IRR");
+	});
 });
