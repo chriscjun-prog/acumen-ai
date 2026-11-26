@@ -714,6 +714,7 @@ export interface PluginFrontendContext {
         openNewSession(options?: {
             topic?: string;
             goal?: string;
+            propositions?: readonly string[];
         }): void;
         openHome(): void;
         openView(id: string): void;
@@ -1097,6 +1098,7 @@ app: {
     openNewSession(options?: {
         topic?: string;
         goal?: string;
+        propositions?: readonly string[];
     }): void;
     openHome(): void;
     openView(id: string): void;
@@ -1134,18 +1136,21 @@ Navigate to the new Learn session draft, scoped to a Topic ID from
 content/topics.json and with its goal box filled in. The learner sends it;
 this does not create or run a session. An unknown Topic opens an unscoped draft.
 The goal travels in this tab's session storage, never the URL; when storage
-refuses it, this throws and does not navigate.
+refuses it, this throws and does not navigate. `propositions` are Knowledge
+Graph proposition IDs the session starts with attached, so the Prober starts
+at them; they ride the URL, and IDs not in the graph are dropped.
 
 ```ts
 openNewSession(options?: {
     topic?: string;
     goal?: string;
+    propositions?: readonly string[];
 }): void;
 ```
 
 | Parameter | Type |
 | --- | --- |
-| `options?` | `{             topic?: string;             goal?: string;         }` |
+| `options?` | `{             topic?: string;             goal?: string;             propositions?: readonly string[];         }` |
 
 **Returns:** `void`.
 

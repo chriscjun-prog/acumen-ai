@@ -56,7 +56,8 @@ export async function startDraftSession(
 	return starter.start(
 		{
 			title: t,
-			...(mode === "practice" ? { kind: "practice" as const, ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) } : {}),
+			...(mode === "practice" ? { kind: "practice" as const } : {}),
+			...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}),
 			...(topic ? { topic: topic.id } : {}),
 		},
 		fetchLike,
@@ -193,7 +194,9 @@ export function DraftShell({
 											: mode === "practice"
 											? "Pick nodes from your knowledge graph, describe what you want to practice, or bring your own problem."
 											: topic
-												? `Type a goal, or press Enter to cover all of ${topic.label}.`
+												? picks.length > 0
+													? `Type a goal, or press Enter to start with the ${picks.length} attached ${picks.length === 1 ? "idea" : "ideas"}.`
+													: `Type a goal, or press Enter to cover all of ${topic.label}.`
 												: "The teacher will open by probing what you already know."
 									}
 								/>
@@ -251,13 +254,14 @@ export function DraftShell({
 	);
 }
 
-export function NewSession({ initialConfigured, mode = "teach", topic, draft, topicSessions }: {
+export function NewSession({ initialConfigured, mode = "teach", topic, draft, topicSessions, attached = [] }: {
 	initialConfigured: boolean;
 	mode?: "teach" | "practice";
 	topic?: Topic;
 	draft?: string;
 	/** Pick ideas: the Topic's session ids. The picker then lists only the ideas they taught. */
 	topicSessions?: readonly string[];
+	attached?: DraftPick[];
 }) {
 	const router = useRouter();
 	const [text, setText] = useState("");
@@ -283,8 +287,8 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, to
 	// THE PICK BAR (owner round 10): the draft's lifted pick set + the
 	// snapshot the standalone chain-table picker reads. Lazy — the graph
 	// is fetched on FIRST open only, then reused.
-	const [picks, setPicks] = useState<DraftPick[]>([]);
-	const picksRef = useRef<DraftPick[]>([]);
+	const [picks, setPicks] = useState<DraftPick[]>(attached);
+	const picksRef = useRef<DraftPick[]>(attached);
 	const applyPicks = (next: DraftPick[]) => {
 		picksRef.current = next;
 		setPicks(next);
@@ -329,7 +333,7 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, to
 		startingRef.current = true;
 		setBusy(true);
 		setStartError(false);
-		void startDraftSession(draft, fetch, mode === "practice" ? "practice" : undefined, mode === "practice" ? picksRef.current : undefined,
+		void startDraftSession(draft, fetch, mode === "practice" ? "practice" : undefined, picksRef.current,
 			starterRef.current, JSON.stringify(catalog?.slots.strong), topic)
 			.then((target) => {
 				if (target) router.push(target);

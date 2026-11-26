@@ -68,3 +68,8 @@ misses into Solid, Learn next and Careless, schedules its next return (1, 3, 7, 
 21 days; a miss resets to 1; solid twice in a row retires it), and ends the session.
 A session's Recap is written once: a second call returns the stored Recap. The
 frontend renders the Recap card in the transcript.
+
+Under Learn next, **Learn these** (`src/learn-these.ts`) opens a Learn draft in the
+session's Topic with the Learn next Ideas: each proposition is attached to the session,
+and a written label, which has no proposition, goes into the goal. Free for all has no
+session Topic, so its Learn next is grouped by Topic with one button each.

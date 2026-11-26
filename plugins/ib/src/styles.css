@@ -28,6 +28,18 @@
 .ib-recap-item {
   margin: 2px 0;
 }
+.ib-recap-topic + .ib-recap-topic {
+  margin-top: 8px;
+}
+.ib-recap-topic-heading {
+  margin: 6px 0 2px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.ib-recap-learn {
+  display: inline-block;
+  margin-top: 6px;
+}
 .ib-recap-note,
 .ib-recap-status {
   margin: 10px 0 0;

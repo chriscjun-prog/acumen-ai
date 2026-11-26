@@ -35,6 +35,7 @@ The maintained source for verifying user-facing behavior of the Acumen web app i
 - [Question Bank draws, numeric checks and Pick ideas](./bank-practice.md) covers `bank_questions` drawing a due item first and skipping a solid Idea, `check_numeric` grading a wrong and a right answer in code, and Pick ideas listing only what Accounting's sessions taught. Needs a `--seed bank --script bank-practice.json` instance; `all` skips it.
 - [Topic home](./topics.md) covers the nine Topic cards and Free for all, a Practice and an empty-goal Learn session tagged `accounting`, and the sidebar's Topic groups. Needs a `--script topics.json` instance; `all` skips it.
 - [Off-topic goals and Switch](./off-topic-switch.md) covers the Prober's Switch card for an LBO goal typed into Accounting, Stay, and Switch carrying the goal to a new LBO Learn session. Needs a `--script off-topic-switch.json` instance; `all` skips it.
+- [Learn these](./learn-these.md) covers the Recap's Learn these: one button in a Topic session and one per Topic in Free for all, the Learn draft with the propositions attached and labels in the goal, and the Learn session whose first message attaches them for the Prober, whose graph reads stay taught-only. Needs a `--seed curriculum --script learn-these.json` instance; `all` skips it.
 - [Dictation key terms](./dictation-key-terms.md) covers the Deepgram socket URL carrying the session Topic's key terms, or the combined list with no Topic, read from the network log. Needs a `--script dictation-key-terms.json` instance; `all` skips it.
 
 ## Not covered
