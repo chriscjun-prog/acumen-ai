@@ -91,12 +91,14 @@ export function labelScale(label: string): number | null {
 }
 
 /**
- * The values `given` can mean in the label's scale. A written scale converts
- * when the label has one too. When the label has none, the answer may be in
- * the question's units, in plain units, or in millions.
+ * The values `given` can mean for `answer`, in its label's scale. A written
+ * scale converts when the label has one too. When the label has none, the
+ * answer may be in the question's units, in plain units, or in millions. A
+ * bare number for a percent may be a decimal fraction.
  */
-function readings(given: StatedNumber, scale: number | null): number[] {
-	if (given.scale === null) return [given.value];
+function readings(given: StatedNumber, answer: NumericAnswer): number[] {
+	const scale = labelScale(answer.label);
+	if (given.scale === null) return answer.unit === "%" && given.unit === null && given.text.includes(".") ? [given.value, given.value * 100] : [given.value];
 	if (scale !== null) return [given.value * given.scale / scale];
 	const absolute = given.value * given.scale;
 	return [given.value, absolute, absolute / 1e6];
@@ -106,11 +108,10 @@ const within = (value: number, answer: NumericAnswer) =>
 	Math.abs(value - answer.value) <= answer.tolerance + 1e-9 * Math.max(1, Math.abs(answer.value));
 
 function mark(answer: NumericAnswer, stated: readonly StatedNumber[]): NumericMark {
-	const scale = labelScale(answer.label);
 	let sign: StatedNumber | undefined, nearest: StatedNumber | undefined, gap = Infinity;
 	for (const given of stated) {
 		if (given.unit !== null && given.unit !== answer.unit) continue;
-		for (const value of readings(given, scale)) {
+		for (const value of readings(given, answer)) {
 			if (within(value, answer)) return { status: "correct", given };
 			if (!sign && answer.value !== 0 && within(-value, answer)) sign = given;
 			if (Math.abs(value - answer.value) < gap) { gap = Math.abs(value - answer.value); nearest = given; }

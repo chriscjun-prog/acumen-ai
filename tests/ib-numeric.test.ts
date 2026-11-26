@@ -188,7 +188,8 @@ describe("the Question Bank", { skip: process.env.LH_CONTENT_DIR ? false : "set 
 	it("grades every non-zero percent written as a decimal fraction correct", () => {
 		const percents = values().filter(value => value.unit === "%" && value.value !== 0);
 		assert.ok(percents.length >= 200, `${percents.length} percents`);
-		assert.deepEqual(failing(percents, value => String(+(value.value / 100).toFixed(10))), []);
+		const decimal = (value: NumericAnswer) => { const text = String(+(value.value / 100).toFixed(10)); return text.includes(".") ? text : `${text}.0`; };
+		assert.deepEqual(failing(percents, decimal), []);
 	});
 
 	it("grades every value whose label states a scale correct when written in full digits", () => {
