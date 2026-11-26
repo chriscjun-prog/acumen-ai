@@ -207,17 +207,24 @@ describe("the check_numeric tool", () => {
 
 	it("grades the learner's latest answer in code", async () => {
 		const result = await run(bankTools(host(session("Cash is up 9", "NI down 7.50 and cash up 2.5")), testBank, context), CHECK_NUMERIC, { item: "acc-0002" });
-		assert.match(result.content[0].text, /^Code checked the learner's latest answer against acc-0002: 2 of 2 correct\./);
-		assert.deepEqual((result.details.results as { status: string; given: string }[]).map(r => [r.status, r.given]), [["correct", "7.50"], ["correct", "2.5"]]);
+		assert.match(result.content[0].text, /^Code checked the learner's latest answer against acc-0002: 2 of 2 correct\.\n- Change in net income \(\$\): correct \(they gave "7\.50"\)\.\n- Net change in cash \(\$\): correct \(they gave "2\.5"\)\./);
+		assert.deepEqual(result.details.results, [{ label: "Change in net income ($)", status: "correct" }, { label: "Net change in cash ($)", status: "correct" }]);
 	});
 
 	it("names a wrong number, a sign miss and a missing value", async () => {
 		const wrong = await run(bankTools(host(session("NI goes up by 7.5")), testBank, context), CHECK_NUMERIC, { item: "acc-0002" });
 		assert.match(wrong.content[0].text, /0 of 2 correct/);
 		assert.match(wrong.content[0].text, /- Change in net income \(\$\): right size, but the direction is opposite or not stated \(they gave "7\.5"\)/);
-		assert.match(wrong.content[0].text, /- Net change in cash \(\$\): wrong \(the nearest number they gave is "7\.5"\)/);
+		assert.match(wrong.content[0].text, /- Net change in cash \(\$\): wrong \(they gave "7\.5"\)/);
 		const missing = await run(bankTools(host(session("I think net income falls.")), testBank, context), CHECK_NUMERIC, { item: "acc-0002" });
 		assert.match(missing.content[0].text, /- Change in net income \(\$\): missing/);
+	});
+
+	it("asks the Practitioner to confirm a final answer it cannot tell apart, without naming the right one to the learner", async () => {
+		const answer = session("NI down 7.50, or maybe down 10. Cash up 2.5");
+		const result = await run(bankTools(host(answer), testBank, context), CHECK_NUMERIC, { item: "acc-0002" });
+		assert.match(result.content[0].text, /- Change in net income \(\$\): unclear\. "7\.50" matches, but they later gave "10", which may be their final answer\. Ask which number is their answer, without saying which one is right/);
+		assert.deepEqual(result.details.results, [{ label: "Change in net income ($)", status: "unclear" }, { label: "Net change in cash ($)", status: "correct" }]);
 	});
 
 	it("reads a plain message when it is the latest answer", async () => {

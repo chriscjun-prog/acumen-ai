@@ -10,14 +10,19 @@ export interface StatedNumber {
 	/** The text gives the sign: a minus or plus, a direction word such as "down", or a phrase such as "no change". */
 	readonly signed: boolean;
 	readonly text: string;
+	/** Where the number starts and ends in the answer. */
+	readonly at: number;
+	readonly end: number;
 }
 
 export type NumericMark =
 	| { readonly status: "correct"; readonly given: StatedNumber }
 	/** The size is right, but the direction is opposite or not stated. */
 	| { readonly status: "sign"; readonly given: StatedNumber }
-	/** The nearest number with a fitting unit, outside the tolerance. */
+	/** Their final answer for the value, or the nearest number with a fitting unit when they state none for it. */
 	| { readonly status: "wrong"; readonly given: StatedNumber }
+	/** `given` matches, but `later` may be their final answer for the value. */
+	| { readonly status: "unclear"; readonly given: StatedNumber; readonly later: StatedNumber }
 	| { readonly status: "missing" };
 
 export interface NumericResult { readonly answer: NumericAnswer; readonly mark: NumericMark }
@@ -55,7 +60,7 @@ function unitOf(written: string | undefined, dollar: boolean): StatedNumber["uni
 
 /** Every number `text` states, in order of appearance, with its unit, scale and sign as written. */
 export function readNumbers(text: string): StatedNumber[] {
-	const found: { at: number; number: StatedNumber }[] = [];
+	const found: StatedNumber[] = [];
 	for (const match of text.matchAll(NUMBER)) {
 		const [whole, sign, dollar, innerSign, digits, scaleWord, unitWord] = match;
 		// Part of a word, ID or range, such as "Q4", "acc-0003" or "2024-2025".
@@ -64,18 +69,20 @@ export function readNumbers(text: string): StatedNumber[] {
 		const minus = Boolean(sign && sign.trim() !== "+") || Boolean(innerSign);
 		const direction = sign || innerSign ? null : DIRECTION_AFTER.exec(after) ?? DIRECTION_BEFORE.exec(before);
 		const magnitude = Number(digits!.replace(/,/g, ""));
-		found.push({ at: match.index, number: {
+		found.push({
 			value: minus || direction?.[1] ? -magnitude : magnitude,
 			unit: unitOf(unitWord, Boolean(dollar)),
 			scale: scaleWord ? SCALES.find(([pattern]) => pattern.test(scaleWord))![1] : null,
 			signed: Boolean(sign || innerSign || direction),
 			text: whole.trim(),
-		} });
+			at: match.index,
+			end: match.index + whole.trimEnd().length,
+		});
 	}
 	for (const [pattern, value, unit] of VALUES_WITHOUT_DIGITS) {
-		for (const match of text.matchAll(pattern)) found.push({ at: match.index, number: { value, unit, scale: null, signed: true, text: match[0] } });
+		for (const match of text.matchAll(pattern)) found.push({ value, unit, scale: null, signed: true, text: match[0], at: match.index, end: match.index + match[0].length });
 	}
-	return found.sort((a, b) => a.at - b.at).map(f => f.number);
+	return found.sort((a, b) => a.at - b.at);
 }
 
 /** The scale a label states for its value: "($M)" is millions, "($)" is plain dollars. Null when it states none. */
@@ -110,27 +117,130 @@ function readings(given: StatedNumber, answer: NumericAnswer, millions: boolean)
 
 const within = (value: number, answer: NumericAnswer) =>
 	Math.abs(value - answer.value) <= answer.tolerance + 1e-9 * Math.max(1, Math.abs(answer.value));
+const fits = (given: StatedNumber, answer: NumericAnswer) => given.unit === null || given.unit === answer.unit;
 
-function mark(answer: NumericAnswer, stated: readonly StatedNumber[], millions: boolean): NumericMark {
+/** The value a clause's subject is not: "EBIT = 200" when the item asks for EBITDA. */
+const OTHER = -1;
+
+/** A number read in its clause. */
+interface Said {
+	readonly number: StatedNumber;
+	/** An input to arithmetic: the 600 in "1,000 - 600 = 400". */
+	readonly operand: boolean;
+	/** Names a number rather than states one: "the 600", "Year 5", or a number in parentheses. */
+	readonly aside: boolean;
+	/** Offered as an alternative or a correction: "or maybe 600", "actually 600". */
+	readonly hedged: boolean;
+	/** The value its clause states it for, null when the clause names none, or OTHER when its subject is another quantity. */
+	readonly owner: number | null;
+}
+
+const OPERATOR_AFTER = /^\s*\)*\s*(?:[-−–+×*/÷]|x(?=\s*[\d$(.])|(?:plus|minus|less|times|divided\s+by|multiplied\s+by)\b)/i;
+const OPERATOR_BEFORE = /(?:[-−–+×*/÷]|\bx|\b(?:plus|minus|less|times|divided\s+by|multiplied\s+by))\s*\(*\s*$/i;
+const NAMING = /(?:\bthe|\b(?:year|yr|quarter|month|week|day|part|step|follow-up|round|tranche|scenario|case|stage|phase|section|tier|company))\s*$/i;
+/** Where a clause starts: the end of a sentence, line or phrase, or a linking word. */
+const CLAUSE_START = /[.;!?](?=\s|$)|\n|,(?=\s)|\b(?:then|so|but|therefore|thus|hence|whereas|while|or)\b/gi;
+const HEDGE = /\b(?:or|maybe|perhaps|actually|wait|instead|rather|would|could|might)\b/i;
+/** Where a clause's subject ends: "EBITDA = ...", "Tax: ...", "net income is ...". */
+const SUBJECT_END = /=|:|≈|\b(?:is|are|was|were|equals?)\b/i;
+const GENERIC = new Set(["a", "an", "the", "of", "in", "on", "to", "for", "from", "at", "by", "and", "or", "per", "as", "with", "each", "change", "net", "new", "total", "implied", "pro", "forma", "value", "year", "after", "before"]);
+const NO_SUBJECT = new Set(["answer", "final", "result", "it", "its", "this", "that", "which", "there", "here", "i", "we", "you", "my", "our", "your", "number"]);
+const ALIASES: Readonly<Record<string, string>> = { ev: "enterprise", tev: "enterprise", ni: "income", fcf: "free", lfcf: "levered", ufcf: "unlevered" };
+const stems = (text: string) => (text.toLowerCase().match(/[a-z][a-z&]+/g) ?? [])
+	.map(word => ALIASES[word] ?? word)
+	.map(word => (word.length > 4 ? word.replace(/s$/, "") : word).slice(0, 6));
+const inParentheses = (before: string) => (before.match(/\(/g)?.length ?? 0) > (before.match(/\)/g)?.length ?? 0);
+
+interface LabelWords {
+	/** Every word of every label. */
+	readonly all: ReadonlySet<string>;
+	/** Per value, the words of its label that no other label of the item has. */
+	readonly own: readonly ReadonlySet<string>[];
+}
+
+function labelWords(answers: NumericAnswers): LabelWords {
+	const words = answers.map(a => new Set(stems(a.label.replace(/\([^)]*\)/g, " ")).filter(w => !GENERIC.has(w))));
+	return {
+		all: new Set(words.flatMap(set => [...set])),
+		own: words.map((set, i) => new Set([...set].filter(w => !words.some((other, j) => j !== i && other.has(w))))),
+	};
+}
+
+/** The value a clause states its number for: the one its subject names, else the first it names at all. */
+function ownerOf(clause: string, names: LabelWords): number | null {
+	const end = SUBJECT_END.exec(clause);
+	const subject = end ? stems(clause.slice(0, end.index)).filter(w => !GENERIC.has(w) && !NO_SUBJECT.has(w)) : [];
+	if (subject.length && !subject.some(w => names.all.has(w))) return OTHER;
+	const words = subject.length ? subject : stems(clause);
+	let owner: number | null = null, first = Infinity;
+	for (const [i, own] of names.own.entries()) {
+		const at = words.findIndex(w => own.has(w));
+		if (at !== -1 && at < first) { first = at; owner = i; }
+	}
+	return owner;
+}
+
+function inContext(text: string, numbers: readonly StatedNumber[], answers: NumericAnswers): Said[] {
+	const names = labelWords(answers);
+	const said: Said[] = [];
+	for (const [k, number] of numbers.entries()) {
+		const before = text.slice(0, number.at);
+		const binarySign = /^[-−–+]/.test(number.text) && k > 0 && !text.slice(numbers[k - 1]!.end, number.at).trim();
+		const operand = binarySign || OPERATOR_BEFORE.test(before) || OPERATOR_AFTER.test(text.slice(number.end));
+		const previous = said.findLast(s => !s.operand)?.number.end ?? 0;
+		const boundary = [...before.matchAll(CLAUSE_START)].at(-1);
+		const clause = text.slice(Math.max(previous, boundary ? boundary.index + boundary[0].length : 0), number.at);
+		const hedged = HEDGE.test(boundary && boundary.index >= previous ? text.slice(boundary.index, number.at) : clause);
+		said.push({ number, operand, aside: NAMING.test(before) || inParentheses(before), hedged, owner: ownerOf(clause, names) });
+	}
+	return said;
+}
+
+/**
+ * Grade value `i` on the learner's final stated answer for it. A match is
+ * correct unless a later number may replace it: one stated for the same
+ * value, one offered as an alternative, or, when the item has one value,
+ * any later number that is not arithmetic input or an aside. A later number
+ * that clearly restates a one-value item's answer makes it wrong; any other
+ * makes it unclear, for the Practitioner to confirm.
+ */
+function mark(i: number, answers: NumericAnswers, said: readonly Said[], millions: boolean): NumericMark {
+	const answer = answers[i]!, single = answers.length === 1;
+	const hits = (s: Said, a = answer) => fits(s.number, a) && readings(s.number, a, millions).some(value => within(value, a));
+	const flipped = (s: Said) => answer.value !== 0 && readings(s.number, answer, millions).some(value => within(-value, answer));
+	const forThis = (s: Said) => s.owner === i || (s.owner === OTHER && hits(s)) ||
+		(s.owner === null && (hits(s) || !answers.some((other, j) => j !== i && hits(s, other))));
+	const candidates = said.filter(s => fits(s.number, answer) && !s.operand && forThis(s));
+	const claims = candidates.filter(s => !s.aside);
+	const match = claims.findLast(s => hits(s)) ?? candidates.findLast(s => hits(s));
+	if (match) {
+		const rival = claims.findLast(s => (match.aside || s.number.at > match.number.at) && !hits(s) && /\d/.test(s.number.text) && (s.owner === i || s.hedged || single));
+		if (!rival) return { status: "correct", given: match.number };
+		if (rival.owner === i && single && !rival.hedged) return { status: flipped(rival) ? "sign" : "wrong", given: rival.number };
+		return { status: "unclear", given: match.number, later: rival.number };
+	}
+	const final = claims.findLast(s => s.owner === i) ?? claims.at(-1);
+	if (final) {
+		const input = said.find(s => hits(s));
+		if (input && !single) return { status: "unclear", given: input.number, later: final.number };
+		return { status: flipped(final) ? "sign" : "wrong", given: final.number };
+	}
 	let sign: StatedNumber | undefined, nearest: StatedNumber | undefined, gap = Infinity;
-	for (const given of stated) {
-		if (given.unit !== null && given.unit !== answer.unit) continue;
-		for (const value of readings(given, answer, millions)) {
-			if (within(value, answer)) return { status: "correct", given };
-			if (!sign && answer.value !== 0 && within(-value, answer)) sign = given;
-			if (Math.abs(value - answer.value) < gap) { gap = Math.abs(value - answer.value); nearest = given; }
+	for (const s of said) {
+		if (!fits(s.number, answer)) continue;
+		if (hits(s)) return { status: "correct", given: s.number };
+		if (!sign && flipped(s)) sign = s.number;
+		for (const value of readings(s.number, answer, millions)) {
+			if (Math.abs(value - answer.value) < gap) { gap = Math.abs(value - answer.value); nearest = s.number; }
 		}
 	}
 	if (sign) return { status: "sign", given: sign };
 	return nearest ? { status: "wrong", given: nearest } : { status: "missing" };
 }
 
-/**
- * Check each numeric answer against the numbers `text` states. A value is
- * correct when any stated number with a fitting unit is within its tolerance.
- */
+/** Check each numeric answer against the learner's final stated answer for it in `text`. */
 export function checkNumeric(answers: NumericAnswers, text: string): NumericResult[] {
-	const stated = readNumbers(text);
+	const said = inContext(text, readNumbers(text), answers);
 	const millions = !answers.some(a => labelScale(a.label) !== null);
-	return answers.map(answer => ({ answer, mark: mark(answer, stated, millions) }));
+	return answers.map((answer, i) => ({ answer, mark: mark(i, answers, said, millions) }));
 }
