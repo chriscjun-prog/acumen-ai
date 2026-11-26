@@ -540,9 +540,10 @@ const features = {
 
 		await page.click('[data-testid="topic-switch-stay"] button');
 		await page.waitForFunction(() => document.querySelector('[data-testid="topic-switch"]')?.innerText.includes("Staying in Accounting."), { timeout: 10000 });
+		await W(3000);
 		await t.shot("2-stay");
 		c = await card();
-		t.ok(c?.buttons.length === 0 && new URL(page.url()).pathname === `/chat/${accountingId}`, `Stay keeps the session and folds the card to "Staying in Accounting." (${JSON.stringify(c)})`);
+		t.ok(c?.buttons.length === 0 && new URL(page.url()).pathname === `/chat/${accountingId}`, `Stay keeps the session and the card stays folded to "Staying in Accounting." through host re-renders (${JSON.stringify(c)})`);
 		await page.reload({ waitUntil: "networkidle2" });
 		await page.waitForSelector('[data-testid="topic-switch-go"] button', { timeout: 30000 });
 		c = await card();

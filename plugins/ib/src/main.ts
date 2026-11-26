@@ -47,7 +47,7 @@ export function renderRecap(container: HTMLElement, tool: PluginToolRenderProps)
 	if (!recap.entries.length) element(card, "p", "ib-recap-note", "Nothing was practiced in this session.");
 }
 
-function renderSwitch(ctx: PluginFrontendContext, container: HTMLElement, tool: PluginToolRenderProps): void {
+function renderSwitch(ctx: PluginFrontendContext, stayed: Set<string>, container: HTMLElement, tool: PluginToolRenderProps): void {
 	const offer = tool.state === "output-available" ? readSwitchOffer(tool.output) : undefined;
 	if (!offer) return;
 	const doc = container.ownerDocument;
@@ -57,8 +57,14 @@ function renderSwitch(ctx: PluginFrontendContext, container: HTMLElement, tool: 
 	card.setAttribute("aria-label", "Switch Topic");
 	card.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;margin:0.5rem 0;padding:0.75rem;border:1px solid var(--border);border-radius:0.75rem;background:var(--card)";
 	const lead = doc.createElement("p");
-	lead.textContent = `This goal fits ${offer.to.label}.`;
 	lead.style.cssText = "margin:0;flex:1 1 12rem;font-size:0.875rem";
+	card.append(lead);
+	container.append(card);
+	if (stayed.has(tool.toolCallId)) {
+		lead.textContent = `Staying in ${offer.from.label}.`;
+		return;
+	}
+	lead.textContent = `This goal fits ${offer.to.label}.`;
 	const actions = doc.createElement("div");
 	actions.style.cssText = "display:flex;flex-wrap:wrap;gap:0.5rem";
 	const slot = (testid: string) => {
@@ -75,16 +81,18 @@ function renderSwitch(ctx: PluginFrontendContext, container: HTMLElement, tool: 
 	const stay = ctx.ui.mountButton(slot("topic-switch-stay"), {
 		label: `Stay in ${offer.from.label}`, size: "sm", variant: "outline",
 		onClick: () => {
+			stayed.add(tool.toolCallId);
 			go.dispose(); stay.dispose();
 			lead.textContent = `Staying in ${offer.from.label}.`;
 			actions.remove();
 		},
 	}, options);
-	card.append(lead, actions);
-	container.append(card);
+	card.append(actions);
 }
 
 export const activate: PluginFrontendModule["activate"] = ctx => {
+	// Host re-renders remount the card, so Stay is remembered for this window, not only in its DOM.
+	const stayed = new Set<string>();
 	ctx.registerToolRenderer({
 		toolName: WRITE_RECAP,
 		mount(container, tool) {
@@ -95,7 +103,7 @@ export const activate: PluginFrontendModule["activate"] = ctx => {
 	ctx.registerToolRenderer({
 		toolName: SWITCH_TOOL,
 		mount(container, tool) {
-			renderSwitch(ctx, container, tool);
+			renderSwitch(ctx, stayed, container, tool);
 			return () => container.replaceChildren();
 		},
 	});
