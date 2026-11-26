@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
 import { DumbbellIcon } from "lucide-react";
+import { useFieldCycle } from "@/components/field-cycle";
 import { GraphView } from "@/components/graph-view";
 import { MinimalHome } from "@/components/minimal-home";
 import { SetupDialog } from "@/components/setup-dialog";
@@ -18,14 +19,19 @@ import { TOPICS, type Topic, type TurnUsage } from "@/src/core";
 const START_FAILURE = "Couldn’t start the session. Try again.";
 
 const ACTION =
-	"flex items-center gap-1 rounded-sm border border-border/60 px-2 py-0.5 text-[11px] uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
+	"flex items-center gap-1 rounded-sm border border-border/60 px-2 py-0.5 text-[11px] uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
 
 export function TopicCards({ busy, onPractice }: { busy: boolean; onPractice: (topic?: Topic) => void }) {
+	const cycleActions = useCallback(
+		(): readonly HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('[data-testid="topic-cards"] :is(a, button:enabled)')),
+		[],
+	);
+	useFieldCycle(cycleActions);
 	return (
-		<div data-testid="topic-cards" className="pointer-events-auto max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-lg">
-			<ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+		<div data-testid="topic-cards" className="@container pointer-events-auto max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-lg">
+			<ul className="grid grid-cols-1 gap-1.5 @xl:grid-cols-3">
 				{TOPICS.map((topic) => (
-					<li key={topic.id} data-testid={`topic-card-${topic.id}`} className="flex min-w-0 items-center gap-2 rounded-xl border border-border/60 bg-background px-3 py-2 sm:flex-col sm:items-stretch sm:py-2.5">
+					<li key={topic.id} data-testid={`topic-card-${topic.id}`} className="flex min-w-0 items-center gap-2 rounded-xl border border-border/60 bg-background px-3 py-2 @xl:flex-col @xl:items-stretch @xl:py-2.5">
 						<span className="min-w-0 flex-1 truncate font-prose text-(length:--lh-prose-size)">{topic.label}</span>
 						<span className="flex shrink-0 gap-1">
 							<Link href={`/chat/new?topic=${topic.id}`} data-testid={`topic-learn-${topic.id}`} aria-label={`Learn ${topic.label}`} className={ACTION}>
@@ -39,7 +45,7 @@ export function TopicCards({ busy, onPractice }: { busy: boolean; onPractice: (t
 					</li>
 				))}
 			</ul>
-			<div data-testid="free-for-all" className="mt-1.5 flex items-center gap-3 rounded-xl border border-dashed border-border/60 px-3 py-2 sm:py-2.5">
+			<div data-testid="free-for-all" className="mt-1.5 flex items-center gap-3 rounded-xl border border-dashed border-border/60 px-3 py-2 @xl:py-2.5">
 				<span className="min-w-0 flex-1 truncate">
 					<span className="font-prose text-(length:--lh-prose-size)">Free for all</span>
 					<span className="ml-2 text-xs text-muted-foreground">Every Topic, mixed like a real interview</span>
