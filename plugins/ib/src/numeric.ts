@@ -32,7 +32,7 @@ const NOT_A_UNIT_IF_A_NUMBER_FOLLOWS = String.raw`(?!\s*[\d$(])`;
 const NUMBER = new RegExp([
 	String.raw`([-−–+]\s*)?(\$\s*)?([-−–]\s*)?`,
 	String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)`,
-	String.raw`(?:\s*(k|thousands?|mm|mn|m|millions?|bn|b|billions?|tn|t|trillions?)(?![a-z]))?`,
+	String.raw`(?:[^\S\n]*(k|thousands?|mm|mn|m|millions?|bn|b|billions?|tn|t|trillions?)(?![a-z]))?`,
 	String.raw`(?:\s*(%|percent(?:age points?)?\b|¢|cents\b|x(?![a-z])${NOT_A_UNIT_IF_A_NUMBER_FOLLOWS}|×${NOT_A_UNIT_IF_A_NUMBER_FOLLOWS}|times\b${NOT_A_UNIT_IF_A_NUMBER_FOLLOWS}|years?\b|yrs?\b))?`,
 ].join(""), "gi");
 const DOWN = String.raw`down|decreas(?:e|es|ed|ing)|declin(?:e|es|ed|ing)|fall(?:s|ing)?|fell|drop(?:s|ped|ping)?|lower(?:s|ed|ing)?|reduc(?:e|es|ed|ing|tion)|negative|minus|loss(?:es)?\s+of|outflow\s+of|dilutive|dilution\s+of`;
@@ -93,10 +93,11 @@ export function labelScale(label: string): number | null {
 /**
  * The values `given` can mean for `answer`, in its label's scale. A written
  * scale converts when the label has one too, and so do full digits. When the
- * label has none, the answer may be in the question's units, in plain units,
- * or in millions. A bare number for a percent may be a decimal fraction.
+ * label has none, a written scale reads in plain units, or also in millions
+ * when no label of the item names a scale (`millions`); never as if it were
+ * not written. A bare number for a percent may be a decimal fraction.
  */
-function readings(given: StatedNumber, answer: NumericAnswer): number[] {
+function readings(given: StatedNumber, answer: NumericAnswer, millions: boolean): number[] {
 	const scale = labelScale(answer.label);
 	if (given.scale === null) {
 		const plain = scale === null ? [given.value] : [given.value, given.value / scale];
@@ -104,17 +105,17 @@ function readings(given: StatedNumber, answer: NumericAnswer): number[] {
 	}
 	if (scale !== null) return [given.value * given.scale / scale];
 	const absolute = given.value * given.scale;
-	return [given.value, absolute, absolute / 1e6];
+	return millions ? [absolute, absolute / 1e6] : [absolute];
 }
 
 const within = (value: number, answer: NumericAnswer) =>
 	Math.abs(value - answer.value) <= answer.tolerance + 1e-9 * Math.max(1, Math.abs(answer.value));
 
-function mark(answer: NumericAnswer, stated: readonly StatedNumber[]): NumericMark {
+function mark(answer: NumericAnswer, stated: readonly StatedNumber[], millions: boolean): NumericMark {
 	let sign: StatedNumber | undefined, nearest: StatedNumber | undefined, gap = Infinity;
 	for (const given of stated) {
 		if (given.unit !== null && given.unit !== answer.unit) continue;
-		for (const value of readings(given, answer)) {
+		for (const value of readings(given, answer, millions)) {
 			if (within(value, answer)) return { status: "correct", given };
 			if (!sign && answer.value !== 0 && within(-value, answer)) sign = given;
 			if (Math.abs(value - answer.value) < gap) { gap = Math.abs(value - answer.value); nearest = given; }
@@ -130,5 +131,6 @@ function mark(answer: NumericAnswer, stated: readonly StatedNumber[]): NumericMa
  */
 export function checkNumeric(answers: NumericAnswers, text: string): NumericResult[] {
 	const stated = readNumbers(text);
-	return answers.map(answer => ({ answer, mark: mark(answer, stated) }));
+	const millions = !answers.some(a => labelScale(a.label) !== null);
+	return answers.map(answer => ({ answer, mark: mark(answer, stated, millions) }));
 }

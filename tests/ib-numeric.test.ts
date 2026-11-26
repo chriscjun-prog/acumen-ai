@@ -79,6 +79,11 @@ describe("units", () => {
 		assert.equal(statusOf(price, "$5k"), "wrong");
 		assert.equal(statusOf(price, "$5bn"), "wrong");
 		assert.equal(statusOf(price, "$5 billion"), "wrong");
+		assert.equal(statusOf(answer("A enterprise value", 1200), "A EV: $80 * 15x = $1,200\nB EV: $50 * 13x = $650"), "correct");
+	});
+	it("reads an unlabelled value in plain units when another value of the item names a scale", () => {
+		const shapes: NumericAnswers = [answer("Equity value ($M)", 500), answer("Implied share price", 5)];
+		assert.deepEqual(checkNumeric(shapes, "Equity value is $500M, so the price is $5M").map(r => r.mark.status), ["correct", "wrong"]);
 	});
 	it("reads a number written in full digits in the label's scale", () => {
 		const lfcf = answer("Levered free cash flow ($M)", 75);
@@ -168,8 +173,8 @@ describe("the final answer", () => {
  * These are for the banker review; fixing an item drops it from this list.
  */
 const MODEL_ANSWER_DISAGREES = [
-	"acc-0064", "eve-0044", "eve-0130", "lbo-0039", "mrg-0057", "mrg-0097", "mrg-0139", "mrg-0149", "mrg-0169",
-	"mrg-0177", "mrg-0178", "mrg-0226", "mrg-0237", "rst-0042", "rst-0044", "val-0232", "val-0265", "val-0329",
+	"acc-0064", "eve-0044", "eve-0130", "lbo-0039", "lbo-0061", "mrg-0057", "mrg-0097", "mrg-0139", "mrg-0149",
+	"mrg-0169", "mrg-0177", "mrg-0178", "mrg-0226", "mrg-0237", "rst-0042", "rst-0044", "val-0232", "val-0265", "val-0329",
 ];
 
 describe("the Question Bank", { skip: process.env.LH_CONTENT_DIR ? false : "set LH_CONTENT_DIR to the content checkout" }, () => {
