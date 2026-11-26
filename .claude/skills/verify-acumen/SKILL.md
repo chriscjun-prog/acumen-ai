@@ -11,10 +11,10 @@ All paths are relative to the repo root (`/Users/chrisjun/Acumen AI/app`). Helpe
 
 ## What you can and cannot prove
 
-- **Provable with no model key:** home and composer gate, settings, keyboard shortcuts, sidebar sessions (search, filter, open, rename), the knowledge graph and Chains table, and hosted mode (`LH_HOSTED=1`). See [features/README.md](features/README.md).
-- **Provable on the scripted model:** a Practice turn end to end (pose, answer, conclude, recap) with `launch.sh --script`. The server answers every model call from a JSON script (`LH_SCRIPTED_MODEL`), free and the same every run. Write a new script under `scripts/model-scripts/` for another turn shape. See [features/practice-scripted.md](features/practice-scripted.md).
+- **Provable with no model key:** home (Topic cards) and its setup gate, settings, keyboard shortcuts, sidebar sessions (search, filter, open, rename), the knowledge graph and Chains table, and hosted mode (`LH_HOSTED=1`). See [features/README.md](features/README.md).
+- **Provable on the scripted model:** a Practice turn end to end (pose, answer, conclude, recap), and Topic cards starting Practice and Learn sessions that the sidebar groups by Topic, with `launch.sh --script`. The server answers every model call from a JSON script (`LH_SCRIPTED_MODEL`), free and the same every run. Write a new script under `scripts/model-scripts/` for another turn shape. See [features/practice-scripted.md](features/practice-scripted.md).
 - **Not provable here:** a real model's judgment, such as what it poses or how it grades. That needs a provider key and spends money. The launcher hides all env keys (`LH_IGNORE_ENV_KEYS=1`). Report such behavior as unverified. Do not fake a key.
-- The product is mid-rebrand from LearnHarness. The page title and UI still say "Learning Harness". Roadmap items in `docs/acumen/ROADMAP.md` (Topic cards, Recap, End session) do not exist yet. Do not look for them.
+- The product is mid-rebrand from LearnHarness. The page title and UI still say "Learning Harness". Roadmap items in `docs/acumen/ROADMAP.md` such as Recap and End session do not exist yet. Do not look for them.
 
 ## Launch
 
@@ -24,6 +24,7 @@ All paths are relative to the repo root (`/Users/chrisjun/Acumen AI/app`). Helpe
 .claude/skills/verify-acumen/scripts/launch.sh --port 3010 --seed curriculum   # golden plus a Curriculum Graph source (scripts/seed-curriculum.mjs)
 .claude/skills/verify-acumen/scripts/launch.sh --port 3011 --hosted      # LH_HOSTED=1 (Acumen hosted mode)
 .claude/skills/verify-acumen/scripts/launch.sh --port 3011 --script .claude/skills/verify-acumen/scripts/model-scripts/practice-basic.json   # LH_SCRIPTED_MODEL
+.claude/skills/verify-acumen/scripts/launch.sh --port 3011 --script .claude/skills/verify-acumen/scripts/model-scripts/topics.json   # for the topics feature
 ```
 
 What it does:
@@ -49,10 +50,10 @@ Read-only. Exit 0 means: the recorded wrapper is alive, the port is owned by a p
 Harness: `puppeteer-core` (already a dependency) driving `/Applications/Google Chrome.app` headless. Override with `CHROME_PATH`. One script covers every mapped feature:
 
 ```bash
-node .claude/skills/verify-acumen/scripts/drive.mjs <home|settings|shortcuts|sessions|graph|hosted|practice-scripted|taught-graph|all> --port 3010 [--out DIR]
+node .claude/skills/verify-acumen/scripts/drive.mjs <home|settings|shortcuts|sessions|graph|hosted|practice-scripted|taught-graph|topics|all> --port 3010 [--out DIR]
 ```
 
-`all` runs every feature except `hosted`, `practice-scripted` and `taught-graph`. `hosted` needs an instance launched with `--hosted`, `practice-scripted` needs one launched with `--script`, and `taught-graph` needs `--seed curriculum --script .../taught-graph.json`. There is one instance per checkout, so run them one after the other. Each feature takes screenshots of the action and the result, asserts end state (DOM, `/api/*`, and files in the scratch data dir), prints `PASS`/`FAIL` lines, writes `result.json`, and exits 1 on any failure. The `sessions` feature renames a seeded chat, so relaunch (fresh seed) before repeating a full run.
+`all` runs every feature except `hosted`, `practice-scripted`, `taught-graph` and `topics`. `hosted` needs an instance launched with `--hosted`, `practice-scripted` needs one launched with `--script`, `topics` needs `--script .../topics.json`, and `taught-graph` needs `--seed curriculum --script .../taught-graph.json`. There is one instance per checkout, so run them one after the other. Each feature takes screenshots of the action and the result, asserts end state (DOM, `/api/*`, and files in the scratch data dir), prints `PASS`/`FAIL` lines, writes `result.json`, and exits 1 on any failure. The `sessions` feature renames a seeded chat, so relaunch (fresh seed) before repeating a full run.
 
 For ad-hoc checks write a throwaway script outside the repo that imports the helpers:
 
@@ -63,10 +64,10 @@ await goHome();
 ```
 
 Stable handles (all real, from the source):
-- `data-testid`: `new-session`, `new-session-practice`, `session-search`, `session-row`, `kind-filter-teach|practice|all`, `settings-entry`, `settings-dialog`, `settings-nav-<keys|agent|appearance|graph|keyboard|general|core-plugins>`, `settings-content`, `home-mode-teach|practice`, `setup-cta-keys`, `open-chain-table`, `chain-table`, `chain-table-search`, `chain-table-close`, `cheat-sheet`, `ctx-rename`, `ctx-delete`, `ctx-export-md`, `session-rename-input`, `problem-card`, `user-message`, `practice-dock`, `practice-thinking-field`, `practice-send`, `conclude-card`, `next-problem-button`.
-- ARIA: `input[aria-label="Search sessions"]`, `div[aria-label="What do you want to learn?"]` (the composer; `What do you want to practice?` in Practice mode), `[aria-label="Open sidebar"]` (its `aria-hidden` is `"false"` only when the sidebar is collapsed).
-- Routes: `/` (graph home), `/chat/new`, `/chat/<id>`, `/settings`. Session open is a client navigation: wait for `location.pathname` to start with `/chat/`. The launcher compiles every route before `READY`, but browser code that loads on demand still compiles on its first use, so the first visit to a screen can take a few seconds longer.
-- Keys: `Ctrl+,` settings, `Ctrl+B` sidebar, `Ctrl+G` graph, `?` cheat sheet (blur the composer first, it autofocuses). The app accepts Ctrl or Cmd on every platform.
+- `data-testid`: `new-session`, `new-session-practice`, `session-search`, `session-row`, `session-group` (a sidebar Topic heading), `kind-filter-teach|practice|all`, `settings-entry`, `settings-dialog`, `settings-nav-<keys|agent|appearance|graph|keyboard|general|core-plugins>`, `settings-content`, `topic-cards`, `topic-card-<id>`, `topic-learn-<id>`, `topic-practice-<id>`, `free-for-all`, `free-for-all-practice`, `setup-cta-keys`, `open-chain-table`, `chain-table`, `chain-table-search`, `chain-table-close`, `cheat-sheet`, `ctx-rename`, `ctx-delete`, `ctx-export-md`, `session-rename-input`, `problem-card`, `user-message`, `practice-dock`, `practice-thinking-field`, `practice-send`, `conclude-card`, `next-problem-button`.
+- ARIA: `input[aria-label="Search sessions"]`, `div[aria-label="What do you want to learn?"]` (the `/chat/new` composer; `What do you want to practice?` in Practice mode), `[aria-label="Open sidebar"]` (its `aria-hidden` is `"false"` only when the sidebar is collapsed).
+- Routes: `/` (graph home with the Topic cards), `/chat/new`, `/chat/new?topic=<id>` (a Topic's Learn), `/chat/<id>`, `/settings`. Session open is a client navigation: wait for `location.pathname` to start with `/chat/`. The launcher compiles every route before `READY`, but browser code that loads on demand still compiles on its first use, so the first visit to a screen can take a few seconds longer.
+- Keys: `Ctrl+,` settings, `Ctrl+B` sidebar, `Ctrl+G` graph, `?` cheat sheet (outside a text field). The app accepts Ctrl or Cmd on every platform.
 
 Traps:
 - The Next dev indicator (orange "Insight" pill, bottom-left) covers the Settings entry. A real mouse click there opens Next's own menu. Use `Ctrl+,` or `domClick`.

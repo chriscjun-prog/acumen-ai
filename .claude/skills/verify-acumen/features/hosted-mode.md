@@ -5,12 +5,12 @@
 ## Sub-features
 
 - `hosted-routes`: `/api/keys` (any method and subpath), `/api/subscriptions`, `/api/custom-provider` and `/api/settings/prompts` answer 404. `/api/chats` still answers 200.
-- `hosted-home`: no "Add a provider key" pill. Submitting with no model opens a dialog titled "Tutor unavailable" that says "The tutor isn't available right now. Please try again later.", with no key entry or sign-in, and no session is created.
+- `hosted-home`: no "Add a provider key" pill. Practice on a Topic card with no model opens a dialog titled "Tutor unavailable" that says "The tutor isn't available right now. Please try again later.", with no key entry or sign-in, and no session is created.
 - `hosted-settings`: no Providers tab; `Ctrl+,` opens on Agent; Agent has no System prompts group.
 
 ## How to get to it (user POV)
 
-- Launch with `--hosted`, open `/`, type a goal and press Enter. Press `Ctrl+,` for Settings.
+- Launch with `--hosted`, open `/`, click **Practice** on a Topic card. Press `Ctrl+,` for Settings.
 
 ## Driving it with scripts/drive.mjs
 

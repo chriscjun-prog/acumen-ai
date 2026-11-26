@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Drive the Acumen (learnharness) web UI in a normal Chrome via puppeteer-core.
 //   node .claude/skills/verify-acumen/scripts/drive.mjs <feature|all> [--port 3010] [--out DIR]
-// Features: home settings shortcuts sessions graph, plus hosted (--hosted instance),
+// Features: home settings shortcuts sessions graph, plus hosted (--hosted instance), topics,
 // practice-scripted (--script instance) and taught-graph (--seed curriculum
 // --script instance), which `all` skips.
 // Each feature screenshots the action and the resulting state, asserts an
@@ -59,26 +59,21 @@ const api = async (base, p) => (await fetch(base + p)).json();
 const chatsOf = async (base) => (await api(base, "/api/chats")).chats;
 
 const features = {
-	// Home screen with no provider key: composer, Teach/Practice switch, setup gate.
 	async home(ctx, t) {
 		const { page, base } = ctx;
 		await ctx.goHome();
 		const before = (await chatsOf(base)).length;
 		await t.shot("1-home");
 		const have = await ids(page);
-		for (const id of ["new-session", "new-session-practice", "session-search", "settings-entry", "home-mode-teach", "home-mode-practice", "setup-cta-keys"])
+		for (const id of ["new-session", "new-session-practice", "session-search", "settings-entry", "topic-cards", "topic-learn-accounting", "topic-practice-accounting", "free-for-all-practice", "setup-cta-keys"])
 			t.ok(have.includes(id), `testid ${id} present`);
 		// Security cleanup: no file attachment anywhere (no paperclip, no path drop).
 		t.ok(!(await page.$('[aria-label="Attach files"]')), "no Attach files button");
-		await domClick(page, '[data-testid="home-mode-practice"]');
-		await W(300);
-		await domClick(page, '[data-testid="home-mode-teach"]');
-		await page.click('div[aria-label="What do you want to learn?"]');
-		await page.keyboard.type("verify: what is a derivative?");
-		await page.keyboard.press("Enter");
+		t.ok(!(await page.$('div[aria-label="What do you want to learn?"]')), "no free-form goal box on Home (Topics replace it)");
+		await page.click('[data-testid="topic-practice-accounting"]');
 		await page.waitForFunction(() => document.body.innerText.includes("Set up your models"), { timeout: 15000 });
 		await t.shot("2-submit-without-key");
-		t.ok(true, "submitting with no key opens the 'Set up your models' gate");
+		t.ok(true, "Practice with no key opens the 'Set up your models' gate");
 		await W(1000);
 		const after = (await chatsOf(base)).length;
 		t.ok(after === before, `no session was created (chats ${before} -> ${after})`);
@@ -101,9 +96,7 @@ const features = {
 		const before = (await chatsOf(base)).length;
 		await t.shot("1-hosted-home");
 		t.ok(!(await ids(page)).includes("setup-cta-keys"), "no Add a provider key pill");
-		await page.click('div[aria-label="What do you want to learn?"]');
-		await page.keyboard.type("verify: what is enterprise value?");
-		await page.keyboard.press("Enter");
+		await page.click('[data-testid="topic-practice-ev-equity"]');
 		await page.waitForSelector('[data-testid="setup-hosted-unavailable"]', { timeout: 15000 });
 		await t.shot("2-hosted-submit-without-model");
 		const notice = await text(page, '[data-testid="setup-hosted-unavailable"]');
@@ -151,12 +144,8 @@ const features = {
 		const before = await chatsOf(base);
 		await t.shot("1-home-scripted");
 		const have = await ids(page);
-		t.ok(!have.includes("setup-cta-keys") && !have.includes("setup-cta"), "no setup or Add a provider key pill on the composer");
-		await domClick(page, '[data-testid="home-mode-practice"]');
-		await page.waitForSelector('div[aria-label="What do you want to practice?"]', { timeout: 5000 });
-		await page.click('div[aria-label="What do you want to practice?"]');
-		await page.keyboard.type("verify: practice depreciation");
-		await page.keyboard.press("Enter");
+		t.ok(!have.includes("setup-cta-keys") && !have.includes("setup-cta"), "no setup or Add a provider key pill on Home");
+		await page.click('[data-testid="topic-practice-accounting"]');
 		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
 		const chatId = new URL(page.url()).pathname.split("/").pop();
 		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, pose.statement);
@@ -237,11 +226,7 @@ const features = {
 		const seeded = [...UNTAUGHT, ...TAUGHT];
 		t.ok(seeded.every((p) => shown.has(p.id)), `GET /api/graph: the graph view shows all ${seeded.length} curriculum propositions, untaught ones included`);
 
-		await domClick(page, '[data-testid="home-mode-practice"]');
-		await page.waitForSelector('div[aria-label="What do you want to practice?"]', { timeout: 5000 });
-		await page.click('div[aria-label="What do you want to practice?"]');
-		await page.keyboard.type("verify: practice what I was taught");
-		await page.keyboard.press("Enter");
+		await page.click('[data-testid="topic-practice-accounting"]');
 		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
 		const chatId = new URL(page.url()).pathname.split("/").pop();
 		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, pose.statement);
@@ -270,6 +255,119 @@ const features = {
 		await t.shot("3-map-reads-expanded");
 		const cards = await page.$$eval('[data-testid="tool-call-card"]', (els) => els.map((e) => e.innerText).join("\n"));
 		t.ok(TAUGHT.every((p) => cards.includes(p.name)) && !UNTAUGHT.some((p) => cards.includes(p.name)), "the expanded tool cards show the taught propositions and no untaught one");
+	},
+
+	async topics(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const scriptFile = path.join(dataDir, "..", "script.json");
+		t.ok(fs.existsSync(scriptFile), "instance was launched with --script");
+		if (!fs.existsSync(scriptFile)) return;
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const pose = steps[0]?.content.find((b) => b.type === "toolCall" && b.name === "problem")?.arguments;
+		const prober = steps[1]?.content.find((b) => b.type === "text")?.text;
+		const freeForAll = steps[2]?.content.find((b) => b.type === "text")?.text;
+		t.ok(steps.length === 3 && pose && prober && freeForAll, "script has the topics shape (Practice pose, Prober reply, Free for all reply)");
+		if (!(pose && prober && freeForAll)) return;
+		const topics = JSON.parse(fs.readFileSync(path.join(root, "content", "topics.json"), "utf8")).topics;
+		const record = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
+		const settled = async (id) => {
+			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
+			await W(1200);
+		};
+		const opened = async () => {
+			await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
+			return new URL(page.url()).pathname.split("/").pop();
+		};
+		const replied = (s) => page.waitForFunction((s) => document.body.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, s);
+		// Headings read through textContent: innerText would apply the CSS uppercase.
+		const groups = () => page.evaluate(() => {
+			const out = [];
+			for (const el of document.querySelectorAll('[data-testid="session-group"], [data-testid^="session-row"]')) {
+				if (el.dataset.testid === "session-group") out.push({ heading: el.textContent.trim(), rows: [] });
+				else out.at(-1)?.rows.push(el.innerText.split("\n")[0]);
+			}
+			return out;
+		});
+
+		await ctx.goHome();
+		const before = await chatsOf(base);
+		await t.shot("1-topic-home");
+		const cards = await page.$$eval('[data-testid^="topic-card-"]', (els) => els.map((e) => ({
+			id: e.dataset.testid.slice("topic-card-".length),
+			label: e.querySelector("span")?.textContent,
+			actions: [...e.querySelectorAll("a, button")].map((b) => b.textContent.trim()),
+		})));
+		t.ok(cards.length === 9 && cards.every((c, i) => c.id === topics[i].id && c.label === topics[i].label), `nine Topic cards in content/topics.json order and labels (${cards.map((c) => c.label).join(", ")})`);
+		t.ok(cards.every((c) => c.actions.join() === "Learn,Practice"), "every Topic card has Learn and Practice");
+		const free = await page.$$eval('[data-testid="free-for-all"] :is(a, button)', (els) => els.map((e) => e.textContent.trim()));
+		t.ok(free.join() === "Practice", `Free for all offers Practice only (${free.join(", ")})`);
+		await page.evaluate(() => document.activeElement?.blur());
+		await page.keyboard.press("Tab");
+		await page.keyboard.press("Tab");
+		const focused = await page.evaluate(() => document.activeElement?.dataset.testid);
+		t.ok(focused === "topic-practice-accounting", `Tab walks the card controls: Learn, then Practice on Accounting (${focused})`);
+		await page.evaluate(() => document.activeElement?.blur());
+		await page.setViewport({ width: 700, height: 900 });
+		await W(800);
+		await t.shot("1b-topic-home-700");
+		const clipped = await page.$$eval('[data-testid^="topic-card-"]', (els) => els.filter((c) => c.scrollWidth > c.clientWidth + 1).length);
+		t.ok(clipped === 0, `at 700px wide with the sidebar open, no Topic card clips its buttons (${clipped} clipped)`);
+		await page.setViewport({ width: 1400, height: 900 });
+		await W(800);
+
+		await page.click('[data-testid="topic-practice-accounting"]');
+		const practiceId = await opened();
+		await replied(pose.statement);
+		await settled(practiceId);
+		await t.shot("2-accounting-practice");
+		t.ok(!(await text(page)).includes("Scripted model error"), "the script still has its steps (it is used up after one run; relaunch to replay it)");
+		t.ok((await text(page, '[data-testid="problem-card"]')).includes(pose.statement), "the Accounting Practice session poses the scripted problem");
+		let rec = record(practiceId);
+		t.ok(rec.topic === "accounting" && rec.kind === "practice" && rec.title === "Accounting", `chats/${practiceId}.json: topic "accounting", kind practice, title Accounting (${rec.topic}, ${rec.kind}, ${rec.title})`);
+		let g = await groups();
+		t.ok(g[0]?.heading === "Accounting" && g[0].rows.length === 1, `sidebar: the session is under Accounting (${JSON.stringify(g[0])})`);
+		t.ok(g.at(-1)?.heading === "Other sessions" && g.at(-1).rows.length === before.length, `sidebar: the ${before.length} seeded sessions with no Topic are under Other sessions, below the Topic groups`);
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-learn-accounting"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "?topic=accounting", { timeout: 60000 });
+		await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 60000 });
+		await W(800);
+		await t.shot("3-accounting-learn-goal-box");
+		t.ok((await text(page)).includes("Learn Accounting"), "Learn opens the goal box scoped to Accounting");
+		t.ok(await page.$eval('button[aria-label="Send"]', (b) => !b.disabled), "Send is enabled with an empty goal");
+		await page.click('div[aria-label="What do you want to learn?"]');
+		await page.keyboard.press("Enter");
+		const learnId = await opened();
+		await replied(prober);
+		await settled(learnId);
+		await t.shot("4-accounting-learn");
+		t.ok((await text(page)).includes(prober), "the scripted Prober answers the empty-goal Learn session");
+		rec = record(learnId);
+		t.ok(rec.topic === "accounting" && !("kind" in rec) && rec.title === "Accounting", `chats/${learnId}.json: topic "accounting", a Learn session titled Accounting (${rec.topic}, ${rec.kind ?? "teach"}, ${rec.title})`);
+
+		await ctx.goHome();
+		await page.click('[data-testid="free-for-all-practice"]');
+		const freeId = await opened();
+		await replied(freeForAll);
+		await settled(freeId);
+		rec = record(freeId);
+		t.ok(!("topic" in rec) && rec.kind === "practice" && rec.title === "Free for all", `chats/${freeId}.json: no topic, kind practice, title Free for all (${rec.topic}, ${rec.kind}, ${rec.title})`);
+		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
+		g = await groups();
+		await t.shot("5-sidebar-groups");
+		t.ok(g.map((x) => x.heading).join() === "Accounting,Other sessions", `sidebar headings: Accounting, then Other sessions (${g.map((x) => x.heading).join(", ")})`);
+		t.ok(g[0]?.rows.join() === "Accounting,Accounting", `sidebar: both Accounting sessions are under Accounting (${g[0]?.rows.join(", ")})`);
+		t.ok(g[1]?.rows.length === before.length + 1 && g[1].rows.includes("Free for all"), `sidebar: Free for all joins the seeded sessions under Other sessions (${g[1]?.rows.join(" | ")})`);
+		const after = await chatsOf(base);
+		t.ok(after.length === before.length + 3 && after.filter((c) => c.topic === "accounting").map((c) => c.id).sort().join() === [practiceId, learnId].sort().join(), "GET /api/chats: three new sessions, the two Accounting ones carry topic accounting");
+
+		await domClick(page, '[data-testid="kind-filter-practice"]');
+		await W(500);
+		g = await groups();
+		await t.shot("6-practice-filter");
+		t.ok(g[0]?.heading === "Accounting" && g[0].rows.length === 1, `Practice filter: one Accounting row (${JSON.stringify(g[0])})`);
+		await domClick(page, '[data-testid="kind-filter-all"]');
 	},
 
 	// Settings dialog via Mod+, ; every nav tab renders content.
@@ -457,7 +555,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "taught-graph"];
+	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });
