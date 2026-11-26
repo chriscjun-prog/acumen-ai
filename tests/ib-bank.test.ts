@@ -39,6 +39,7 @@ test("the loader keeps valid items of every kind and rejects each broken line by
 		["acc-0002", "numeric", 1],
 		["acc-0003", "walkthrough", 2],
 		["acc-0004", "walkthrough", null],
+		["acc-0005", "conceptual", null],
 		["dcf-0001", "numeric", 1],
 		["dcf-0002", "conceptual", null],
 	]);
@@ -54,6 +55,13 @@ test("the loader keeps valid items of every kind and rejects each broken line by
 		[12, "dcf-0105", /topic is dcf, but the item is in accounting\.jsonl/],
 		[13, "acc-0001", /duplicate id, first seen at accounting\.jsonl:1/],
 		[14, null, /^id:/],
+		[15, "lbo-0002", /^id:/], // another Topic's prefix
+		[16, "acc-", /^id:/], // no number
+		[17, "acc 0108", /^id:/], // a space
+		[18, " acc-0109", /^id:/], // padded
+		[19, "acc-0110", /^review\.reviewer:/], // approved with no reviewer
+		[20, "acc-0111", /^kind:/], // approved with no kind
+		[21, "acc-0112", /^rubric:/], // approved with no rubric
 	];
 	assert.deepEqual(bank.rejects.map(r => [r.file, r.line, r.id]), expected.map(([line, id]) => ["accounting.jsonl", line, id]));
 	bank.rejects.forEach((reject, i) => assert.ok(reject.errors.some(e => expected[i]![2].test(e)), `line ${reject.line}: ${reject.errors.join("; ")}`));
@@ -91,9 +99,9 @@ test("plugin start logs one line and an empty bank without LH_CONTENT_DIR, and e
 	assert.equal(warn.mock.callCount(), 0);
 
 	const bank = readBank(fixture);
-	assert.equal(bank.items.length, 6);
+	assert.equal(bank.items.length, 7);
 	assert.equal(info.mock.callCount(), 2);
-	assert.match(String(info.mock.calls[1]!.arguments[0]), /6 items, 10 rejected/);
-	assert.equal(warn.mock.callCount(), 10);
+	assert.match(String(info.mock.calls[1]!.arguments[0]), /7 items, 17 rejected/);
+	assert.equal(warn.mock.callCount(), 17);
 	assert.match(String(warn.mock.calls[0]!.arguments[0]), /accounting\.jsonl:5 acc-0101/);
 });
