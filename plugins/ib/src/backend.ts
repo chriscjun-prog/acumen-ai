@@ -1,12 +1,15 @@
 import type { PluginBackendModule } from "learnharness-plugin-api";
 import { EMPTY_BANK, loadBank, type Bank } from "./bank.ts";
 import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
+import { localIsoDate, readRecaps } from "./practice-record.ts";
+import { progressLines } from "./progress-line.ts";
 import { RECAP_INSTRUCTIONS, recapTool } from "./recap.ts";
 
 export const activate: PluginBackendModule["activate"] = ctx => {
 	readBank(process.env.LH_CONTENT_DIR);
 	ctx.registerInstructions({ agents: ["prober"], text: OFF_TOPIC_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["prober"], create: ({ chatId }) => [topicSwitchTool(ctx.learning, chatId)] });
+	ctx.registerTopicLines({ lines: topicIds => progressLines(readRecaps(ctx.dataDirectory), topicIds, localIsoDate(new Date())) });
 	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context)] });
 };

@@ -53,3 +53,12 @@ Under Learn next, **Learn these** (`src/learn-these.ts`) opens a Learn draft in 
 session's Topic with the Learn next Ideas: each proposition is attached to the session,
 and a written label, which has no proposition, goes into the goal. Free for all has no
 session Topic, so its Learn next is grouped by Topic with one button each.
+
+## Progress line
+
+Each Topic card on the home page shows one line from the Practice Record
+(`src/progress-line.ts`), through the host's `registerTopicLines`. It counts the Ideas
+due back, "4 Ideas to revisit · last practiced 3 days ago", says "Nothing to revisit"
+when none is due, and "Not practiced yet" for a Topic with no entries. An Idea counts
+once, under the Topic of its latest entry, and only when that entry's return date has
+arrived, so a retired Idea never counts. Free for all is not a Topic and has no line.
