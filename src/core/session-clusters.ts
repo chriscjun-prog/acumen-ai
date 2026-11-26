@@ -51,6 +51,22 @@ export function birthSessionOf(node: Pick<GraphNode, "provenance">): string | nu
 	return node.provenance[0]?.chatId ?? null;
 }
 
+/** The Curriculum Graph's source id (ADR 0002): every curriculum
+ *  proposition arrives with a provenance point from this source. */
+const CURRICULUM_SOURCE_ID = "src_curriculum";
+
+/** The taught view (ADR 0002): every node without its curriculum points.
+ *  A node only the curriculum holds is untaught and drops out. A node a
+ *  session also touched is born, in this view, in the first session that
+ *  touched it. Read-only: the stored graph keeps every point. */
+export function taughtNodes(nodes: readonly GraphNode[]): GraphNode[] {
+	return nodes.flatMap((node) => {
+		const provenance = node.provenance.filter((point) => point.chatId !== CURRICULUM_SOURCE_ID);
+		if (provenance.length === node.provenance.length) return [node];
+		return provenance.length > 0 ? [{ ...node, provenance }] : [];
+	});
+}
+
 /**
  * The birth-session partition over the given node LINES: dedupes by id
  * (first line defines — the getGraph rule), groups by birth session, and

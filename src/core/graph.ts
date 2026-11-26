@@ -66,7 +66,7 @@ import type {
 } from "./contracts.ts";
 import { MIN_CLUSTER_SIZE } from "./clusters.ts";
 import { formatChainLine } from "./chains.ts";
-import { attachImpToCommunities, birthSessionOf, birthSessionPartition } from "./session-clusters.ts";
+import { attachImpToCommunities, birthSessionOf, birthSessionPartition, taughtNodes } from "./session-clusters.ts";
 import { sourceFileLabel } from "./source-label.ts";
 import type { ChatStore, GraphStore } from "./ports.ts";
 
@@ -633,12 +633,23 @@ export interface GraphSessionEntry {
 	propositions: number;
 }
 
+/** Which propositions a session view reads. `taughtOnly` is the taught view
+ *  (ADR 0002), for the agents that must never treat the Curriculum Graph as
+ *  learned. Identity work (the auditor) reads every node. */
+export interface SessionViewOptions {
+	taughtOnly?: boolean;
+}
+
+function sessionNodes(deps: GraphDeps, { taughtOnly = false }: SessionViewOptions): GraphNode[] {
+	const nodes = getGraph(deps.graphStore).nodes;
+	return taughtOnly ? taughtNodes(nodes) : nodes;
+}
+
 /** The prober's session list: every birth session, most-recently-active
  *  first (undatable records sink, in stable id order). */
-export function graphSessionIndex(deps: GraphDeps): GraphSessionEntry[] {
+export function graphSessionIndex(deps: GraphDeps, options: SessionViewOptions = {}): GraphSessionEntry[] {
 	const counts = new Map<string, number>();
-	const born = getGraph(deps.graphStore);
-	for (const cluster of birthSessionPartition(born.nodes)) {
+	for (const cluster of birthSessionPartition(sessionNodes(deps, options))) {
 		counts.set(cluster.id, cluster.members.length);
 	}
 	const chats = new Map(deps.chatStore.listChats().map((chat) => [chat.id, chat]));
@@ -685,8 +696,8 @@ export interface GraphSessionProposition {
 
 /** The propositions BORN in one session — what that session first
  *  articulated. Members sorted by node id — deterministic. */
-export function graphSessionPropositions(deps: GraphDeps, sessionId: string): GraphSessionProposition[] {
-	const born = getGraph(deps.graphStore).nodes.filter((node) => birthSessionOf(node) === sessionId);
+export function graphSessionPropositions(deps: GraphDeps, sessionId: string, options: SessionViewOptions = {}): GraphSessionProposition[] {
+	const born = sessionNodes(deps, options).filter((node) => birthSessionOf(node) === sessionId);
 	return born
 		.map((node) => ({ nodeId: node.id, name: node.name }))
 		.sort((a, b) => (a.nodeId < b.nodeId ? -1 : 1));
