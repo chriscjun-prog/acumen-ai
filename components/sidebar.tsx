@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { MenuShell } from "@/components/menu-shell";
@@ -17,9 +17,9 @@ import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { fuzzyScore } from "@/src/core";
+import { fuzzyScore, TOPICS } from "@/src/core";
 import { useServerEvent, useServerResync } from "@/components/server-events";
-import type { ChatListItem } from "@/src/core";
+import type { ChatListItem, ChatSummary } from "@/src/core";
 import { kbdEventForAction } from "@/src/core";
 import { notifySettingsSaved } from "@/components/settings-signal";
 import { PluginWidgets } from "@/components/plugins";
@@ -402,6 +402,27 @@ export function RenameRow({ chat, onCommit, onCancel }: { chat: ChatListItem; on
 export type SessionKindFilter = "teach" | "all" | "practice";
 const KIND_FILTER_KEY = "lh:session-kind-filter";
 
+/** The heading for sessions with no Topic: Free for all and older sessions. */
+export const UNGROUPED_HEADING = "Other sessions";
+
+/** A session's place in the list: its Topic's home-page index, with every
+ *  session that has no known Topic after the last Topic. */
+const topicRank = (chat: Pick<ChatSummary, "topic">) => {
+	const i = TOPICS.findIndex((t) => t.id === chat.topic);
+	return i === -1 ? TOPICS.length : i;
+};
+
+/** The sidebar heading a session sits under. */
+export function topicHeading(chat: Pick<ChatSummary, "topic">): string {
+	return TOPICS[topicRank(chat)]?.label ?? UNGROUPED_HEADING;
+}
+
+/** Topic groups in home-page order, then the ungrouped sessions. The sort
+ *  is stable, so each group keeps the order it was given. */
+export function orderByTopic<T extends Pick<ChatSummary, "topic">>(list: readonly T[]): T[] {
+	return [...list].sort((a, b) => topicRank(a) - topicRank(b));
+}
+
 function SessionsSidebar() {
 	const interactions = useInteractionLayers();
 	const { open, toggle } = useSidebar();
@@ -430,7 +451,9 @@ function SessionsSidebar() {
 
 	/* FUZZY (owner round 8, 2026-10-05): subsequence match ranked by
 	 * fuzzyScore — prefix beats word-boundary beats scattered. Empty query
-	 * keeps the natural list order (scores are all 0, sort is stable). */
+	 * keeps the natural list order (scores are all 0, sort is stable).
+	 * The rows then group under their Topic headings, ranks kept within a
+	 * group, and this order is also the keyboard walk's order. */
 	const shown = useMemo(() => {
 		const q = query.trim();
 		let list = chats;
@@ -438,12 +461,12 @@ function SessionsSidebar() {
 			list = list.filter((c) => (c.kind ?? "teach") === kindFilter);
 		}
 		if (!list) return list;
-		if (!q) return list;
-		return list
+		if (!q) return orderByTopic(list);
+		return orderByTopic(list
 			.map((c) => ({ c, score: fuzzyScore(q, c.title) }))
 			.filter((r): r is { c: (typeof list)[number]; score: number } => r.score !== null)
 			.sort((a, b) => b.score - a.score)
-			.map((r) => r.c);
+			.map((r) => r.c));
 	}, [chats, query, kindFilter]);
 
 	const refreshInFlightRef = useRef(false);
@@ -821,28 +844,33 @@ function SessionsSidebar() {
 							{query.trim() ? "No sessions match." : "No sessions yet."}
 						</div>
 					) : (
-						shown.map((c, i) =>
-							renamingId === c.id ? (
-								<RenameRow
-									key={c.id}
-									chat={c}
-									onCommit={(next) => void commitRename(c.id, next)}
-									onCancel={() => setRenamingId(null)}
-								/>
-							) : (
-								<SessionRow
-									key={c.id}
-									chat={c}
-									active={pathname === `/chat/${c.id}`}
-									kbdSelected={i === kbdIndex}
-									onOpen={() => {
-										setKbdIndex(null);
-										router.push(`/chat/${c.id}`);
-									}}
-									onContextMenu={(e) => openContext(e, c)}
-								/>
-							),
-						)
+						shown.map((c, i) => (
+							<Fragment key={c.id}>
+								{(i === 0 || topicHeading(shown[i - 1]!) !== topicHeading(c)) && (
+									<div data-testid="session-group" className="px-3 pb-1 pt-3 text-[11px] uppercase tracking-wider text-muted-foreground/70 first:pt-1">
+										{topicHeading(c)}
+									</div>
+								)}
+								{renamingId === c.id ? (
+									<RenameRow
+										chat={c}
+										onCommit={(next) => void commitRename(c.id, next)}
+										onCancel={() => setRenamingId(null)}
+									/>
+								) : (
+									<SessionRow
+										chat={c}
+										active={pathname === `/chat/${c.id}`}
+										kbdSelected={i === kbdIndex}
+										onOpen={() => {
+											setKbdIndex(null);
+											router.push(`/chat/${c.id}`);
+										}}
+										onContextMenu={(e) => openContext(e, c)}
+									/>
+								)}
+							</Fragment>
+						))
 					)}
 				</div>
 

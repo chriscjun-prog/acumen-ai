@@ -16,6 +16,7 @@
 - [SideChatAnchor](#sidechatanchor) — supporting declaration
 - [SideChatMessage](#sidechatmessage) — supporting declaration
 - [SideChatThread](#sidechatthread) — supporting declaration
+- [TopicId](#topicid) — supporting declaration
 - [TurnUsage](#turnusage) — supporting declaration
 
 ## CallUsage
@@ -158,6 +159,7 @@ export interface ChatRecord {
     messages: LhMessage[];
     imageSnapshots?: Record<string, ImageSnapshot>;
     kind?: ChatKind;
+    topic?: TopicId;
     tree?: PlanTree;
     turns?: TurnUsage[];
     extractions?: ExtractionRunUsage[];
@@ -167,7 +169,7 @@ export interface ChatRecord {
 }
 ```
 
-**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LhMessage](native-messages.md#lhmessage), [PlanTree](contracts-plan.md#plantree), [SideChatThread](contracts-chat.md#sidechatthread), [TurnUsage](contracts-chat.md#turnusage).
+**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LhMessage](native-messages.md#lhmessage), [PlanTree](contracts-plan.md#plantree), [SideChatThread](contracts-chat.md#sidechatthread), [TopicId](contracts-chat.md#topicid), [TurnUsage](contracts-chat.md#turnusage).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -178,6 +180,7 @@ export interface ChatRecord {
 - [messages](#chatrecord-messages)
 - [imageSnapshots](#chatrecord-imagesnapshots)
 - [kind](#chatrecord-kind)
+- [topic](#chatrecord-topic)
 - [tree](#chatrecord-tree)
 - [turns](#chatrecord-turns)
 - [extractions](#chatrecord-extractions)
@@ -229,6 +232,15 @@ The session's kind; an absent field reads as teach.
 
 ```ts
 kind?: ChatKind;
+```
+
+### ChatRecord topic
+
+The Topic the session was started in. Set at creation and never
+changed. Absent on Free for all sessions and on older sessions.
+
+```ts
+topic?: TopicId;
 ```
 
 ### ChatRecord tree
@@ -362,6 +374,7 @@ export interface ChatSummary {
     createdAt: string;
     updatedAt: string;
     kind: ChatKind;
+    topic?: TopicId;
     messageCount: number;
     phase: Phase3;
     pendingQuestion: boolean;
@@ -370,7 +383,7 @@ export interface ChatSummary {
 }
 ```
 
-**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [Phase3](phases.md#phase3).
+**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [Phase3](phases.md#phase3), [TopicId](contracts-chat.md#topicid).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -379,6 +392,7 @@ export interface ChatSummary {
 - [createdAt](#chatsummary-createdat)
 - [updatedAt](#chatsummary-updatedat)
 - [kind](#chatsummary-kind)
+- [topic](#chatsummary-topic)
 - [messageCount](#chatsummary-messagecount)
 - [phase](#chatsummary-phase)
 - [pendingQuestion](#chatsummary-pendingquestion)
@@ -415,6 +429,14 @@ Normalized kind (absent record field reads as teach).
 
 ```ts
 kind: ChatKind;
+```
+
+### ChatSummary topic
+
+The record's Topic, when it has one.
+
+```ts
+topic?: TopicId;
 ```
 
 ### ChatSummary messageCount
@@ -873,6 +895,29 @@ context cutoff. Current delivery uses immutable native update entries.
 
 ```ts
 contextSnapshot?: SideChatMessage[];
+```
+
+## TopicId
+
+Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
+
+A Topic ID from content/topics.json, such as "accounting". IDs are
+permanent, because session records store them.
+
+```ts
+export type TopicId = string & {
+    readonly __brand: "TopicId";
+};
+```
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [__brand](#topicid-__brand)
+
+### TopicId __brand
+
+```ts
+readonly __brand: "TopicId";
 ```
 
 ## TurnUsage
