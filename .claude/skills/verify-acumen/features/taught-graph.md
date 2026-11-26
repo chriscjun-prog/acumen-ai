@@ -14,7 +14,7 @@ The Prober and the Practitioner read the Knowledge Graph through `list_sessions`
 
 ## How to get to it (user POV)
 
-- The student sees no new control. The agents' map reads happen inside a turn. Open `/`, switch the composer to **Practice**, type a goal and press Enter.
+- The student sees no new control. The agents' map reads happen inside a turn. Open `/` and click **Practice** on the Accounting card.
 
 ## Driving it with scripts/drive.mjs
 

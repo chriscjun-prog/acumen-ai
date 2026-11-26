@@ -4,14 +4,14 @@
 
 ## Sub-features
 
-- `scripted-gate`: `GET /api/models` lists `scripted` as the only keyed provider, and the composer shows no setup or "Add a provider key" pill.
-- `scripted-pose`: a Practice goal typed on Home opens a new session. The script's opener and problem statement render, and the model solution stays hidden. `GET /api/chats` lists one new practice session. `GET /api/chats/:id` serves `{"provider":"scripted","id":"script"}` as its model, its chat file saves no model, and the file holds the accepted `problem` call.
+- `scripted-gate`: `GET /api/models` lists `scripted` as the only keyed provider, and Home shows no setup or "Add a provider key" pill.
+- `scripted-pose`: Practice on Home's Accounting card opens a new session. The script's opener and problem statement render, and the model solution stays hidden. `GET /api/chats` lists one new practice session. `GET /api/chats/:id` serves `{"provider":"scripted","id":"script"}` as its model, its chat file saves no model, and the file holds the accepted `problem` call.
 - `scripted-conclude`: an answer typed in **Your thinking** and sent with **Submit thinking** brings back the script's conclude card (verdict, **Solved**, the committed solution) and the recap. The dock closes. `GET /api/chats/:id` shows the turn settled with one `conclude` call. The chat file holds the answer, the `conclude` call and the recap.
 - `scripted-exhausted`: **Next problem** asks for a fourth model call. The script has none, so the reply is the text "Scripted model error: the script has no steps left." and the turn ends.
 
 ## How to get to it (user POV)
 
-- Launch with `--script`, open `/`, switch the composer to **Practice**, type a goal and press Enter. Type in the problem dock and click **Submit thinking**. Then click **Next problem**.
+- Launch with `--script`, open `/`, click **Practice** on the Accounting card. Type in the problem dock and click **Submit thinking**. Then click **Next problem**.
 
 ## Driving it with scripts/drive.mjs
 

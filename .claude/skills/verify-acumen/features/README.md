@@ -23,7 +23,7 @@ The maintained source for verifying user-facing behavior of the Acumen web app i
 
 ## Features
 
-- [Home and composer gate](./home-and-composer.md) covers the Teach/Practice switch and submitting with no key.
+- [Home and setup gate](./home-and-composer.md) covers the Topic cards and Practice with no key.
 - [Settings](./settings.md) covers the dialog, every tab, and Esc to close.
 - [Keyboard shortcuts](./keyboard-shortcuts.md) covers the cheat sheet and sidebar toggle.
 - [Sessions sidebar](./sessions-sidebar.md) covers listing, search, kind filter, open, and rename.
@@ -31,7 +31,8 @@ The maintained source for verifying user-facing behavior of the Acumen web app i
 - [Hosted mode](./hosted-mode.md) covers `LH_HOSTED=1`: refused key/sign-in/provider/prompt routes, the unavailable notice and the trimmed Settings. Needs a `--hosted` instance; `all` skips it.
 - [Practice on the scripted model](./practice-scripted.md) covers a Practice session with no key: the scripted problem, an answer through the dock, the conclude card and recap, and the end of the script. Needs a `--script` instance; `all` skips it.
 - [Taught-only graph reads](./taught-graph.md) covers the agents' `list_sessions` and `list_propositions` leaving out untaught Curriculum Graph propositions, while the graph view keeps them. Needs a `--seed curriculum --script` instance; `all` skips it.
+- [Topic home](./topics.md) covers the nine Topic cards and Free for all, a Practice and an empty-goal Learn session tagged `accounting`, and the sidebar's Topic groups. Needs a `--script topics.json` instance; `all` skips it.
 
 ## Not covered
 
-A real model's judgment needs a provider key. The scripted model proves the wiring of a turn, not what a model would say. Not yet driven on the scripted model: Teach turns, Pick ideas, and research, demo and visual jobs. Dictation needs a Deepgram key. Notes import, file attachment, flashcards, coding questions, community plugins and Claude Code were removed in the security cleanup; their absence is asserted by `home`, `settings` and `graph`. Roadmap items such as Topic cards and End session are not built yet.
+A real model's judgment needs a provider key. The scripted model proves the wiring of a turn, not what a model would say. Not yet driven on the scripted model: Teach turns, Pick ideas, and research, demo and visual jobs. Dictation needs a Deepgram key. Notes import, file attachment, flashcards, coding questions, community plugins and Claude Code were removed in the security cleanup; their absence is asserted by `home`, `settings` and `graph`. Roadmap items such as End session and the Recap are not built yet.
