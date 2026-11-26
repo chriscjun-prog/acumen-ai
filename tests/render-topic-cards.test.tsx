@@ -37,3 +37,12 @@ it("a start in progress disables every Practice button", () => {
 	assert.equal(buttons.length, 10);
 	assert.ok(buttons.every((b) => b.hasAttribute("disabled")));
 });
+
+it("a Topic card shows its plugin line, a card with no line shows none, and Free for all never has one", () => {
+	const lines = { accounting: "4 Ideas to revisit · last practiced 3 days ago", "free-for-all": "never shown" };
+	const doc = parseHTML(`<body>${renderToStaticMarkup(<TopicCards busy={false} onPractice={() => {}} lines={lines} />)}</body>`).document;
+	assert.equal(doc.querySelector('[data-testid="topic-card-accounting"] [data-testid="topic-line-accounting"]')?.textContent, lines.accounting);
+	assert.deepEqual([...doc.querySelectorAll('[data-testid^="topic-line-"]')].map((e) => e.getAttribute("data-testid")), ["topic-line-accounting"]);
+	assert.ok(!doc.querySelector('[data-testid="free-for-all"]')?.textContent?.includes("never shown"));
+	assert.equal(page().querySelectorAll('[data-testid^="topic-line-"]').length, 0, "no lines given, no line rendered");
+});

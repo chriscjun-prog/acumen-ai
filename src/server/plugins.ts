@@ -126,6 +126,11 @@ export async function getPluginHost(): Promise<Host> {
 export async function getPluginAgentContributions(): Promise<NonNullable<AgentBuildOptions["pluginContributions"]>> {
 	return (await getPluginHost()).agentContributions;
 }
+/** The plugins' line for each home-page Topic card. Home renders without lines when plugins failed to start. */
+export async function getTopicLines(topicIds: readonly string[]): Promise<Record<string, string>> {
+	try { return (await getPluginHost()).topicLines(topicIds); }
+	catch (error) { console.error("[plugins] Topic card lines are unavailable:", error); return {}; }
+}
 /** Await startup before reading canonical truth; the returned resolver itself is synchronous. */
 export async function getPluginQuestionTypeResolver(): Promise<Host["resolveQuestionType"]> {
 	return (await getPluginHost()).resolveQuestionType;

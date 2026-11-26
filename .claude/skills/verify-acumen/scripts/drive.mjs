@@ -2,7 +2,7 @@
 // Drive the Acumen (learnharness) web UI in a normal Chrome via puppeteer-core.
 //   node .claude/skills/verify-acumen/scripts/drive.mjs <feature|all> [--port 3010] [--out DIR]
 // Features: home settings shortcuts sessions graph, plus hosted (--hosted instance), topics,
-// dictation-key-terms, practice-scripted and recap (--script instances) and taught-graph and
+// dictation-key-terms, practice-scripted, recap and progress-line (--script instances) and taught-graph and
 // learn-these (--seed curriculum --script instances), which `all` skips.
 // Each feature screenshots the action and the resulting state, asserts an
 // observable end state (DOM text, API, and files in the scratch data dir),
@@ -317,6 +317,59 @@ const features = {
 		t.ok(fs.readFileSync(recordFile, "utf8") === recordBytes, "Learn's End session writes nothing to the Practice Record");
 		const refused = await post(learnId, { type: "text", text: "one more question" });
 		t.ok(refused.status === 403, `the ended Learn session refuses new input with 403 (${refused.status})`);
+	},
+
+	async "progress-line"(ctx, t) {
+		const { page, dataDir } = ctx;
+		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.json");
+		const topics = JSON.parse(fs.readFileSync(path.join(root, "content", "topics.json"), "utf8")).topics.map((topic) => topic.id);
+		const others = topics.filter((id) => id !== "accounting");
+		const lines = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid^="topic-card-"]')].map((card) =>
+			[card.dataset.testid.slice("topic-card-".length), card.querySelector('[data-testid^="topic-line-"]')?.textContent ?? null])));
+		const freeForAllLine = () => page.$('[data-testid="free-for-all"] [data-testid^="topic-line-"]');
+		const plusDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+		// Stand-in for the calendar: move every date in the scratch record back, as if days had passed.
+		const daysPass = (n) => {
+			const record = JSON.parse(fs.readFileSync(recordFile, "utf8"));
+			for (const recap of record.recaps) {
+				recap.at = plusDays(recap.at, -n);
+				for (const e of recap.entries) Object.assign(e, { at: plusDays(e.at, -n), nextReturn: e.nextReturn && plusDays(e.nextReturn, -n) });
+			}
+			fs.writeFileSync(recordFile, JSON.stringify(record, null, "\t"));
+		};
+
+		await ctx.goHome();
+		const before = await lines();
+		t.ok(!fs.existsSync(recordFile) && topics.every((id) => before[id] === "Not practiced yet"), `with no Practice Record every Topic card says "Not practiced yet" (${JSON.stringify(before)})`);
+		t.ok(!(await freeForAllLine()), "Free for all has no line");
+		await t.shot("1-not-practiced");
+
+		await features.recap(ctx, t);
+
+		await ctx.goHome();
+		const after = await lines();
+		t.ok(after.accounting === "Nothing to revisit · last practiced today", `after one Recap the Accounting card shows its line (${after.accounting})`);
+		t.ok(others.every((id) => after[id] === "Not practiced yet") && !(await freeForAllLine()), "the other cards still say Not practiced yet, and Free for all has no line");
+		await t.shot("2-after-recap");
+
+		daysPass(1);
+		await ctx.goHome();
+		const nextDay = (await lines()).accounting;
+		t.ok(nextDay === "2 Ideas to revisit · last practiced yesterday", `a day later the two misses are due back (${nextDay})`);
+		daysPass(2);
+		await ctx.goHome();
+		const later = (await lines()).accounting;
+		t.ok(later === "4 Ideas to revisit · last practiced 3 days ago", `three days later all four Ideas are due back (${later})`);
+		await t.shot("3-three-days-later");
+
+		await page.setViewport({ width: 700, height: 900 });
+		await W(800);
+		await t.shot("4-narrow");
+		const unfit = await page.$$eval('[data-testid^="topic-card-"]', (els) => els.filter((card) => {
+			const line = card.querySelector('[data-testid^="topic-line-"]')?.getBoundingClientRect();
+			return !line?.width || line.right > card.getBoundingClientRect().right || card.scrollWidth > card.clientWidth + 1;
+		}).map((card) => card.dataset.testid));
+		t.ok(unfit.length === 0, `at 700px wide with the sidebar open, every card shows its line and none clips its line or buttons (${unfit.join(", ") || "none"})`);
 	},
 
 	async "taught-graph"(ctx, t) {
@@ -1057,7 +1110,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics", "recap", "off-topic-switch", "dictation-key-terms", "learn-these"];
+	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics", "recap", "progress-line", "off-topic-switch", "dictation-key-terms", "learn-these"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });
