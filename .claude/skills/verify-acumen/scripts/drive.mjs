@@ -258,8 +258,19 @@ const features = {
 		await t.shot("3-wrong-answer-checked");
 		record = recordOf(chatId);
 		let check = results(record, "check_numeric").at(-1);
-		t.ok(check?.details?.results?.[0]?.status === "wrong" && check.details.results[0].given === "$10", `code marks "net income falls by $10" wrong (${JSON.stringify(check?.details?.results)})`);
+		t.ok(check?.details?.results?.[0]?.status === "wrong" && check.content?.[0]?.text.includes('wrong (they gave "$10")'), `code marks "net income falls by $10" wrong (${JSON.stringify(check?.details?.results)})`);
 		t.ok(check?.content?.[0]?.text.startsWith("Code checked the learner's latest answer against acc-0001: 0 of 1 correct."), "the Practitioner is told 0 of 1 correct");
+		for (let i = 0; i < 6; i++) {
+			const closed = await page.$('[data-testid="tool-call-card"]:not([open]) > summary');
+			if (!closed) break;
+			await closed.click();
+			await W(300);
+		}
+		const rows = await page.$$eval('[data-testid="tool-call-card"]', (cards) => cards.map((c) => ({ tool: c.dataset.tool, open: c.open, text: c.innerText })));
+		await t.shot("3b-tool-rows-opened");
+		t.ok(!(await page.$('[data-testid="conclude-card"]')) && ["bank_questions", "check_numeric"].every((tool) => rows.some((r) => r.tool === tool && r.open)), `with the problem still open, the learner expands every tool row (${rows.map((r) => r.tool).join(", ")})`);
+		const leaks = rows.filter((r) => /7\.5|tolerance|"value"|model answer/i.test(r.text));
+		t.ok(!leaks.length, `no expanded tool row shows the expected value, a tolerance or the model answer (${leaks.map((r) => `${r.tool}: ${r.text.replace(/\s+/g, " ").slice(0, 160)}`).join(" | ") || "none"})`);
 
 		await answer("the tax saving is 2.50, so net income falls by $7.50");
 		await page.waitForSelector('[data-testid="conclude-card"]', { timeout: 60000 });
@@ -268,7 +279,7 @@ const features = {
 		await t.shot("4-right-answer-concluded");
 		record = recordOf(chatId);
 		check = results(record, "check_numeric").at(-1);
-		t.ok(results(record, "check_numeric").length === 2 && check?.details?.results?.[0]?.status === "correct" && check.details.results[0].given === "$7.50", `code marks "net income falls by $7.50" correct (${JSON.stringify(check?.details?.results)})`);
+		t.ok(results(record, "check_numeric").length === 2 && check?.details?.results?.[0]?.status === "correct" && check.content?.[0]?.text.includes('correct (they gave "$7.50")'), `code marks "net income falls by $7.50" correct (${JSON.stringify(check?.details?.results)})`);
 		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
 
 		await ctx.goHome();
@@ -279,6 +290,7 @@ const features = {
 		await t.shot("5-pick-ideas-draft");
 		await page.click('[data-testid="practice-props-chip"]');
 		await page.waitForSelector('[data-testid="chain-table"]', { timeout: 10000 });
+		await page.waitForSelector('[data-testid^="cluster-checkbox-"]', { timeout: 30000 }).catch(() => {});
 		await W(800);
 		const picker = await text(page, '[data-testid="chain-table-overlay"]');
 		const sources = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="cluster-checkbox-"]')].map((e) => e.getAttribute("data-testid")));

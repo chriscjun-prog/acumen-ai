@@ -7,7 +7,7 @@ With a Question Bank loaded (`LH_CONTENT_DIR`), the IB plugin gives the Practiti
 ## Sub-features
 
 - `bank-draw`: Practice on the Accounting card. The scripted `bank_questions` call (basic level) returns the due item `acc-0001` first, then `acc-0003`. The solid Idea's `acc-0002` and the advanced `acc-0004` are left out. The result opens with "Bank questions are starting points, not scripts." and lists the due return before the new questions, with the numeric answer.
-- `numeric-check`: the learner answers "net income falls by $10" and the scripted `check_numeric` marks it wrong ("0 of 1 correct"). After the hint, "net income falls by $7.50" is marked correct, and the scripted conclude follows.
+- `numeric-check`: the learner answers "net income falls by $10" and the scripted `check_numeric` marks it wrong ("0 of 1 correct"). With the problem still open, the learner expands every tool row in the transcript, and none shows the expected value (-7.5), a tolerance or the model answer. After the hint, "net income falls by $7.50" is marked correct, and the scripted conclude follows.
 - `pick-ideas`: **Pick ideas** on the Accounting card opens "Practice Accounting". The picker reads "1 chain · 2 nodes" and lists only the source holding that chain. Picking it shows "2 ideas picked", and Enter starts an Accounting Practice session whose session context holds the two propositions.
 
 ## How to get to it (user POV)
@@ -21,10 +21,10 @@ With a Question Bank loaded (`LH_CONTENT_DIR`), the IB plugin gives the Practiti
 node .claude/skills/verify-acumen/scripts/drive.mjs bank-practice --port 3011
 ```
 
-Screenshots: `1-home.png`, `2-due-item-posed.png`, `3-wrong-answer-checked.png`, `4-right-answer-concluded.png`, `5-pick-ideas-draft.png`, `6-picker-taught-only.png`, `7-ideas-picked.png`, `8-picked-session.png`.
+Screenshots: `1-home.png`, `2-due-item-posed.png`, `3-wrong-answer-checked.png`, `3b-tool-rows-opened.png`, `4-right-answer-concluded.png`, `5-pick-ideas-draft.png`, `6-picker-taught-only.png`, `7-ideas-picked.png`, `8-picked-session.png`.
 
 ## Gotchas
 
 - The feature uses up the script's eight steps. Relaunch before you run it again.
 - The script makes the tool calls itself, so the feature proves the draw, the grading and the picker filter, not a real Practitioner's choice of what to pose or how it explains a miss.
-- The tool calls show as collapsed `BANK_QUESTIONS` and `CHECK_NUMERIC` rows in the transcript. Expanding one shows no model answer or expected value.
+- The tool calls show as collapsed `BANK_QUESTIONS` and `CHECK_NUMERIC` rows in the transcript. An expanded row shows the tool's details, not its result text: the drawn ids and due Idea names, or each value's label and status. Only the result text, which the Practitioner reads, carries model answers and the numbers the learner gave. Keep it that way: the drive expands every row while the problem is open and fails on an expected value, a tolerance or a model answer.
