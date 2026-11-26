@@ -280,7 +280,7 @@ const features = {
 		await t.shot("4-right-answer-concluded");
 		record = recordOf(chatId);
 		check = results(record, "check_numeric").at(-1);
-		t.ok(results(record, "check_numeric").length === 2 && check?.details?.results?.[0]?.status === "correct" && check.content?.[0]?.text.includes('correct (they gave "$7.50")'), `code marks "net income falls by $7.50" correct (${JSON.stringify(check?.details?.results)})`);
+		t.ok(results(record, "check_numeric").length === 2 && check?.details?.results?.[0]?.status === "correct" && check.content?.[0]?.text.includes('correct (they gave "$7.50")'), `code marks "10 - 2.50 = 7.50, so net income falls by $7.50" correct (${JSON.stringify(check?.details?.results)})`);
 		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
 
 		await ctx.goHome();
