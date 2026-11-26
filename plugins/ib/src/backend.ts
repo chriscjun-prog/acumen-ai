@@ -1,9 +1,12 @@
 import type { PluginBackendModule } from "learnharness-plugin-api";
 import { EMPTY_BANK, loadBank, type Bank } from "./bank.ts";
+import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
 
-/** Load the Question Bank from the content checkout named by `LH_CONTENT_DIR`. */
-export const activate: PluginBackendModule["activate"] = () => {
+/** Load the Question Bank from the content checkout named by `LH_CONTENT_DIR`, and give the Prober the off-topic check. */
+export const activate: PluginBackendModule["activate"] = ctx => {
 	readBank(process.env.LH_CONTENT_DIR);
+	ctx.registerInstructions({ agents: ["prober"], text: OFF_TOPIC_INSTRUCTIONS });
+	ctx.registerTools({ agents: ["prober"], create: ({ chatId }) => [topicSwitchTool(ctx.learning, chatId)] });
 };
 
 export function readBank(contentDirectory: string | undefined): Bank {

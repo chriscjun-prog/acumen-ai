@@ -12,13 +12,11 @@ try {
 } catch (error) { if (error.code !== "ENOENT") throw error; }
 fs.rmSync(output, { recursive: true, force: true });
 fs.mkdirSync(output, { recursive: true });
-const backend = await build({
-  absWorkingDir: root, bundle: true, target: "es2022", minify: true, legalComments: "eof", metafile: true,
-  entryPoints: ["src/backend.ts"], outfile: path.join(output, "backend.cjs"), format: "cjs", platform: "node",
-});
-// The Topic list is bundled; the Question Bank never is (it loads from LH_CONTENT_DIR).
-const allowed = new Set(["../../content/topics.json"]);
-for (const input of Object.keys(backend.metafile.inputs)) {
+const common = { absWorkingDir: root, bundle: true, target: "es2022", minify: true, legalComments: "eof", metafile: true };
+const frontend = await build({ ...common, entryPoints: ["src/main.ts"], outfile: path.join(output, "main.js"), format: "esm", platform: "browser" });
+const backend = await build({ ...common, entryPoints: ["src/backend.ts"], outfile: path.join(output, "backend.cjs"), format: "cjs", platform: "node" });
+// The Topic list is bundled into the backend; the Question Bank never is (it loads from LH_CONTENT_DIR).
+for (const [result, allowed] of [[frontend, new Set()], [backend, new Set(["../../content/topics.json"])]]) for (const input of Object.keys(result.metafile.inputs)) {
   if (!input.startsWith("src/") && !input.startsWith("node_modules/") && !allowed.has(input)) throw new Error(`Unexpected runtime input: ${input}`);
 }
 for (const file of ["manifest.json", "README.md", "LICENSE", "THIRD-PARTY.md"]) fs.copyFileSync(path.join(root, file), path.join(output, file));

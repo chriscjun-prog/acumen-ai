@@ -1,0 +1,20 @@
+{
+	"steps": [
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted Prober: LBO returns belong to the LBO Topic." },
+				{ "type": "toolCall", "name": "offer_topic_switch", "arguments": { "topic": "lbo" } }
+			]
+		},
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted Prober: staying here, we cover the Accounting side, how the deal's debt and interest flow through the statements." }
+			]
+		},
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted Prober: in LBO now, tell me what you already know about returns." }
+			]
+		}
+	]
+}

@@ -7,6 +7,7 @@ import { createFauxCore, fauxAssistantMessage } from "@earendil-works/pi-ai";
 import type { AgentBuildOptions } from "../src/agent/teacher-agent.ts";
 import type { PiEngine } from "../src/agent/models.ts";
 import type { TopicId } from "../src/core/contracts.ts";
+import type { ChatRecord, PluginBackendContext, PluginInstructions, PluginTools } from "../src/core/plugins.ts";
 
 assert.equal(process.env.NODE_ENV, "test", "Run with NODE_ENV=test; these tests must not invoke real providers.");
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lh-topic-instruction-"));
@@ -19,7 +20,9 @@ const { createPracticeAgent, createProberAgent, createTeacherAgent, topicLine } 
 const { handleChatRequest } = await import("../src/server/chat-handler.ts");
 const { runningTurn } = await import("../src/server/turn-runs.ts");
 const { chatStore } = await import("../src/store/chats.ts");
-const { findTopic } = await import("../src/core/topics.ts");
+const { findTopic, TOPICS } = await import("../src/core/topics.ts");
+const ib = await import("../plugins/ib/src/backend.ts");
+const { OFF_TOPIC_INSTRUCTIONS } = await import("../plugins/ib/src/off-topic.ts");
 
 after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
@@ -69,5 +72,45 @@ describe("the session's Topic in every agent's prompt", () => {
 			if (expected) assert.ok(prompts[0]!.includes(expected), "the Topic line reaches the model");
 			else assert.ok(!prompts[0]!.includes("This session's Topic"), "no Topic, no line");
 		}
+	});
+});
+
+describe("the IB plugin's off-topic check", () => {
+	function activate(sessions: Record<string, Partial<ChatRecord>>) {
+		const instructions: PluginInstructions[] = [], tools: PluginTools[] = [];
+		const learning = { getSession: (id: string) => (sessions[id] ?? null) as ChatRecord | null };
+		void ib.activate({
+			learning,
+			registerInstructions: (c: PluginInstructions) => { instructions.push(c); return () => {}; },
+			registerTools: (c: PluginTools) => { tools.push(c); return () => {}; },
+		} as unknown as PluginBackendContext);
+		return { instructions, tools };
+	}
+	const offer = (tools: PluginTools[], chatId: string, topic: string) =>
+		tools[0]!.create({ chatId, agent: "prober" })[0]!.execute("call-1", { topic });
+
+	it("registers the instruction and the Switch tool for the Prober only", () => {
+		const { instructions, tools } = activate({});
+		assert.deepEqual(instructions.map(i => i.agents), [["prober"]]);
+		assert.deepEqual(tools.map(t => t.agents), [["prober"]]);
+		assert.equal(instructions[0]!.text, OFF_TOPIC_INSTRUCTIONS);
+		const listed = OFF_TOPIC_INSTRUCTIONS.split("\n").filter(line => line.startsWith("- "));
+		assert.deepEqual(listed, TOPICS.map(t => `- ${t.id}: ${t.label}`), "the instruction lists every Topic, as ID: name");
+		assert.deepEqual(tools[0]!.create({ chatId: "c", agent: "prober" }).map(tool => tool.name), ["offer_topic_switch"]);
+	});
+
+	it("the Switch carries both Topics and the student's latest goal, and refuses an offer that cannot apply", async () => {
+		const said = (text: string) => ({ role: "user", content: text, timestamp: 0 }) as ChatRecord["messages"][number];
+		const { tools } = activate({
+			accounting: { topic: "accounting" as TopicId, messages: [said("teach me Spanish"), said("teach me LBO returns")] },
+			untagged: { messages: [said("teach me LBO returns")] },
+			unstated: { topic: "accounting" as TopicId, messages: [] },
+		});
+		const result = await offer(tools, "accounting", "lbo");
+		assert.deepEqual(result.details, { from: { id: "accounting", label: "Accounting" }, to: { id: "lbo", label: "LBO" }, goal: "teach me LBO returns" });
+		await assert.rejects(offer(tools, "accounting", "accounting"), /Accounting is this session's Topic/);
+		await assert.rejects(offer(tools, "accounting", "brain-teasers"), /Unknown Topic ID/);
+		await assert.rejects(offer(tools, "untagged", "lbo"), /no Topic/);
+		await assert.rejects(offer(tools, "unstated", "lbo"), /not stated a goal/);
 	});
 });

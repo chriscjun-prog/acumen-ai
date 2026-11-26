@@ -32,6 +32,7 @@ The maintained source for verifying user-facing behavior of the Acumen web app i
 - [Practice on the scripted model](./practice-scripted.md) covers a Practice session with no key: the scripted problem, an answer through the dock, the conclude card and recap, and the end of the script. Needs a `--script` instance; `all` skips it.
 - [Taught-only graph reads](./taught-graph.md) covers the agents' `list_sessions` and `list_propositions` leaving out untaught Curriculum Graph propositions, while the graph view keeps them. Needs a `--seed curriculum --script` instance; `all` skips it.
 - [Topic home](./topics.md) covers the nine Topic cards and Free for all, a Practice and an empty-goal Learn session tagged `accounting`, and the sidebar's Topic groups. Needs a `--script topics.json` instance; `all` skips it.
+- [Off-topic goals and Switch](./off-topic-switch.md) covers the Prober's Switch card for an LBO goal typed into Accounting, Stay, and Switch carrying the goal to a new LBO Learn session. Needs a `--script off-topic-switch.json` instance; `all` skips it.
 
 ## Not covered
 
