@@ -49,14 +49,13 @@ export function scriptedSettingsStore(file: FileSettingsStore): FileSettingsStor
 
 /** The chat store as the scripted model sees it; the file store itself when the switch is off. */
 export function scriptedChatStore(file: ChatStore): ChatStore {
+	if (!scriptedModelRequested()) return file;
 	return {
 		...file,
 		getChat: (id) => {
 			const record = file.getChat(id);
-			return record && scriptedModelRequested() ? { ...record, settings: { model: { ...SCRIPTED_MODEL } } } : record;
+			return record && { ...record, settings: { model: { ...SCRIPTED_MODEL } } };
 		},
-		saveSettings: (id, settings) => {
-			if (!scriptedModelRequested()) file.saveSettings(id, settings);
-		},
+		saveSettings: () => {},
 	};
 }
