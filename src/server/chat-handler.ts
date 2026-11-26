@@ -64,6 +64,7 @@ import { emit } from "../core/events.ts";
 import { settledTurnResponse } from "./turn-runs.ts";
 import { asAgentMessages, type LhMessage } from "../core/native-messages.ts";
 import { QUESTION_TOOLS } from "../core/pending.ts";
+import { findTopic } from "../core/topics.ts";
 import {
 	ChatInputError,
 	assertPluginQuestionInputAllowed,
@@ -724,6 +725,7 @@ export async function handleChatInput(
 		// prompt fresh per turn, swapping in any enabled override segments.
 		// Hosted mode (LH_HOSTED=1) ignores overrides: source prompts only.
 		promptSwitches: hostedMode() ? {} : effective.agent.prompts,
+		topic: findTopic(record.topic),
 	};
 	// PRACTICE BRANCH (owner design, 2026-10-04): a kind:"practice"
 	// session builds the practitioner from turn 1 — no prober→teacher
