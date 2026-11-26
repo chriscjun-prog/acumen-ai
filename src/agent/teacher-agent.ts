@@ -22,6 +22,7 @@ import { makeNarrationGuard, narrationGuardApplies, SEND_TO_USER_DELIVERY_RULE }
 import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import { QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pending.ts";
 import type { PluginToolContext } from "../core/plugins.ts";
+import type { Topic } from "../core/topics.ts";
 import { toLlmMessages, nativeInputCause, PRACTICE_PROBLEM_TOOL } from "../core/native-messages.ts";
 import type { ChatGPTRequestCycle } from "./chatgpt-request-cycle.ts";
 import { usageWasAdmitted } from "./subscription-request-cycle.ts";
@@ -109,6 +110,11 @@ const composedInstructions: Record<AgentKind, string> = {
 // (ChatStore.appendTurnUsage). The narrow param keeps the seam honest.
 export type StepUsageCollector = (usage: Usage) => void;
 
+/** Guard 1 (docs/acumen/DECISIONS.md): a Topic limits the goal, not the lesson tree. */
+export function topicLine(topic: Topic): string {
+	return `This session's Topic is ${topic.label}. The Topic limits the session's goal, not the prerequisites that goal depends on.`;
+}
+
 /** Per-request construction options (the handler wires all of these). */
 export interface AgentBuildOptions {
 	/** Model + stream function — tests inject a scripted faux engine. */
@@ -129,6 +135,8 @@ export interface AgentBuildOptions {
 	/** Tests may pass a bare tool registry to drive deterministic flows.
 	 *  An explicit registry is NEVER toggle-filtered — the caller owns it. */
 	tools?: Record<string, AgentTool<any>>;
+	/** The session's Topic. Every agent kind gets its topicLine after the builtin prompt. */
+	topic?: Topic;
 	/** Server-owned per-turn resolver. Additive only; explicit tools test overrides
 	 * bypass contributions entirely. No conversation identity means no factory call. */
 	pluginContributions?: (context: PluginToolContext, reservedToolNames: readonly string[]) => {
@@ -232,9 +240,7 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	const problemTools = kind === "practice" && practice && opts.chatId
 		? pluginProblemTools(contributions?.problemTypes ?? [], opts.chatId, practice.gate, practice.graphNodes) : [];
 	// Never replace the builtin prompt or tools, or mutate an already-running Agent.
-	const systemPrompt = contributions?.instructions.length
-		? [builtinPrompt, ...contributions.instructions].join("\n\n---\n\n")
-		: builtinPrompt;
+	const systemPrompt = [builtinPrompt, ...(opts.topic ? [topicLine(opts.topic)] : []), ...(contributions?.instructions ?? [])].join("\n\n---\n\n");
 	// Debug recorder (owner, 2026-10-04): raw provider events when
 	// LH_PROVIDER_EVENTS=1 and the caller handed a chatId; undefined is
 	// the normal no-observer path (tests, env-off).
