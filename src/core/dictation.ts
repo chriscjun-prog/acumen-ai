@@ -85,7 +85,7 @@ export function isDictationLanguage(value: unknown): value is DictationLanguage 
 }
 
 /** The key terms dictation boosts in a session: its Topic's list, or the
- * combined list when the session has no Topic. */
+ * combined list when the session has no Topic or its Topic has no list. */
 export function dictationKeyTerms(topic: TopicId | undefined): readonly string[] {
 	const lists: Readonly<Record<string, readonly string[]>> = keyTerms.topics;
 	return (topic && lists[topic]) || keyTerms.combined;

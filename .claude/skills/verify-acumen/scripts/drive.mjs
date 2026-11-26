@@ -480,12 +480,6 @@ const features = {
 		await domClick(page, '[data-testid="kind-filter-all"]');
 	},
 
-	// Dictation's Deepgram socket URL carries the session Topic's key terms,
-	// read from the browser's network log. A WebAudio tone stands in for the
-	// microphone (headless Chrome on macOS waits forever on the OS mic
-	// permission, even with its fake-device flags), the token route's answer
-	// is stubbed in the browser (no key exists), and api.deepgram.com
-	// resolves nowhere, so nothing leaves the machine.
 	async "dictation-key-terms"(ctx, t) {
 		const { base, dataDir } = ctx;
 		const scriptFile = path.join(dataDir, "..", "script.json");
@@ -503,8 +497,10 @@ const features = {
 		] });
 		try {
 			const page = await browser.newPage();
-			ctx.page = page; // t.shot screenshots this page
+			ctx.page = page;
 			await page.setViewport({ width: 1400, height: 900 });
+			// Headless Chrome on macOS never settles getUserMedia, even with
+			// --use-fake-device-for-media-stream and --use-fake-ui-for-media-stream.
 			await page.evaluateOnNewDocument(() => {
 				navigator.mediaDevices.getUserMedia = async () => {
 					const audio = new AudioContext({ sampleRate: 16000 });
@@ -541,8 +537,6 @@ const features = {
 				await page.waitForSelector('[data-testid="topic-cards"]', { timeout: 60000 });
 				await W(800);
 			};
-			// Click Dictate, then read the socket URLs: the first try and the one
-			// reconnect, since the stub token never reaches Deepgram.
 			const dictate = async (shot) => {
 				sockets.length = 0;
 				await page.waitForSelector('[data-testid="dictation-toggle"]', { timeout: 30000 });

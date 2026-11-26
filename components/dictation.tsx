@@ -92,8 +92,6 @@ export { isDictationActive } from "@/components/dictation-state";
  * endpointing=300, no interims. Silence streams too (the worklet never
  * pauses), so the socket never idles — no KeepAlive needed.
  */
-// URL construction lives in the browser-safe core; only language and the
-// session Topic's key terms vary.
 
 /** Meter tuning — the owner's tested values, see the file header. */
 const METER_FLOOR_DB = -50;
@@ -346,7 +344,6 @@ export function useDictation({ append, destination = "primary", disabled = false
 	/** Explicit destinations never register or consult the core primary target. */
 	destination?: "primary" | "explicit";
 	disabled?: boolean;
-	/** The session's Topic, which picks the key terms Deepgram boosts. */
 	topic?: TopicId;
 }): Dictation {
 	const primary = destination === "primary";

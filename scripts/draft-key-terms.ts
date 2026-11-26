@@ -1,15 +1,8 @@
 /**
  * Draft each Topic's dictation key terms from the Question Bank and write
- * them to content/dictation-key-terms.json. Opt-in: CI has no content repo.
+ * them to content/dictation-key-terms.json.
  *
  *   LH_CONTENT_DIR="/path/to/content" npx tsx scripts/draft-key-terms.ts
- *
- * A term is an acronym the bank uses (PP&E, WACC, MOIC) or a JARGON word,
- * kept for a Topic when at least two of its items use it. Each Topic keeps
- * its 50 most-used terms. The combined list (Free for all, and any session
- * with no Topic) ranks every kept term by how many bank items use it and
- * stops at 100 terms or at Deepgram's 500-token keyterm limit, whichever
- * comes first. Edit STOP or JARGON and rerun to change the lists.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -17,22 +10,16 @@ import { loadBank, type BankItem } from "../plugins/ib/src/bank.ts";
 import { TOPICS } from "../plugins/ib/src/topics.ts";
 
 const PER_TOPIC = 50;
-const COMBINED = 100;
+const UNDER_100_TERMS = 99;
 const MIN_ITEMS = 2;
-const TOKEN_LIMIT = 500;
+const DEEPGRAM_TOKEN_LIMIT = 500;
 
-/** Left out: bank shorthand that students don't say aloud; acronyms that are
- * also common words, which boosting would wrongly transcribe ("IS" for
- * "is"); and everyday acronyms a general speech model already knows. */
-const STOP = new Set([
-	"IS", "BS", "SCF", "CFS", "SE", "NI", "RE", "PF", "BV", "TV", "GM", "EqV", "CoD", "PPE", "FY1", "FY2",
-	"IT", "US", "AR", "AP", "II", "ABC", "MULTI", "STEP", "McDonald",
-	"CEO", "AI", "COVID", "EU",
-]);
+const UNSPOKEN_BANK_SHORTHAND = ["IS", "BS", "SCF", "CFS", "SE", "NI", "RE", "PF", "BV", "TV", "GM", "EqV", "CoD", "PPE", "FY1", "FY2", "ABC", "MULTI", "STEP", "McDonald"];
+const ALSO_COMMON_WORDS = ["IT", "US", "AR", "AP", "II"];
+const EVERYDAY_ACRONYMS = ["CEO", "AI", "COVID", "EU"];
+const STOP = new Set([...UNSPOKEN_BANK_SHORTHAND, ...ALSO_COMMON_WORDS, ...EVERYDAY_ACRONYMS]);
 
-/** Finance words that a general speech model rarely hears. Phrases made of
- * everyday words, such as "free cash flow", are left out on purpose. */
-const JARGON: readonly { term: string; pattern: RegExp }[] = [
+const RARE_FINANCE_WORDS: readonly { term: string; pattern: RegExp }[] = [
 	"accretive", "dilutive", "accretion", "unlevered", "levered", "deleveraging", "mezzanine",
 	"pari passu", "fulcrum", "debtor-in-possession", "earn-out", "recapitalization", "amortization",
 	"perpetuity", "subordinated", "revolver", "Gordon Growth", "treasury stock method", "sum-of-the-parts",
@@ -42,9 +29,6 @@ const JARGON: readonly { term: string; pattern: RegExp }[] = [
 const ACRONYM = /(?<![A-Za-z0-9&])[A-Z][A-Za-z0-9]*(?:[&/][A-Z][A-Za-z0-9]*)*(?![A-Za-z0-9&])/g;
 const capitals = (word: string) => word.replace(/[^A-Z]/g, "").length;
 
-/** One acronym as written, to the terms it stands for: plurals become
- * singular, and a ratio splits into its parts unless every part is a single
- * letter (P/E stays, EV/EBITDA becomes EV and EBITDA). */
 function acronymTerms(word: string): string[] {
 	const singular = word.replace(/(?<=[A-Z])s$/, "");
 	const parts = singular.split("/");
@@ -55,7 +39,7 @@ function acronymTerms(word: string): string[] {
 function itemTerms(item: BankItem): Set<string> {
 	const text = [item.question, item.modelAnswer, ...item.rubric.map((r) => r.point), ...item.commonWrongAnswers.flatMap((w) => [w.answer, w.why])].join("\n");
 	const terms = new Set([...text.matchAll(ACRONYM)].flatMap((m) => acronymTerms(m[0])));
-	for (const { term, pattern } of JARGON) if (pattern.test(text)) terms.add(term);
+	for (const { term, pattern } of RARE_FINANCE_WORDS) if (pattern.test(text)) terms.add(term);
 	return terms;
 }
 
@@ -68,8 +52,6 @@ function countItems(items: readonly BankItem[]): Map<string, number> {
 const ranked = (counts: Map<string, number>, terms: Iterable<string>) =>
 	[...terms].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b, "en"));
 
-/** An upper bound on Deepgram's token count: a token covers at least one
- * byte of ASCII text, plus one separator per term. */
 const tokenBound = (terms: readonly string[]) => terms.reduce((sum, term) => sum + Buffer.byteLength(term) + 1, 0);
 
 function main() {
@@ -98,7 +80,7 @@ function main() {
 	const union = ranked(bankCounts, new Set(Object.values(topics).flat()));
 	const combined: string[] = [];
 	for (const term of union) {
-		if (combined.length === COMBINED || tokenBound([...combined, term]) > TOKEN_LIMIT) break;
+		if (combined.length === UNDER_100_TERMS || tokenBound([...combined, term]) > DEEPGRAM_TOKEN_LIMIT) break;
 		combined.push(term);
 	}
 	report.push(`combined (${union.length} distinct, kept ${combined.length}, token bound ${tokenBound(combined)}): ${combined.map((t) => `${t} ${bankCounts.get(t)}`).join(", ")}`);

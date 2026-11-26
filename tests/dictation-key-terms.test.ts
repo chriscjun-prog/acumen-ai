@@ -22,7 +22,6 @@ test("each list stays under 100 terms and inside Deepgram's 500-token keyterm li
 		assert.ok(terms.length > 0 && terms.length < 100, `${name} has ${terms.length} terms`);
 		assert.equal(new Set(terms).size, terms.length, `${name} repeats a term`);
 		assert.ok(terms.every((term) => /^\S(.*\S)?$/.test(term) && !/[,;]/.test(term)), `${name} has a blank or comma-joined term`);
-		// A token covers at least one byte, plus one separator per term.
 		const bound = terms.reduce((sum, term) => sum + Buffer.byteLength(term) + 1, 0);
 		assert.ok(bound <= 500, `${name} may pass 500 tokens (bound ${bound})`);
 	}

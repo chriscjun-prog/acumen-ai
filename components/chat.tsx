@@ -284,7 +284,6 @@ export function Chat({
 	 *  tag rides the header instead. */
 	kind?: "teach" | "practice";
 	initialEndedAt?: string;
-	/** The session's Topic; absent on Free for all and older sessions. */
 	topic?: TopicId;
 	initialPrompt?: string;
 	/** A teacher turn is running server-side but attached to no client
