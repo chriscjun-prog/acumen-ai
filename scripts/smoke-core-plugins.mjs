@@ -18,10 +18,9 @@ function hashes(root) {
 	}
 	walk(root); return result;
 }
-// Mirrors `enabledByDefault` in src/server/plugins.ts.
-const ENABLED_BY_DEFAULT = new Set(["ib"]);
 export async function verifyCorePlugins({ root, standalone, dataDirectory, url }) {
-	const ids = readCoreCatalog(root), code = path.join(standalone, "core-plugins"), before = hashes(code);
+	const { ids, enabledByDefault } = readCoreCatalog(root), code = path.join(standalone, "core-plugins"), before = hashes(code);
+	const ENABLED_BY_DEFAULT = new Set(enabledByDefault);
 	const request = async (route, body) => {
 		const response = await fetch(`${url}${route}`, body === undefined ? undefined : { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 		const value = await response.json(); assert.equal(response.status, 200, JSON.stringify(value)); return value;

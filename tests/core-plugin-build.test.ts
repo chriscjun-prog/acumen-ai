@@ -8,7 +8,7 @@ import { buildCorePlugins, readCoreCatalog, validateCorePackages } from "../scri
 function fixture(run: (root: string, calls: string[]) => void) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "lh-core-build-"));
 	try {
-		fs.writeFileSync(path.join(root, "core-plugins.json"), JSON.stringify(["one", "two"]));
+		fs.writeFileSync(path.join(root, "core-plugins.json"), JSON.stringify([{ id: "one" }, { id: "two" }]));
 		fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ version: "0.4.1" }));
 		for (const id of ["one", "two", "ui-showcase"]) {
 			const code = path.join(root, "plugins", id, "dist"); fs.mkdirSync(path.join(code, "assets"), { recursive: true });

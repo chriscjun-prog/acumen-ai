@@ -49,7 +49,7 @@ not supported runtime imports for plugin code.
 Manifest API version is 1; app/package versions are numeric `x.y.z`. Validate identity,
 paths, compatibility and built entries before executing code. Disabled packages are
 inspected without evaluation. New core and community plugins default to disabled,
-except core IDs the server composition lists in `enabledByDefault` (`src/server/plugins.ts`).
+except core entries marked `"enabledByDefault": true` in `core-plugins.json`.
 Explicit enable/disable choices share `plugins-state.json`, override that default and
 survive app updates.
 
