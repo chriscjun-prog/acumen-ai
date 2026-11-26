@@ -82,19 +82,22 @@ describe("the IB plugin's off-topic check", () => {
 			registerInstructions: (c: PluginInstructions) => { instructions.push(c); return () => {}; },
 			registerTools: (c: PluginTools) => { tools.push(c); return () => {}; },
 		} as unknown as PluginBackendContext);
-		return { instructions, tools };
+		const prober = <T extends { agents: string[] }>(list: T[]) => list.filter(c => c.agents.includes("prober"));
+		return { instructions, tools: prober(tools), all: { instructions, tools } };
 	}
 	const offer = (tools: PluginTools[], chatId: string, topic: string) =>
 		tools[0]!.create({ chatId, agent: "prober" })[0]!.execute("call-1", { topic });
 
 	it("registers the instruction and the Switch tool for the Prober only", () => {
-		const { instructions, tools } = activate({});
-		assert.deepEqual(instructions.map(i => i.agents), [["prober"]]);
-		assert.deepEqual(tools.map(t => t.agents), [["prober"]]);
-		assert.equal(instructions[0]!.text, OFF_TOPIC_INSTRUCTIONS);
+		const { all } = activate({});
+		const proberInstructions = all.instructions.filter(i => i.agents.includes("prober"));
+		assert.deepEqual(all.instructions.filter(i => i.text === OFF_TOPIC_INSTRUCTIONS).map(i => i.agents), [["prober"]]);
+		assert.deepEqual(proberInstructions.map(i => i.text), [OFF_TOPIC_INSTRUCTIONS]);
+		const switchTools = all.tools.filter(t => t.agents.includes("prober"));
+		assert.deepEqual(switchTools.map(t => t.agents), [["prober"]]);
+		assert.deepEqual(switchTools[0]!.create({ chatId: "c", agent: "prober" }).map(tool => tool.name), ["offer_topic_switch"]);
 		const listed = OFF_TOPIC_INSTRUCTIONS.split("\n").filter(line => line.startsWith("- "));
 		assert.deepEqual(listed, TOPICS.map(t => `- ${t.id}: ${t.label}`), "the instruction lists every Topic, as ID: name");
-		assert.deepEqual(tools[0]!.create({ chatId: "c", agent: "prober" }).map(tool => tool.name), ["offer_topic_switch"]);
 	});
 
 	it("the Prober's prompt holds the host line that the instruction quotes", () => {
@@ -103,7 +106,7 @@ describe("the IB plugin's off-topic check", () => {
 		assert.ok(quoted, "the instruction quotes the start of the host's Topic line");
 		const prompt = createProberAgent({ chatId: "c" } as never, {
 			engine: recording().engine, chatId: "c", toolToggles: { research: false, pdf: false }, topic: findTopic("accounting")!,
-			pluginContributions: () => ({ instructions: instructions.map(i => i.text), tools: [] }),
+			pluginContributions: () => ({ instructions: instructions.filter(i => i.agents.includes("prober")).map(i => i.text), tools: [] }),
 		}).state.systemPrompt;
 		assert.ok(prompt.includes(`${quoted} Accounting.`) && prompt.includes(OFF_TOPIC_INSTRUCTIONS));
 	});

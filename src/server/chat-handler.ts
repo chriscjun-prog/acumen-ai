@@ -38,6 +38,7 @@ import { prepareSubmissionImages, prepareSubmissionImageChannels, prepareProblem
 import { preparePluginProblemSubmission, requirePluginProblemTarget, type ProblemTypeResolver } from "./plugin-problems.ts";
 import { providerKeyPresent } from "./keys.ts";
 import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
+import { SESSION_ENDED_TEXT } from "../core/contracts/chat.ts";
 import {
 	extractionEnabled,
 	graphToolsEnabled,
@@ -218,6 +219,7 @@ export async function handleChatInput(
 	if (!initialRecord) {
 		return Response.json({ error: "Unknown chat" }, { status: 404 });
 	}
+	if (initialRecord.endedAt) return Response.json({ error: SESSION_ENDED_TEXT }, { status: 403 });
 	let record = initialRecord;
 
 	const capturedSession = { createdAt: record.createdAt, kind: record.kind };
@@ -433,6 +435,7 @@ export async function handleChatInput(
 	}
 	const compactedRecord = stores.chatStore.getChat(chatId);
 	if (!compactedRecord) return Response.json({ error: "Unknown chat" }, { status: 404 });
+	if (compactedRecord.endedAt) return Response.json({ error: SESSION_ENDED_TEXT }, { status: 403 });
 	record = compactedRecord;
 	// Final admission seam: every image/preflight await is over. Resolve via
 	// the SAME conversation chain, never a parallel role catalog. No await

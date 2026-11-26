@@ -6,5 +6,6 @@
   "minAppVersion": "0.6.1",
   "description": "Acumen's Question Bank and Practice Record for investment banking technical interviews.",
   "main": "main.js",
-  "backend": "backend.cjs"
+  "backend": "backend.cjs",
+  "styles": "styles.css"
 }

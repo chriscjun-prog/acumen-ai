@@ -20,6 +20,7 @@ for (const [result, bundledContent] of [[frontend, new Set()], [backend, topicLi
   if (!input.startsWith("src/") && !input.startsWith("node_modules/") && !bundledContent.has(input)) throw new Error(`Unexpected runtime input: ${input}. Only the Topic list may be bundled; the Question Bank loads from LH_CONTENT_DIR.`);
 }
 for (const file of ["manifest.json", "README.md", "LICENSE", "THIRD-PARTY.md"]) fs.copyFileSync(path.join(root, file), path.join(output, file));
+fs.copyFileSync(path.join(root, "src/styles.css"), path.join(output, "styles.css"));
 fs.mkdirSync(path.join(output, "licenses"));
 fs.copyFileSync(path.join(root, "node_modules/zod/LICENSE"), path.join(output, "licenses/zod-LICENSE"));
 console.log(`Built IB plugin only: ${output}`);

@@ -13,7 +13,7 @@ inside the plugin trusts the result.
 | --- | --- | --- |
 | `TopicId`, `LevelId`, `Topics` | `src/topics.ts` | `content/topics.json`, bundled at build time |
 | `BankItem`, `Bank`, `BankReject` | `src/bank.ts` | the content repo's `bank/<topic>.jsonl`, read at start |
-| `IdeaId`, `PracticeRecordEntry` | `src/practice-record.ts` | types only; the Recap tool will write them |
+| `IdeaId`, `PracticeRecordEntry`, `Recap` | `src/practice-record.ts` | `practice-record.json`, written only by the Recap tool |
 
 `BankItem` is a union on `kind`. A numeric item always has `numeric` answers, a
 conceptual item never does, and a walkthrough item may.
@@ -40,4 +40,11 @@ when the first load takes longer than 500 ms:
 LH_CONTENT_DIR="/path/to/content" npx tsx scripts/check-bank.ts
 ```
 
-Writable records (from R1 on) live under `<learning data>/core-plugin-data/ib/`.
+## Recap and the Practice Record
+
+The Practitioner's `write_recap` tool is the only writer of the Practice Record,
+`<learning data>/core-plugin-data/ib/practice-record.json`. It routes each Idea's
+misses into Solid, Learn next and Careless, schedules its next return (1, 3, 7, then
+21 days; a miss resets to 1; solid twice in a row retires it), and ends the session.
+A session's Recap is written once: a second call returns the stored Recap. The
+frontend renders the Recap card in the transcript.

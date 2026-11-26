@@ -24,6 +24,7 @@ import {
 	measuredContextTokens,
 	newAnswerResult,
 	newNextMessage,
+	newEndMessage,
 	newProblemDismissedMarker,
 	newThinkingMessage,
 	newUserMessage,
@@ -55,6 +56,7 @@ export interface SessionRecordSnapshot {
 	turnInFlight?: boolean;
 	turns?: TurnUsage[];
 	pricing?: SessionPricing;
+	endedAt?: string;
 }
 export interface SessionRecordReadOptions {
 	adoption?: "replace" | "append" | "none";
@@ -936,6 +938,8 @@ export class SessionModel {
 			// The move-on signal (owner round 16): the NEXT PROBLEM line
 			// renders the instant the chip/Enter fires.
 			optimistic.push({ ...newNextMessage(), id: localId() });
+		} else if (input.type === "end") {
+			optimistic.push({ ...newEndMessage(), id: localId() });
 		} else if (input.type === "answer") {
 			const tool = pendingCallTool(this.nativeHistory(), input.toolCallId) ?? "quiz";
 			const result = { ...newAnswerResult(input.toolCallId, tool, input.answer), id: localId() };
