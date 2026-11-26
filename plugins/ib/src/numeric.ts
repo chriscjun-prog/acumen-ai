@@ -92,13 +92,16 @@ export function labelScale(label: string): number | null {
 
 /**
  * The values `given` can mean for `answer`, in its label's scale. A written
- * scale converts when the label has one too. When the label has none, the
- * answer may be in the question's units, in plain units, or in millions. A
- * bare number for a percent may be a decimal fraction.
+ * scale converts when the label has one too, and so do full digits. When the
+ * label has none, the answer may be in the question's units, in plain units,
+ * or in millions. A bare number for a percent may be a decimal fraction.
  */
 function readings(given: StatedNumber, answer: NumericAnswer): number[] {
 	const scale = labelScale(answer.label);
-	if (given.scale === null) return answer.unit === "%" && given.unit === null && given.text.includes(".") ? [given.value, given.value * 100] : [given.value];
+	if (given.scale === null) {
+		const plain = scale === null ? [given.value] : [given.value, given.value / scale];
+		return answer.unit === "%" && given.unit === null && given.text.includes(".") ? [...plain, given.value * 100] : plain;
+	}
 	if (scale !== null) return [given.value * given.scale / scale];
 	const absolute = given.value * given.scale;
 	return [given.value, absolute, absolute / 1e6];
