@@ -2,7 +2,7 @@
 // Drive the Acumen (learnharness) web UI in a normal Chrome via puppeteer-core.
 //   node .claude/skills/verify-acumen/scripts/drive.mjs <feature|all> [--port 3010] [--out DIR]
 // Features: home settings shortcuts sessions graph, plus hosted (--hosted instance), topics,
-// practice-scripted (--script instance) and taught-graph (--seed curriculum
+// practice-scripted and recap (--script instances) and taught-graph (--seed curriculum
 // --script instance), which `all` skips.
 // Each feature screenshots the action and the resulting state, asserts an
 // observable end state (DOM text, API, and files in the scratch data dir),
@@ -207,6 +207,116 @@ const features = {
 		await settled();
 		await t.shot("5-script-exhausted");
 		t.ok((await api(base, `/api/chats/${chatId}`)).turnInFlight === false, "past the end of the script the error text renders and the turn ends");
+	},
+
+	async recap(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const scriptFile = path.join(dataDir, "..", "script.json");
+		t.ok(fs.existsSync(scriptFile), "instance was launched with --script");
+		if (!fs.existsSync(scriptFile)) return;
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const said = (i) => steps[i]?.content.find((b) => b.type === "text")?.text;
+		const pose = steps[0]?.content.find((b) => b.type === "toolCall" && b.name === "problem")?.arguments;
+		const written = steps[3]?.content.find((b) => b.type === "toolCall" && b.name === "write_recap")?.arguments;
+		const [afterConclude, closing, prober] = [said(2), said(4), said(5)];
+		t.ok(pose && written && afterConclude && closing && prober, "script has the recap shape (pose, conclude, closing words, write_recap, closing line, Prober reply)");
+		if (!(pose && written && afterConclude && closing && prober)) return;
+		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.json");
+		t.ok(!fs.existsSync(recordFile), "the Practice Record starts empty (no core-plugin-data/ib/practice-record.json)");
+		const chatFile = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
+		const settled = async (id) => {
+			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
+			await W(1200);
+		};
+		const opened = async () => {
+			await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
+			return new URL(page.url()).pathname.split("/").pop();
+		};
+		const shows = (s) => page.waitForFunction((s) => document.body.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, s);
+		const scriptHeld = async () => t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
+		const post = (chatId, input) => fetch(base + "/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chatId, input }) });
+		const composerGone = async () => !(await page.$('button[aria-label="Send"], button[aria-label="Stop"], [data-testid="practice-thinking-field"]'));
+		const plusDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+		const d = new Date();
+		const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-practice-accounting"]');
+		const practiceId = await opened();
+		await shows(pose.statement);
+		await settled(practiceId);
+		await scriptHeld();
+		t.ok((await ids(page)).includes("end-session"), "a Practice session has End session in its header");
+		await page.click('[data-testid="practice-thinking-field"] [contenteditable]');
+		await page.keyboard.type("verify answer: net income falls by 7.50 dollars");
+		await page.click('[data-testid="practice-send"]');
+		await shows(afterConclude);
+		await page.waitForSelector('[data-testid="conclude-card"]', { timeout: 10000 });
+		await settled(practiceId);
+		await t.shot("1-practice-concluded");
+
+		await page.click('[data-testid="end-session"]');
+		await page.waitForSelector('[data-testid="recap"]', { timeout: 60000 });
+		await shows(closing);
+		await settled(practiceId);
+		await page.waitForSelector('[data-testid="session-ended"]', { timeout: 15000 });
+		await page.evaluate(() => document.querySelector('[data-testid="recap"]')?.scrollIntoView({ block: "center" }));
+		await t.shot("2-recap");
+		await scriptHeld();
+		t.ok((await text(page, '[data-testid="practice-end-line"]')).trim().toLowerCase() === "end session", "the transcript shows the End session line where the student pressed it");
+		const sections = await page.$$eval('[data-testid="recap"] .ib-recap-section', (els) => els.map((s) => [s.dataset.testid, s.querySelector("h4").textContent, [...s.querySelectorAll("li")].map((li) => li.textContent)]));
+		const expected = [["recap-solid", "Solid", ["Relational model (Information Principle)"]], ["recap-learn-next", "Learn next", ["Tax shield on D&A"]], ["recap-careless", "Careless", ["Sign of the change in cash"]]];
+		t.ok(JSON.stringify(sections) === JSON.stringify(expected), `the Recap shows Solid, Learn next and Careless in that order, the proposition by its graph name (${JSON.stringify(sections)})`);
+		const card = await text(page, '[data-testid="recap"]');
+		t.ok(!card.includes("Arithmetic on the tax rate") && card.includes("1 other idea will come back in Practice."), "the execution slip is not listed for Learn; the Recap says one other idea comes back in Practice");
+		t.ok((await text(page)).includes(closing), "the Practitioner's closing line follows the Recap");
+		const have = await ids(page);
+		t.ok(!have.includes("end-session"), "End session is gone once the session has ended");
+		t.ok((await text(page, '[data-testid="session-ended"]')).includes("This session has ended.") && (await composerGone()), "the composer gives way to 'This session has ended.'");
+
+		const record = JSON.parse(fs.readFileSync(recordFile, "utf8"));
+		const recap = record.recaps?.[0];
+		t.ok(record.version === 1 && record.recaps.length === 1 && recap.session === practiceId && recap.at === today, `practice-record.json holds one Recap, for ${practiceId}, dated today (${recap?.session}, ${recap?.at})`);
+		const entries = recap.entries.map((e) => [e.idea.kind === "proposition" ? e.idea.id : e.idea.text, e.topic, e.outcome, e.nextReturn, e.learnNext === true]);
+		const want = [
+			["n_465398b5356a", "accounting", "solid", plusDays(today, 3), false],
+			["Tax shield on D&A", "accounting", "missed", plusDays(today, 1), true],
+			["Sign of the change in cash", "accounting", "careless", plusDays(today, 3), false],
+			["Arithmetic on the tax rate", "accounting", "missed", plusDays(today, 1), false],
+		];
+		t.ok(JSON.stringify(entries) === JSON.stringify(want), `one entry per Idea with its outcome and next return: solid and careless in 3 days, misses in 1 (${JSON.stringify(entries)})`);
+		t.ok(typeof chatFile(practiceId).endedAt === "string", `chats/${practiceId}.json has endedAt`);
+		const recordBytes = fs.readFileSync(recordFile, "utf8");
+		const again = await post(practiceId, { type: "end" });
+		t.ok(again.status === 403 && (await again.json()).error === "This session has ended.", `a second End session is refused with 403 (${again.status})`);
+		t.ok(fs.readFileSync(recordFile, "utf8") === recordBytes, "the second end wrote nothing: the record is byte-identical");
+		await page.reload({ waitUntil: "networkidle2" });
+		await page.waitForSelector('[data-testid="recap"]', { timeout: 60000 });
+		await W(800);
+		t.ok((await ids(page)).includes("session-ended") && !(await ids(page)).includes("end-session") && (await composerGone()), "after a reload the session still shows the Recap and that it ended");
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-learn-accounting"]');
+		await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 60000 });
+		await page.click('div[aria-label="What do you want to learn?"]');
+		await page.keyboard.press("Enter");
+		const learnId = await opened();
+		await shows(prober);
+		await settled(learnId);
+		await scriptHeld();
+		await t.shot("3-learn");
+		t.ok((await ids(page)).includes("end-session"), "a Learn session has End session in its header");
+		const messages = chatFile(learnId).messages.length;
+		await page.click('[data-testid="end-session"]');
+		await page.waitForSelector('[data-testid="session-ended"]', { timeout: 15000 });
+		await W(800);
+		await t.shot("4-learn-ended");
+		t.ok(!(await ids(page)).includes("end-session") && !(await ids(page)).includes("recap") && (await composerGone()), "Learn ends at once with no Recap; the composer gives way to the ended notice");
+		const learn = chatFile(learnId);
+		t.ok(typeof learn.endedAt === "string" && !("kind" in learn) && learn.messages.length === messages, `chats/${learnId}.json: endedAt set, a Learn session, no new messages (no turn ran)`);
+		t.ok(fs.readFileSync(recordFile, "utf8") === recordBytes, "Learn's End session writes nothing to the Practice Record");
+		const refused = await post(learnId, { type: "text", text: "one more question" });
+		t.ok(refused.status === 403, `the ended Learn session refuses new input with 403 (${refused.status})`);
 	},
 
 	async "taught-graph"(ctx, t) {
@@ -555,7 +665,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics"];
+	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics", "recap"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });

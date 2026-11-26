@@ -204,6 +204,15 @@ function renameChat(id: string, title: string): ChatRecord {
 	return record;
 }
 
+function endChat(id: string): ChatRecord {
+	const record = getChat(id);
+	if (!record) throw new Error(`Chat not found: ${id}`);
+	if (record.endedAt) return record;
+	record.endedAt = new Date().toISOString();
+	writeChat(record);
+	return record;
+}
+
 /** Delete the session record file entirely (session-deletion wave 6,
  *  owner 2026-09-22). False when the id is unknown — the route turns that
  *  into a 404. The record's graph traces and jobs are the route's
@@ -253,6 +262,7 @@ export const chatStore: ChatStore = {
 	saveTree,
 	saveSettings,
 	renameChat,
+	endChat,
 	deleteChat,
 	appendTurnUsage,
 	appendExtractionUsage,

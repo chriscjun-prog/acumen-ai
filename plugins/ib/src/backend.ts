@@ -1,9 +1,11 @@
 import type { PluginBackendModule } from "learnharness-plugin-api";
 import { EMPTY_BANK, loadBank, type Bank } from "./bank.ts";
+import { RECAP_INSTRUCTIONS, recapTool } from "./recap.ts";
 
-/** Load the Question Bank from the content checkout named by `LH_CONTENT_DIR`. */
-export const activate: PluginBackendModule["activate"] = () => {
+export const activate: PluginBackendModule["activate"] = ctx => {
 	readBank(process.env.LH_CONTENT_DIR);
+	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS });
+	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context)] });
 };
 
 export function readBank(contentDirectory: string | undefined): Bank {
