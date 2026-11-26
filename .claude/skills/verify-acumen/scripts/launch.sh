@@ -44,8 +44,6 @@ for p in $(pgrep -f "next dev|next-server" 2>/dev/null || true); do
 done
 
 cd "$ROOT"
-# Verification scaffolding: every plugin with a package.json needs its own node_modules
-# before `npm run dev` (the same set scripts/setup-plugins.mjs installs).
 missing=
 for pkg in plugins/*/package.json; do
 	[ -d "${pkg%package.json}node_modules" ] || missing="$missing ${pkg%/package.json}"
@@ -70,6 +68,19 @@ start() {
 		nohup npm run dev >"$RUN/server.log" 2>&1 &
 	echo $! >"$RUN/pid"
 }
+# next dev compiles each route on its first request, so compile them all before READY instead of inside a feature's wait.
+warm_routes() {
+	local f url method p pids= n=0 late=0 t0=$SECONDS
+	for f in $(cd "$ROOT/app" && find . -type f \( -name 'route.[jt]s' -o -name 'page.[jt]s' -o -name 'page.[jt]sx' \)); do
+		url="$(echo "${f#.}" | sed -E 's#/[^/]+$##; s#/\([^)]*\)##g; s#\[[^]]*\]+#warmup#g')"
+		case "$f" in */route.*) method=OPTIONS ;; *) method=GET ;; esac
+		curl -s -o /dev/null --max-time 300 -X "$method" "http://localhost:$PORT${url:-/}" &
+		pids="$pids $!"; n=$((n + 1))
+	done
+	for p in $pids; do wait "$p" || late=$((late + 1)); done
+	echo "compiled $n routes in $((SECONDS - t0))s"
+	[ $late -eq 0 ] || echo "warning: $late route(s) did not answer within 300s; the first drive may still wait on compiles"
+}
 start
 echo "launched wrapper pid $(cat "$RUN/pid"), port $PORT, seed $SEED, hosted ${HOSTED:-no}, script ${SCRIPT:-none}, log $RUN/server.log"
 
@@ -89,6 +100,7 @@ for _ in $(seq 1 90); do
 		listener_pid "$PORT" >"$RUN/listener.pid"
 		# every process this launch owns, so cleanup can stop exactly these (the wrapper is re-parented away on exit)
 		{ cat "$RUN/pid"; descendants "$(cat "$RUN/pid")"; cat "$RUN/listener.pid"; } | sort -un >"$RUN/pids"
+		warm_routes
 		echo "READY http://localhost:$PORT  (data $RUN/data)"; exit 0
 	fi
 done
