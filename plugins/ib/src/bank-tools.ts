@@ -138,7 +138,7 @@ export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext
 			const results = checkNumeric(item.numeric, answer);
 			return {
 				content: [{ type: "text", text: checkText(item.id, results) }] as Text,
-				details: { item: item.id, results: results.map(r => ({ ...r.answer, status: r.mark.status, ...("given" in r.mark ? { given: r.mark.given.text } : {}) })) },
+				details: { item: item.id, results: results.map(({ answer, mark }) => ({ label: answer.label, status: mark.status, ...("given" in mark ? { given: mark.given.text } : {}) })) },
 			};
 		},
 	};
@@ -147,18 +147,17 @@ export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext
 
 function checkText(id: string, results: readonly NumericResult[]): string {
 	const line = ({ answer: a, mark }: NumericResult) => {
-		const expected = `expected ${a.value}${a.tolerance ? `, within ${a.tolerance}` : ""}`;
 		switch (mark.status) {
-			case "correct": return `- ${a.label}: correct (they gave "${mark.given.text}"; ${expected}).`;
-			case "wrong": return `- ${a.label}: wrong (the nearest number they gave is "${mark.given.text}"; ${expected}).`;
-			case "sign": return `- ${a.label}: right size, but the direction is opposite or not stated (they gave "${mark.given.text}"; ${expected}). Read their words for the direction.`;
-			case "missing": return `- ${a.label}: missing (they gave no number in ${a.unit === "none" ? "plain units" : a.unit}; ${expected}).`;
+			case "correct": return `- ${a.label}: correct (they gave "${mark.given.text}").`;
+			case "wrong": return `- ${a.label}: wrong (the nearest number they gave is "${mark.given.text}").`;
+			case "sign": return `- ${a.label}: right size, but the direction is opposite or not stated (they gave "${mark.given.text}"). Read their words for the direction.`;
+			case "missing": return `- ${a.label}: missing (they gave no number in ${a.unit === "none" ? "plain units" : a.unit}).`;
 		}
 	};
 	const right = results.filter(r => r.mark.status === "correct").length;
 	return [
 		`Code checked the learner's latest answer against ${id}: ${right} of ${results.length} correct.`,
 		...results.map(line),
-		"Each value counts as correct when any number they stated matches it within its tolerance. In a walkthrough, make sure the matched number is the one they gave for that line. Explain the misses in words, without giving away the correction before the verdict; never re-grade a number yourself.",
+		"The expected values are the question's numeric answers in your bank draw. Each value counts as correct when any number they stated matches it within its tolerance. In a walkthrough, make sure the matched number is the one they gave for that line. Explain the misses in words, without giving away the correction before the verdict; never re-grade a number yourself.",
 	].join("\n");
 }

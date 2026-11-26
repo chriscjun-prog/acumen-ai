@@ -214,8 +214,8 @@ describe("the check_numeric tool", () => {
 	it("names a wrong number, a sign miss and a missing value", async () => {
 		const wrong = await run(bankTools(host(session("NI goes up by 7.5")), testBank, context), CHECK_NUMERIC, { item: "acc-0002" });
 		assert.match(wrong.content[0].text, /0 of 2 correct/);
-		assert.match(wrong.content[0].text, /- Change in net income \(\$\): right size, but the direction is opposite or not stated \(they gave "7\.5"; expected -7\.5\)/);
-		assert.match(wrong.content[0].text, /- Net change in cash \(\$\): wrong \(the nearest number they gave is "7\.5"; expected 2\.5\)/);
+		assert.match(wrong.content[0].text, /- Change in net income \(\$\): right size, but the direction is opposite or not stated \(they gave "7\.5"\)/);
+		assert.match(wrong.content[0].text, /- Net change in cash \(\$\): wrong \(the nearest number they gave is "7\.5"\)/);
 		const missing = await run(bankTools(host(session("I think net income falls.")), testBank, context), CHECK_NUMERIC, { item: "acc-0002" });
 		assert.match(missing.content[0].text, /- Change in net income \(\$\): missing/);
 	});
@@ -256,7 +256,7 @@ describe("a tool row the learner opens", () => {
 		const row = openedRow(CHECK_NUMERIC, { item: "acc-0002" }, check);
 		assert.match(row, /wrong/);
 		assert.doesNotMatch(row, answers);
-		assert.doesNotMatch(check.content[0].text, answers);
+		assert.doesNotMatch(check.content[0].text, /7\.5|2\.5/);
 	});
 });
 
