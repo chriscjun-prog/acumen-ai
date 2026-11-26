@@ -24,7 +24,6 @@ const ACTION =
 export function TopicCards({ busy, onPractice, lines = {} }: {
 	busy: boolean;
 	onPractice: (topic?: Topic) => void;
-	/** A plugin's line under each Topic card, by Topic ID. A Topic with no line shows none. */
 	lines?: Readonly<Record<string, string>>;
 }) {
 	const cycleActions = useCallback(
@@ -79,7 +78,6 @@ export function Home({
 	 * the chains view, not the canvas. Read server-side per navigation —
 	 * changing the setting applies on the next visit home. */
 	rendering?: boolean;
-	/** Read server-side per navigation, like `rendering`. */
 	topicLines?: Readonly<Record<string, string>>;
 }) {
 	const router = useRouter();

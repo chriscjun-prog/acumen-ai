@@ -14,7 +14,6 @@ after(() => { for (const dir of scratchDirs) fs.rmSync(dir, { recursive: true, f
 const idea = (text: string, misses: RecapIdea["misses"] = [], topic = "accounting"): RecapIdea =>
 	({ idea: { kind: "label", text }, name: text, topic: topic as TopicId, misses });
 
-/** A record written by the Recap tool's own writer, one session per item. */
 function record(...sessions: Array<[days: number, ideas: RecapIdea[]]>) {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ib-progress-line-"));
 	scratchDirs.push(dir);
@@ -23,7 +22,6 @@ function record(...sessions: Array<[days: number, ideas: RecapIdea[]]>) {
 }
 const linesOn = (recaps: ReturnType<typeof record>, days: number) => progressLines(recaps, CARDS, addDays(DAY, days));
 
-// The recap feature's session: solid and careless come back in 3 days, the two misses in 1.
 const ONE_SESSION: Array<[number, RecapIdea[]]> = [[0, [idea("D&A flows to cash"), idea("Tax shield on D&A", ["structural"]), idea("Sign of the change in cash", ["careless"]), idea("Arithmetic on the tax rate", ["execution"])]]];
 
 it("a Topic never practiced shows Not practiced yet, and an ID that is not a Topic gets no line", () => {

@@ -532,7 +532,6 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		return result;
 	}
 
-	/** One line per Topic card from live plugins, the first by plugin ID winning a Topic. */
 	function topicLines(topicIds: readonly string[]): Record<string, string> {
 		assertOpen();
 		if (!initialized) throw new PluginHostError(503, "Plugin host is not initialized");

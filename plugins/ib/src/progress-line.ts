@@ -5,17 +5,18 @@ interface TopicProgress { lastPracticed: IsoDate; toRevisit: number }
 
 const DAY_MS = 86_400_000;
 
-/** An Idea counts once, under the Topic of its latest entry, and only when that entry's return date has arrived. */
+const latestEntryPerIdea = (entries: readonly PracticeRecordEntry[]) => new Map(entries.map(e => [ideaKey(e.idea), e])).values();
+const isDue = (entry: PracticeRecordEntry, today: IsoDate) => entry.nextReturn !== null && entry.nextReturn <= today;
+
 function topicProgress(recaps: readonly Recap[], today: IsoDate): ReadonlyMap<TopicId, TopicProgress> {
-	const latest = new Map<string, PracticeRecordEntry>();
+	const entries = recaps.flatMap(r => r.entries);
 	const progress = new Map<TopicId, TopicProgress>();
-	for (const entry of recaps.flatMap(r => r.entries)) {
-		latest.set(ideaKey(entry.idea), entry);
+	for (const entry of entries) {
 		const topic = progress.get(entry.topic);
 		if (!topic) progress.set(entry.topic, { lastPracticed: entry.at, toRevisit: 0 });
 		else if (entry.at > topic.lastPracticed) topic.lastPracticed = entry.at;
 	}
-	for (const entry of latest.values()) if (entry.nextReturn !== null && entry.nextReturn <= today) progress.get(entry.topic)!.toRevisit++;
+	for (const entry of latestEntryPerIdea(entries)) if (isDue(entry, today)) progress.get(entry.topic)!.toRevisit++;
 	return progress;
 }
 
@@ -31,7 +32,6 @@ function progressLine(progress: TopicProgress | undefined, today: IsoDate): stri
 	return `${revisit} · last practiced ${practicedAgo(progress.lastPracticed, today)}`;
 }
 
-/** The progress line under each Topic card the host asks about. */
 export function progressLines(recaps: readonly Recap[], topicIds: readonly string[], today: IsoDate): Record<string, string> {
 	const progress = topicProgress(recaps, today);
 	return Object.fromEntries(topicIds.filter(TOPICS.isTopicId).map(id => [id, progressLine(progress.get(id), today)]));

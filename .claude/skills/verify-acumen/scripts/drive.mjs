@@ -328,7 +328,6 @@ const features = {
 			[card.dataset.testid.slice("topic-card-".length), card.querySelector('[data-testid^="topic-line-"]')?.textContent ?? null])));
 		const freeForAllLine = () => page.$('[data-testid="free-for-all"] [data-testid^="topic-line-"]');
 		const plusDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-		// Stand-in for the calendar: move every date in the scratch record back, as if days had passed.
 		const daysPass = (n) => {
 			const record = JSON.parse(fs.readFileSync(recordFile, "utf8"));
 			for (const recap of record.recaps) {
