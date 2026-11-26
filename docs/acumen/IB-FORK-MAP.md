@@ -50,7 +50,7 @@ I read `docs/architecture.md`, `docs/plugin-architecture.md`, `docs/plugin-autho
 | --- | --- |
 | Rebrand the name, app ID, and icons | `electron-builder.yml` (`appId`, `productName`, icons in `build/`), `package.json`, and about 41 source files that mention "LearnHarness" |
 | IB-specific teaching method | Rewrite `src/agent/system-prompt.md`, `prompts/teacher/05-method.md`, `10-planning.md`, `prompts/practice/00-base.md`, `10-doctrine.md`. Prefer appending through plugin instructions (Section A) and editing source only where the general "learn anything" framing conflicts. |
-| Make your IB plugins built-in and enabled by default | `core-plugins.json` lists the bundled core plugins. Core plugins default to disabled; IDs in `enabledByDefault` (`src/server/plugins.ts`) start enabled. `ib` is listed there. |
+| Make your IB plugins built-in and enabled by default | `core-plugins.json` lists the bundled core plugins. Core plugins default to disabled; entries marked `"enabledByDefault": true` start enabled, and `ib` is one. The host and the release smoke test both read it there. |
 | Onboarding focused on IB (pick a topic, no free-form "learn anything") | `app/page.tsx`, components for session creation |
 | Remove features that don't fit or are unsafe on a server (demos, the agent file tools that read the home directory, the Claude Code integration) | Settings toggles where they exist; otherwise tool registry in `src/agent/tools.ts` |
 | ~~Study Set upload in the browser~~ | Removed from launch 2026-11-24. Notes import is removed too; there are no student uploads. |

@@ -14,9 +14,11 @@ function directory(filename) {
 export function readCoreCatalog(root) {
 	const filename = path.join(root, "core-plugins.json");
 	if (!fs.lstatSync(filename).isFile() || fs.lstatSync(filename).isSymbolicLink()) throw new Error("Unsafe Core plugin catalog");
-	const ids = JSON.parse(fs.readFileSync(filename, "utf8"));
-	if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== "string" || !PLUGIN_ID_PATTERN.test(id)) || new Set(ids).size !== ids.length) throw new Error("Invalid Core plugin catalog");
-	return ids;
+	const entries = JSON.parse(fs.readFileSync(filename, "utf8"));
+	const valid = e => e !== null && typeof e === "object" && Object.keys(e).every(key => key === "id" || key === "enabledByDefault")
+		&& typeof e.id === "string" && PLUGIN_ID_PATTERN.test(e.id) && (e.enabledByDefault === undefined || typeof e.enabledByDefault === "boolean");
+	if (!Array.isArray(entries) || !entries.length || !entries.every(valid) || new Set(entries.map(e => e.id)).size !== entries.length) throw new Error("Invalid Core plugin catalog");
+	return { ids: entries.map(e => e.id), enabledByDefault: entries.filter(e => e.enabledByDefault).map(e => e.id) };
 }
 function safeTree(root) {
 	directory(root);
@@ -40,7 +42,7 @@ function validatePackage(root, code, id) {
 }
 export function validateCorePackages(root, packages) {
 	directory(packages);
-	const ids = readCoreCatalog(root);
+	const { ids } = readCoreCatalog(root);
 	if (JSON.stringify(fs.readdirSync(packages).sort()) !== JSON.stringify([...ids].sort())) throw new Error("Core package directories do not match the catalog");
 	for (const id of ids) validatePackage(root, path.join(packages, id), id);
 }
@@ -61,7 +63,7 @@ function runNpm(args, cwd) {
 	if (result.status !== 0) throw new Error(`${path.basename(cwd)} build failed (${result.signal ?? result.status})`);
 }
 export function buildCorePlugins(root, { run = runNpm } = {}) {
-	const ids = readCoreCatalog(root), source = path.join(root, "plugins"), out = path.join(root, "core-plugins");
+	const { ids } = readCoreCatalog(root), source = path.join(root, "plugins"), out = path.join(root, "core-plugins");
 	directory(source);
 	if (exists(out)) safeTree(out); // Never clean away accidentally misplaced data or linked files.
 	const staged = fs.mkdtempSync(path.join(root, ".core-plugins-build-"));

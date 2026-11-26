@@ -66,7 +66,7 @@ import type {
 } from "./contracts.ts";
 import { MIN_CLUSTER_SIZE } from "./clusters.ts";
 import { formatChainLine } from "./chains.ts";
-import { attachImpToCommunities, birthSessionOf, birthSessionPartition } from "./session-clusters.ts";
+import { attachImpToCommunities, birthSessionOf, birthSessionPartition, withoutCurriculumProvenance } from "./session-clusters.ts";
 import { sourceFileLabel } from "./source-label.ts";
 import type { ChatStore, GraphStore } from "./ports.ts";
 
@@ -633,12 +633,18 @@ export interface GraphSessionEntry {
 	propositions: number;
 }
 
+export type SessionView = "taught" | "all";
+
+function sessionNodes(deps: GraphDeps, view: SessionView): GraphNode[] {
+	const nodes = getGraph(deps.graphStore).nodes;
+	return view === "taught" ? withoutCurriculumProvenance(nodes) : nodes;
+}
+
 /** The prober's session list: every birth session, most-recently-active
  *  first (undatable records sink, in stable id order). */
-export function graphSessionIndex(deps: GraphDeps): GraphSessionEntry[] {
+export function graphSessionIndex(deps: GraphDeps, view: SessionView): GraphSessionEntry[] {
 	const counts = new Map<string, number>();
-	const born = getGraph(deps.graphStore);
-	for (const cluster of birthSessionPartition(born.nodes)) {
+	for (const cluster of birthSessionPartition(sessionNodes(deps, view))) {
 		counts.set(cluster.id, cluster.members.length);
 	}
 	const chats = new Map(deps.chatStore.listChats().map((chat) => [chat.id, chat]));
@@ -685,8 +691,8 @@ export interface GraphSessionProposition {
 
 /** The propositions BORN in one session — what that session first
  *  articulated. Members sorted by node id — deterministic. */
-export function graphSessionPropositions(deps: GraphDeps, sessionId: string): GraphSessionProposition[] {
-	const born = getGraph(deps.graphStore).nodes.filter((node) => birthSessionOf(node) === sessionId);
+export function graphSessionPropositions(deps: GraphDeps, sessionId: string, view: SessionView): GraphSessionProposition[] {
+	const born = sessionNodes(deps, view).filter((node) => birthSessionOf(node) === sessionId);
 	return born
 		.map((node) => ({ nodeId: node.id, name: node.name }))
 		.sort((a, b) => (a.nodeId < b.nodeId ? -1 : 1));

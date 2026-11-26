@@ -1,6 +1,6 @@
 [
-	"drawing-pad",
-	"ib",
-	"ib-charts",
-	"rich-code-blocks"
+	{ "id": "drawing-pad" },
+	{ "id": "ib", "enabledByDefault": true },
+	{ "id": "ib-charts", "enabledByDefault": true },
+	{ "id": "rich-code-blocks" }
 ]

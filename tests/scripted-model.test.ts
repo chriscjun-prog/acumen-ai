@@ -40,7 +40,8 @@ process.env.LH_SCRIPTED_MODEL = writeScript("practice.json", JSON.stringify(SCRI
 const { EXHAUSTED_TEXT, SCRIPTED_MODEL, parseModelScript, scriptedModel } = await import("../src/agent/scripted-model.ts");
 const { handleChatRequest } = await import("../src/server/chat-handler.ts");
 const { runningTurn } = await import("../src/server/turn-runs.ts");
-const { readSettingsRecord, writeSettingsRecord } = await import("../src/server/stores.ts");
+const { readSettingsRecord, writeSettingsRecord, stores } = await import("../src/server/stores.ts");
+const { sideChats } = await import("../src/server/side-chat.ts");
 const { readSettings } = await import("../src/store/settings.ts");
 const { chatStore } = await import("../src/store/chats.ts");
 const { POST: createChat } = await import("../app/api/chats/route.ts");
@@ -111,23 +112,23 @@ describe("the switch", () => {
 	});
 });
 
-describe("a Practice session on the scripted model, with no key", () => {
-	async function turn(chatId: string, input: unknown): Promise<void> {
-		const ack = await handleChatRequest(new Request("http://test/api/chat", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ chatId, input }),
-		}));
-		assert.equal(ack.status, 200, await ack.clone().text());
-		const handle = runningTurn(chatId);
-		if (handle) await new Response(handle.subscribe()).text();
-	}
-	const assistantText = (chatId: string) => chatStore.getChat(chatId)!.messages
-		.filter((m) => m.role === "assistant")
-		.flatMap((m) => (m as { content: Array<{ type: string; text?: string }> }).content)
-		.filter((block) => block.type === "text")
-		.map((block) => block.text);
+async function turn(chatId: string, input: unknown): Promise<void> {
+	const ack = await handleChatRequest(new Request("http://test/api/chat", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ chatId, input }),
+	}));
+	assert.equal(ack.status, 200, await ack.clone().text());
+	const handle = runningTurn(chatId);
+	if (handle) await new Response(handle.subscribe()).text();
+}
+const assistantText = (chatId: string) => chatStore.getChat(chatId)!.messages
+	.filter((m) => m.role === "assistant")
+	.flatMap((m) => (m as { content: Array<{ type: string; text?: string }> }).content)
+	.filter((block) => block.type === "text")
+	.map((block) => block.text);
 
+describe("a Practice session on the scripted model, with no key", () => {
 	it("takes the steps in order, then replies with the error text", async () => {
 		const res = await createChat(new Request("http://test/api/chats", {
 			method: "POST",
@@ -135,7 +136,8 @@ describe("a Practice session on the scripted model, with no key", () => {
 			body: JSON.stringify({ title: "depreciation", kind: "practice" }),
 		}));
 		const { id } = (await res.json()) as { id: string };
-		assert.deepEqual(chatStore.getChat(id)!.settings?.model, SCRIPTED_MODEL, "the new session is stamped with the scripted model");
+		assert.deepEqual(stores.chatStore.getChat(id)!.settings?.model, SCRIPTED_MODEL, "the new session runs on the scripted model");
+		assert.equal(chatStore.getChat(id)!.settings?.model, undefined, "its record keeps no scripted model for when the switch is off");
 
 		await turn(id, { type: "text", text: "practice depreciation" });
 		const posed = activeProblemOf(chatStore.getChat(id)!.messages);
@@ -148,5 +150,32 @@ describe("a Practice session on the scripted model, with no key", () => {
 
 		await turn(id, { type: "text", text: "next problem" });
 		assert.deepEqual(assistantText(id).at(-1), EXHAUSTED_TEXT);
+	});
+});
+
+describe("a golden-seed chat, which saved another model", () => {
+	const golden = "chat_mv293wv5_10656952";
+	const seeded = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "fixtures", "golden-data", "chats", `${golden}.json`), "utf8"));
+	fs.mkdirSync(path.join(process.env.LH_DATA_DIR!, "chats"), { recursive: true });
+	fs.writeFileSync(path.join(process.env.LH_DATA_DIR!, "chats", `${golden}.json`), JSON.stringify(seeded));
+	type Assistant = { id: string; role: string; provider: string; content: Array<{ type: string; text?: string }> };
+	const lastReply = () => chatStore.getChat(golden)!.messages.findLast((m) => m.role === "assistant") as Assistant;
+
+	it("answers a side question from the script", async () => {
+		const reply = lastReply();
+		const blockText = reply.content.find((block) => block.type === "text")!.text!;
+		const side = await sideChats.ask(golden, { anchor: { messageId: reply.id, partId: `${reply.id}-t0`, blockIndex: 0, blockText }, text: "why?", quotes: [] });
+		assert.equal(side.status, 200, await side.clone().text());
+		await side.text();
+		const thread = chatStore.getChat(golden)!.sideChats![0]!;
+		await sideChats.settled(golden, thread.id);
+		assert.equal(chatStore.getChat(golden)!.sideChats![0]!.messages.at(-1)!.model, `${SCRIPTED_MODEL.provider}:${SCRIPTED_MODEL.id}`);
+	});
+
+	it("continues on the script and keeps its saved model", async () => {
+		await turn(golden, { type: "text", text: "continue" });
+		assert.equal(lastReply().provider, SCRIPTED_MODEL.provider);
+		stores.chatStore.saveSettings(golden, { model: { ...SCRIPTED_MODEL } });
+		assert.deepEqual(chatStore.getChat(golden)!.settings, seeded.settings);
 	});
 });
