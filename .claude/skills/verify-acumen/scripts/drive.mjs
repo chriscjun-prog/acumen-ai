@@ -209,6 +209,100 @@ const features = {
 		t.ok((await api(base, `/api/chats/${chatId}`)).turnInFlight === false, "past the end of the script the error text renders and the turn ends");
 	},
 
+	async "bank-practice"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const instance = path.join(dataDir, "..");
+		const scriptFile = path.join(instance, "script.json");
+		t.ok(fs.existsSync(scriptFile) && fs.existsSync(path.join(instance, "content", "bank")), "instance was launched with --seed bank --script bank-practice.json");
+		if (!fs.existsSync(scriptFile) || !fs.existsSync(path.join(instance, "content", "bank"))) return;
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const pose = steps[1]?.content[0]?.arguments, hint = steps[3]?.content[0]?.text, closing = steps[6]?.content[0]?.text, opener = steps[7]?.content[0]?.text;
+		t.ok(pose && hint && closing && opener, "script has the bank-practice shape");
+		if (!(pose && hint && closing && opener)) return;
+		t.ok(/\[ib\] Question Bank: 4 items, 0 rejected/.test(fs.readFileSync(path.join(instance, "server.log"), "utf8")), "server log: the IB plugin loaded the seeded bank");
+		const settled = async (id) => {
+			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
+			await W(800);
+		};
+		const recordOf = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
+		const results = (r, name) => r.messages.filter((m) => m.role === "toolResult" && m.toolName === name);
+		const answer = async (words) => {
+			await page.click('[data-testid="practice-thinking-field"] [contenteditable]');
+			await page.keyboard.type(words);
+			await W(300);
+			await page.click('[data-testid="practice-send"]');
+		};
+
+		await ctx.goHome();
+		await t.shot("1-home");
+		await page.click('[data-testid="topic-practice-accounting"]');
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
+		const chatId = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, pose.statement);
+		await settled(chatId);
+		await t.shot("2-due-item-posed");
+		let record = recordOf(chatId);
+		const draw = results(record, "bank_questions")[0];
+		const drawText = draw?.content?.[0]?.text ?? "";
+		t.ok(record.topic === "accounting" && draw && !draw.isError, "Practice on Accounting ran the scripted bank_questions call");
+		t.ok(JSON.stringify(draw?.details?.drawn) === '["acc-0001","acc-0003"]', `the draw is the due item acc-0001, then acc-0003; the solid Idea's acc-0002 and the advanced acc-0004 are left out (${JSON.stringify(draw?.details?.drawn)})`);
+		t.ok(drawText.startsWith("Bank questions are starting points, not scripts."), "the tool result opens with the starting-points rule");
+		const due = drawText.indexOf("### Due: Relational model (Information Principle) (proposition n_465398b5356a), missed on");
+		t.ok(due > drawText.indexOf("## Due returns") && due < drawText.indexOf("## New questions"), "the due return comes first, named from the Practice Record");
+		t.ok(drawText.includes("Numeric answers, checked by `check_numeric` when you pose it with these numbers: Change in net income ($) = -7.5"), "the due item carries its numeric answer");
+		t.ok((await text(page, '[data-testid="problem-card"]')).includes(pose.statement), "the problem card shows the posed question");
+
+		await answer("net income falls by $10");
+		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, hint);
+		await settled(chatId);
+		await t.shot("3-wrong-answer-checked");
+		record = recordOf(chatId);
+		let check = results(record, "check_numeric").at(-1);
+		t.ok(check?.details?.results?.[0]?.status === "wrong" && check.details.results[0].given === "$10", `code marks "net income falls by $10" wrong (${JSON.stringify(check?.details?.results)})`);
+		t.ok(check?.content?.[0]?.text.startsWith("Code checked the learner's latest answer against acc-0001: 0 of 1 correct."), "the Practitioner is told 0 of 1 correct");
+
+		await answer("the tax saving is 2.50, so net income falls by $7.50");
+		await page.waitForSelector('[data-testid="conclude-card"]', { timeout: 60000 });
+		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, closing);
+		await settled(chatId);
+		await t.shot("4-right-answer-concluded");
+		record = recordOf(chatId);
+		check = results(record, "check_numeric").at(-1);
+		t.ok(results(record, "check_numeric").length === 2 && check?.details?.results?.[0]?.status === "correct" && check.details.results[0].given === "$7.50", `code marks "net income falls by $7.50" correct (${JSON.stringify(check?.details?.results)})`);
+		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-pick-accounting"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search.includes("topic=accounting"), { timeout: 60000 });
+		await page.waitForFunction(() => document.querySelector('[data-testid="practice-props-chip"]')?.textContent === "Pick ideas", { timeout: 30000 });
+		t.ok((await text(page)).includes("Practice Accounting"), "Pick ideas on the Accounting card opens the Practice Accounting draft");
+		await t.shot("5-pick-ideas-draft");
+		await page.click('[data-testid="practice-props-chip"]');
+		await page.waitForSelector('[data-testid="chain-table"]', { timeout: 10000 });
+		await W(800);
+		const picker = await text(page, '[data-testid="chain-table-overlay"]');
+		const sources = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="cluster-checkbox-"]')].map((e) => e.getAttribute("data-testid")));
+		t.ok(picker.includes("1 chain · 2 nodes"), `the picker counts only the chain and ideas taught in Accounting (${picker.split("\n")[0]})`);
+		t.ok(sources.length === 1 && picker.includes("learn database"), `the picker lists only the source holding that chain (${sources.join(", ")})`);
+		await t.shot("6-picker-taught-only");
+		await domClick(page, `[data-testid="${sources[0]}"]`);
+		await W(300);
+		await domClick(page, '[data-testid="chain-practice-done"]');
+		await page.waitForFunction(() => document.querySelector('[data-testid="practice-props-chip"]')?.textContent === "2 ideas picked", { timeout: 10000 });
+		await t.shot("7-ideas-picked");
+		await page.click('div[aria-label="What do you want to practice?"]');
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/") && location.pathname !== "/chat/new", { timeout: 60000 });
+		const pickedId = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, opener);
+		await settled(pickedId);
+		await t.shot("8-picked-session");
+		const picked = recordOf(pickedId);
+		const context = picked.messages.find((m) => m.role === "custom" && m.customType === "graph-context");
+		t.ok(picked.kind === "practice" && picked.topic === "accounting", `the new session is an Accounting Practice session (${picked.kind}, ${picked.topic})`);
+		t.ok(JSON.stringify(context?.details?.propositions?.map((p) => p.id).sort()) === '["n_465398b5356a","n_83a70c800393"]', "its session context holds the two picked ideas");
+	},
+
 	async recap(ctx, t) {
 		const { page, base, dataDir } = ctx;
 		const scriptFile = path.join(dataDir, "..", "script.json");
@@ -765,7 +859,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics", "recap", "off-topic-switch"];
+	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics", "recap", "off-topic-switch", "bank-practice"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });

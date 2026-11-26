@@ -369,6 +369,7 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, to
 						fileSources={snapshot?.fileSources ?? {}}
 						onClose={() => setPickerOpen(false)}
 						selectMode
+						hideEmptySources={topicSessions !== undefined}
 						controlledSelection={new Set(picks.map((p) => p.id))}
 						onSelectionChange={(ids) => {
 							const byId = new Map((shown?.propositions ?? []).map((n) => [n.id, n]));
