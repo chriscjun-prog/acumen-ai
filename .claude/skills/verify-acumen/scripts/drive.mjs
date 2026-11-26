@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Drive the Acumen (learnharness) web UI in a normal Chrome via puppeteer-core.
 //   node .claude/skills/verify-acumen/scripts/drive.mjs <feature|all> [--port 3010] [--out DIR]
-// Features: home settings shortcuts sessions graph, plus hosted (--hosted instance)
-// and practice-scripted (--script instance), which `all` skips.
+// Features: home settings shortcuts sessions graph, plus hosted (--hosted instance),
+// practice-scripted (--script instance) and taught-graph (--seed curriculum
+// --script instance), which `all` skips.
 // Each feature screenshots the action and the resulting state, asserts an
 // observable end state (DOM text, API, and files in the scratch data dir),
 // and writes <out>/<feature>/result.json. Exit code 1 if any assertion fails.
@@ -13,6 +14,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { CURRICULUM_SOURCE, TEACH_CHAT, TOUCHED, UNTAUGHT } from "./seed-curriculum.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skill = path.resolve(here, "..");
@@ -216,6 +218,62 @@ const features = {
 		t.ok((await api(base, `/api/chats/${chatId}`)).turnInFlight === false, "past the end of the script the error text renders and the turn ends");
 	},
 
+	// Taught-only graph reads (G1, ADR 0002), on launch.sh --seed curriculum
+	// --script model-scripts/taught-graph.json: a scripted Practice turn calls
+	// list_sessions and list_propositions, and the real tools leave out the
+	// Curriculum Graph's untaught propositions. The graph view keeps them all.
+	async "taught-graph"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const scriptFile = path.join(dataDir, "..", "script.json");
+		const sources = JSON.parse(fs.readFileSync(path.join(dataDir, "graph", "sources.json"), "utf8"));
+		t.ok(fs.existsSync(scriptFile) && sources[CURRICULUM_SOURCE], "instance was launched with --seed curriculum --script taught-graph.json");
+		if (!fs.existsSync(scriptFile) || !sources[CURRICULUM_SOURCE]) return;
+		const pose = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps[1]?.content.find((b) => b.name === "problem")?.arguments;
+		t.ok(pose, "script has the taught-graph shape (map reads, then a problem)");
+		if (!pose) return;
+
+		await ctx.goHome();
+		await W(2000);
+		await t.shot("1-graph-with-curriculum");
+		const shown = new Set((await api(base, "/api/graph")).propositions.map((p) => p.id));
+		const seeded = [...UNTAUGHT, ...TOUCHED];
+		t.ok(seeded.every((p) => shown.has(p.id)), `GET /api/graph: the graph view shows all ${seeded.length} curriculum propositions, untaught ones included`);
+
+		await domClick(page, '[data-testid="home-mode-practice"]');
+		await page.waitForSelector('div[aria-label="What do you want to practice?"]', { timeout: 5000 });
+		await page.click('div[aria-label="What do you want to practice?"]');
+		await page.keyboard.type("verify: practice what I was taught");
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
+		const chatId = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, pose.statement);
+		for (let i = 0; i < 60 && (await api(base, `/api/chats/${chatId}`)).turnInFlight; i++) await W(500);
+		await W(800);
+		await t.shot("2-practice-after-map-reads");
+		t.ok(!(await text(page)).includes("Scripted model error"), "the script still had its steps (relaunch to replay it)");
+
+		const record = JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${chatId}.json`), "utf8"));
+		const results = (name) => record.messages.filter((m) => m.role === "toolResult" && m.toolName === name && !m.isError).map((m) => m.content.map((c) => c.text ?? "").join(""));
+		const [sessions] = results("list_sessions");
+		const [taught, curriculum] = results("list_propositions");
+		t.ok(sessions && taught && curriculum, `the chat file holds the three map reads (list_sessions, list_propositions x2)`);
+		if (!(sessions && taught && curriculum)) return;
+		t.ok(/^10 session\(s\)/.test(sessions), `list_sessions: the golden seed's 9 sessions plus the teach session (${sessions.split("\n")[0]})`);
+		t.ok(!sessions.includes(CURRICULUM_SOURCE) && !sessions.includes("IB curriculum"), "list_sessions: the Curriculum Graph is not a session");
+		t.ok(new RegExp(`\\(chat, ${TOUCHED.length} propositions, .*\\) — id: ${TEACH_CHAT}`).test(sessions), `list_sessions: the teach session lists the ${TOUCHED.length} propositions it touched`);
+		t.ok(taught === `${TOUCHED.length} proposition(s) covered in this session:\n${TOUCHED.map((p) => `- ${p.name}`).join("\n")}`, "list_propositions(teach session): exactly the touched curriculum propositions");
+		t.ok(curriculum.startsWith(`No propositions born in session "${CURRICULUM_SOURCE}"`), "list_propositions(src_curriculum): nothing, the curriculum alone teaches nothing");
+		const leaked = UNTAUGHT.filter((p) => [sessions, taught, curriculum].some((out) => out.includes(p.name)));
+		t.ok(leaked.length === 0, `no untaught curriculum proposition reaches the Practitioner (${leaked.map((p) => p.name).join(", ") || "none"})`);
+		t.ok(record.messages.some((m) => m.role === "toolResult" && m.toolName === "problem" && !m.isError), "the turn went on to pose its problem");
+
+		await page.$$eval('[data-testid="tool-call-card"] > summary', (summaries) => summaries.forEach((s) => s.click()));
+		await W(800);
+		await t.shot("3-map-reads-expanded");
+		const cards = await page.$$eval('[data-testid="tool-call-card"]', (els) => els.map((e) => e.innerText).join("\n"));
+		t.ok(TOUCHED.every((p) => cards.includes(p.name)) && !UNTAUGHT.some((p) => cards.includes(p.name)), "the expanded tool cards show the taught propositions and no untaught one");
+	},
+
 	// Settings dialog via Mod+, ; every nav tab renders content.
 	async settings(ctx, t) {
 		const { page } = ctx;
@@ -401,9 +459,10 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	// `hosted` and `practice-scripted` need their own instance (--hosted, --script);
-	// `all` covers the normal (local dev) instance.
-	for (const f of name === "all" ? Object.keys(features).filter((f) => f !== "hosted" && f !== "practice-scripted") : [name]) {
+	// `hosted`, `practice-scripted` and `taught-graph` need their own instance
+	// (--hosted, --script, --seed curriculum --script); `all` covers the normal (local dev) instance.
+	const ownInstance = ["hosted", "practice-scripted", "taught-graph"];
+	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });
 		const checks = [];
