@@ -1,7 +1,7 @@
 import type { ChatRecord, PluginBackendContext, PluginToolContext } from "learnharness-plugin-api";
 import type { Bank, BankItem, NumericAnswer, NumericAnswers } from "./bank.ts";
 import { DRAW_SIZE, drawFromBank, type DueReturn } from "./draw.ts";
-import { gradeQuotes, normalize, type Grade, type Unclear } from "./numeric.ts";
+import { followsGuide, gradeQuotes, normalize, type Grade, type Unclear } from "./numeric.ts";
 import { ideaKey, localIsoDate, readRecaps } from "./practice-record.ts";
 import { TOPICS, type LevelId } from "./topics.ts";
 
@@ -192,6 +192,7 @@ export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext
 			const item = typeof id === "string" ? byId.get(id.trim()) : undefined;
 			if (!item) return refuse(`${JSON.stringify(id)} is not a bank question id.`);
 			if (!item.numeric) return refuse(`${item.id} has no numeric answers. Grade it against its rubric.`);
+			if (followsGuide(item.numeric)) return refuse(`${item.id}'s numeric answers follow the guide where the bank disputes it, so code does not grade it. Grade it against its rubric.`);
 			const parsed = quotesFor(item.id, item.numeric, answers);
 			if ("problem" in parsed) return refuse(parsed.problem);
 			const { quotes } = parsed;
