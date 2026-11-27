@@ -1,0 +1,394 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { loadBank, type NumericAnswer, type NumericAnswers } from "../plugins/ib/src/bank.ts";
+import { gradeQuotes, labelScale, type Unclear } from "../plugins/ib/src/numeric.ts";
+
+type Expect = "right" | "wrong" | Unclear;
+
+const answer = (label: string, value: number, unit: NumericAnswer["unit"] = "$", tolerance = 0): NumericAnswer => ({ label, value, unit, tolerance });
+/** The grade of one value: right, wrong, or why it is unclear. */
+const read = (expected: NumericAnswer, message: string, quote: string | null = message): Expect => {
+	const grade = gradeQuotes([expected], [quote], message)[0]!;
+	return grade.status === "unclear" ? grade.why : grade.status;
+};
+const givenOf = (expected: NumericAnswer, message: string, quote = message) => {
+	const grade = gradeQuotes([expected], [quote], message)[0]!;
+	return grade.status === "unclear" ? undefined : grade.given;
+};
+
+const ebitda = answer("EBITDA", 400);
+const netIncome = answer("Change in net income", -7);
+const margin = answer("EBITDA margin", 20, "%");
+
+describe("the quote", () => {
+	it("is graded only when it is in the learner's message word for word", () => {
+		assert.equal(read(ebitda, "EBITDA is 200, not 400", "EBITDA is 400"), "not in message");
+		assert.equal(read(ebitda, "I get 400", "I got 400"), "not in message");
+		assert.equal(read(ebitda, "I get 400", "I get 400"), "right");
+	});
+
+	it("matches across case, spacing, line breaks, curly apostrophes and minus signs", () => {
+		const fall = answer("Change in net income", -7.5);
+		assert.equal(read(fall, "Net income FALLS by\n  $7.50", "falls by $7.50"), "right");
+		assert.equal(read(fall, "−7.5", "-7.5"), "right");
+		assert.equal(read(ebitda, "it’s 400", "it's 400"), "right");
+	});
+
+	it("is unclear when it starts or ends inside a number or a word", () => {
+		assert.equal(read(netIncome, "-7", "7"), "cut");
+		assert.equal(read(answer("LFCF ($M)", 75), "$75k", "$75"), "cut");
+		assert.equal(read(answer("LFCF ($M)", 75), "$75 million", "$75"), "cut");
+		assert.equal(read(margin, "20%", "20"), "cut");
+		assert.equal(read(margin, "20 bps", "20"), "cut");
+		assert.equal(read(ebitda, "EBITDA is 1,400", "400"), "cut");
+		assert.equal(read(answer("Change in net income", -7.5), "-7.50", "-7.5"), "cut");
+		assert.equal(read(netIncome, "Net income: (7)", "7"), "cut");
+		assert.equal(read(ebitda, "EBITDAs are 400", "EBITDA"), "cut");
+	});
+
+	it("must hold exactly one number", () => {
+		assert.equal(read(ebitda, "Subtract costs from revenue."), "no number");
+		assert.equal(read(ebitda, "1000 - 600 = 400"), "several numbers");
+		assert.equal(read(ebitda, "between 380-420"), "several numbers");
+		assert.equal(read(ebitda, "I get 400", null), "no quote");
+		assert.equal(read(ebitda, "I get 400", "  "), "no quote");
+	});
+
+	it("leaves out numbers inside words and IDs", () => {
+		assert.equal(read(ebitda, "FY2024 EBITDA is 400"), "right");
+		assert.equal(read(ebitda, "For acc-0125 in Q4, EBITDA is 400"), "right");
+	});
+
+	it("is unclear when it negates, bounds, conditions or asks about the number", () => {
+		for (const text of ["not 400", "isn't 400", "400 is wrong", "anything but 400", "no, 400", "never 400", "400 if D&A is excluded", "400?", "400 or more"]) assert.equal(read(ebitda, text), "not an answer", text);
+		for (const text of ["under 20%", "less than 20%", "more than 20%", "at least 20%", "at most 20%", "above 20%", "20% is too high"]) assert.equal(read(margin, text), "not an answer", text);
+	});
+
+	it("grades each value on its own quote, and a value with none is unclear", () => {
+		const answers: NumericAnswers = [answer("Change in net income", -7.5), answer("Net change in cash", 2.5), answer("Change in debt", 10)];
+		const message = "Net income falls by 7.5, cash rises by 2.5 and debt goes up 20";
+		assert.deepEqual(gradeQuotes(answers, ["falls by 7.5", "cash rises by 2.5", "debt goes up 20"], message), [
+			{ status: "right", given: -7.5 }, { status: "right", given: 2.5 }, { status: "wrong", given: 20 },
+		]);
+		assert.deepEqual(gradeQuotes(answers, ["falls by 7.5"], message).map(g => g.status === "unclear" ? g.why : g.status), ["right", "no quote", "no quote"]);
+	});
+});
+
+describe("units", () => {
+	it("grades $, % and x, and a unit that cannot mean the value is wrong", () => {
+		assert.equal(read(ebitda, "$400"), "right");
+		assert.equal(read(ebitda, "400 dollars"), "right");
+		assert.equal(read(margin, "20 percent"), "right");
+		assert.equal(read(margin, "20 pct"), "right");
+		assert.equal(read(margin, "~20%"), "right");
+		const moic = answer("MoM", 3.7, "x", 0.1);
+		assert.equal(read(moic, "3.7x"), "right");
+		assert.equal(read(moic, "3.65 times"), "right");
+		assert.equal(read(moic, "3.7%"), "wrong");
+		assert.equal(givenOf(moic, "3.7%"), null);
+		assert.equal(read(answer("IRR", 30, "%", 1), "a 30x return"), "wrong");
+		assert.equal(read(ebitda, "400%"), "wrong");
+		assert.equal(read(ebitda, "400 years"), "wrong");
+	});
+
+	it("reads basis points as hundredths of a percent", () => {
+		assert.equal(read(margin, "20 bps"), "wrong");
+		assert.equal(givenOf(margin, "20 bps"), 0.2);
+		assert.equal(read(margin, "20 basis points"), "wrong");
+		assert.equal(read(answer("Spread change", 0.2, "%"), "20 bps"), "right");
+		assert.equal(read(answer("Spread change", 0.5, "%"), "widens by 50 basis points"), "right");
+		assert.equal(read(ebitda, "400 bps"), "wrong");
+	});
+
+	it("reads an x against the number as a multiple, and a spaced x before a number as multiplication", () => {
+		const moic = answer("MOIC", 2, "x");
+		assert.equal(read(moic, "MOIC = 2.0x\n2025 IRR is 15%", "MOIC = 2.0x"), "right");
+		assert.equal(read(moic, "1.1x (before paydown) or 2x", "2x"), "right");
+		assert.equal(read(answer("Shares", 105, "none"), "105 x $10", "105 x $10"), "several numbers");
+	});
+
+	it("reads cents as a percent of par or as hundredths of a dollar", () => {
+		assert.equal(read(answer("Junior price (% of par)", 66.7, "%", 0.5), "the junior debt trades at ~67 cents", "~67 cents"), "right");
+		assert.equal(read(answer("Senior price (% of par)", 100, "%"), "The senior notes trade at par.", "trade at par"), "right");
+		assert.equal(read(answer("Change in EPS ($)", 0.5), "EPS rises by 50 cents"), "right");
+	});
+
+	it("converts a written scale, or full digits, to the label's scale", () => {
+		const ev = answer("Enterprise value ($M)", 1100);
+		for (const text of ["$1.1 billion", "$1.1bn", "$1,100M", "1,100", "$1,100,000,000"]) assert.equal(read(ev, text), "right", text);
+		assert.equal(read(ev, "$1.1 million"), "wrong");
+		assert.equal(read(answer("Gain ($K)", 250), "$250k"), "right");
+		assert.equal(read(answer("Gain ($K)", 250), "$250,000"), "right");
+	});
+
+	it("reads a written scale in plain units when the label names none", () => {
+		const price = answer("Implied share price", 5);
+		assert.equal(read(price, "$5"), "right");
+		for (const text of ["$5k", "$5bn", "$5 billion", "$5 million"]) assert.equal(read(price, text), "wrong", text);
+	});
+
+	it("reads a bare decimal for a percent as a fraction too", () => {
+		assert.equal(read(margin, "0.2"), "right");
+		assert.equal(read(margin, "0.20"), "right");
+		assert.equal(read(margin, "0.25"), "wrong");
+		assert.equal(read(answer("Dilution", -25, "%"), "EPS falls by 0.25"), "right");
+	});
+});
+
+describe("signs", () => {
+	it("takes the sign from a minus, accounting parentheses or a direction word in the quote", () => {
+		for (const text of ["-$7", "$-7", "Net income: (7)", "(7)", "Net income is $(7)", "decreases by $7", "NI down 7", "it lowers net income by $7", "$7 lower", "7 dollars lower", "a $7 decrease", "a loss of $7"]) assert.equal(read(netIncome, text), "right", text);
+	});
+
+	it("marks the opposite direction wrong, and the right size with no direction unclear", () => {
+		assert.equal(read(netIncome, "Net income goes up by $7."), "wrong");
+		assert.equal(read(netIncome, "+7"), "wrong");
+		assert.equal(read(netIncome, "a $7 increase"), "wrong");
+		assert.equal(read(netIncome, "It changes by 7."), "no direction");
+		assert.equal(read(netIncome, "$7"), "no direction");
+		assert.equal(read(netIncome, "It changes by 8."), "wrong");
+		assert.equal(read(answer("Change in cash", 2.5), "2.5"), "right");
+	});
+
+	it("reads a level after 'to' as positive, not as a fall", () => {
+		assert.equal(read(answer("Ending cash", 50), "Cash falls to $50"), "right");
+	});
+
+	it("lets a spaced minus confirm a negative answer but never contradict a positive one", () => {
+		assert.equal(read(answer("Change in net income", -35), "Net Income − 35"), "right");
+		assert.equal(read(ebitda, "EBITDA - 400"), "no direction");
+	});
+
+	it("reads 'no change' as zero", () => {
+		const ev = answer("Change in EV", 0);
+		for (const text of ["EV doesn't change", "No change to enterprise value", "Enterprise value is unchanged", "EV stays the same", "zero"]) assert.equal(read(ev, text), "right", text);
+		assert.equal(read(ev, "EV goes up by $50"), "wrong");
+	});
+});
+
+describe("tolerance", () => {
+	const perpetuity = answer("Present value of the perpetuity ($)", 7300, "$", 200);
+	it("accepts a value inside the tolerance and at its edge, and nothing outside", () => {
+		assert.equal(read(perpetuity, "about $7,450"), "right");
+		assert.equal(read(perpetuity, "$7,500"), "right");
+		assert.equal(read(perpetuity, "$7,100"), "right");
+		assert.equal(read(perpetuity, "$7,550"), "wrong");
+		assert.equal(givenOf(perpetuity, "$7,550"), 7550);
+	});
+	it("needs the exact value when the tolerance is 0", () => {
+		const price = answer("New share price", 127.5);
+		assert.equal(read(price, "$127.50"), "right");
+		assert.equal(read(price, "$127.25"), "wrong");
+	});
+});
+
+/** The real bank items the reviews of PR 10 probed, as the bank has them (checked below). */
+const PROBED = {
+	"acc-0013": [answer("Change in net income", -7)],
+	"acc-0115": [answer("Change in net income", -7.5), answer("Net change in cash", 2.5), answer("Change in debt", 10)],
+	"acc-0125": [answer("EBITDA", 400)],
+	"acc-0269": [answer("Levered free cash flow ($M)", 75)],
+	"eve-0050": [answer("EBITDA margin", 20, "%")],
+	"eve-0068": [answer("Enterprise value ($M)", 700), answer("Equity value ($M)", 500), answer("Implied share price", 5)],
+} satisfies Record<string, NumericAnswers>;
+
+/** A learner's message, and for some of the item's values the quote the Practitioner gives (null for none) with its grade. */
+type Shape = readonly [item: keyof typeof PROBED, message: string, quotes: Readonly<Record<number, readonly [quote: string | null, expected: Expect]>>];
+
+const whole = (item: keyof typeof PROBED, message: string, expected: Expect): Shape => [item, message, { 0: [message, expected] }];
+const NO_FINAL_ANSWER = ["Not 400.", "It's not 400.", "EBITDA isn't 400.", "Definitely not $400.", "I don't think it's 400.", "400 is wrong.", "Anything but 400.", "My final answer is not 400", "Gross profit is 400. EBITDA is less than that.", "EBITDA would be 400 if D&A were excluded, but I'd include it."];
+
+const ROUNDS: ReadonlyArray<readonly [string, readonly Shape[]]> = [
+	["first review (comment 7193708571)", [
+		["acc-0013", "Net income increases by $7.", { 0: ["increases by $7", "wrong"] }],
+		["acc-0013", "It changes by 7.", { 0: ["changes by 7", "no direction"] }],
+		["acc-0013", "Net income falls by $7.", { 0: ["falls by $7", "right"] }],
+		whole("acc-0013", "-$7", "right"),
+		whole("acc-0269", "$75k", "wrong"),
+		whole("acc-0269", "$75 billion", "wrong"),
+		whole("acc-0269", "$75M", "right"),
+		whole("acc-0269", "$75,000,000", "right"),
+		["eve-0068", "$5k", { 2: ["$5k", "wrong"] }],
+		["eve-0068", "$5bn", { 2: ["$5bn", "wrong"] }],
+		whole("eve-0050", "20%", "right"),
+		whole("eve-0050", "20 percent", "right"),
+		["eve-0050", "The EBITDA margin is 0.2.", { 0: ["The EBITDA margin is 0.2", "right"] }],
+		["acc-0125", "1000 - 600 = 400, then subtract D&A of 200, so EBITDA is 200.", { 0: ["EBITDA is 200", "wrong"] }],
+		whole("acc-0125", "1000 - 600 = 400, then subtract D&A of 200, so EBITDA is 200.", "several numbers"),
+		["acc-0125", "Is it 400? No, EBITDA is 600.", { 0: ["EBITDA is 600", "wrong"] }],
+		["acc-0125", "Is it 400? No, EBITDA is 600.", { 0: ["Is it 400?", "not an answer"] }],
+		["acc-0125", "I first thought 200, but EBITDA is 400.", { 0: ["EBITDA is 400", "right"] }],
+	]],
+	["second review (comment 7200315644): a wrong answer that names the right number to reject it", [
+		["acc-0125", "EBITDA is 200, not 400", { 0: ["EBITDA is 200", "wrong"] }],
+		["acc-0125", "EBITDA is 200, not 400", { 0: ["not 400", "not an answer"] }],
+		["acc-0125", "200, not 400", { 0: ["200", "wrong"] }],
+		whole("acc-0125", "200, not 400", "several numbers"),
+		["eve-0050", "25%, not 20%", { 0: ["25%", "wrong"] }],
+		["eve-0050", "I'd say 25%; 20% would be wrong", { 0: ["I'd say 25%", "wrong"] }],
+		["eve-0050", "I'd say 25%; 20% would be wrong", { 0: ["20% would be wrong", "not an answer"] }],
+		["eve-0050", "5x, not 20%", { 0: ["5x", "wrong"] }],
+		["acc-0269", "LFCF is 65, not 75", { 0: ["LFCF is 65", "wrong"] }],
+		["acc-0269", "65M rather than 75M", { 0: ["65M", "wrong"] }],
+		["acc-0115", "-7.5? No, I think -10", { 0: ["I think -10", "wrong"] }],
+		["acc-0115", "-7.5? No, I think -10", { 0: ["-7.5?", "not an answer"] }],
+		["acc-0115", "Not -7.5, it's -10", { 0: ["it's -10", "wrong"] }],
+	]],
+	["second review: the other shapes it tried", [
+		whole("eve-0050", "0.2", "right"),
+		["eve-0068", "$5", { 0: [null, "no quote"], 1: [null, "no quote"], 2: ["$5", "right"] }],
+		whole("acc-0125", "EBITDA is 400", "right"),
+		whole("eve-0050", "20 pct", "right"),
+		whole("eve-0050", "~20%", "right"),
+		["eve-0050", "2 / 10 = 0.2 = 20%", { 0: ["20%", "right"] }],
+		["eve-0050", "2x / 10x = 20%", { 0: ["20%", "right"] }],
+		whole("acc-0269", "75M", "right"),
+		whole("acc-0269", "$75 million", "right"),
+		whole("acc-0269", "75mm", "right"),
+		whole("acc-0269", "LFCF is 75", "right"),
+		whole("acc-0013", "about 7 lower", "right"),
+		whole("acc-0013", "-$7.00", "right"),
+		["acc-0013", "net income goes down by $7", { 0: ["goes down by $7", "right"] }],
+		whole("acc-0115", "about -7.5", "right"),
+		whole("acc-0115", "-$7.50", "right"),
+		whole("acc-0115", "Net income falls by $7.50", "right"),
+		["eve-0068", "EV = 7 x 100 = 700, equity value = 700 + 100 - 300 = 500, share price = 500 / 100 = $5.00", { 0: ["700", "right"], 1: ["500", "right"], 2: ["$5.00", "right"] }],
+		["eve-0068", "EV = 7 x 100 = 700, equity value = 700 + 100 - 300 = 500, share price = 500 / 100 = $5.00", { 0: ["EV = 7 x 100 = 700", "several numbers"] }],
+		["acc-0115", "NI -7.5, cash +2.5, debt +10", { 0: ["NI -7.5", "right"], 1: ["cash +2.5", "right"], 2: ["debt +10", "right"] }],
+		["eve-0050", "20%, not 10%", { 0: ["20%", "right"] }],
+		["acc-0125", "EBITDA is 400, not 200", { 0: ["EBITDA is 400", "right"] }],
+		["acc-0013", "it drops 7, not 10", { 0: ["it drops 7", "right"] }],
+		["eve-0050", "20%. Actually no, 25%", { 0: ["25%", "wrong"] }],
+		["acc-0125", "It's not 400, it's 200", { 0: ["it's 200", "wrong"] }],
+		["acc-0013", "-7. If the tax rate were 40% it would be -6", { 0: ["-7", "right"] }],
+		["eve-0068", "EV 700, equity 500, share price $7", { 0: ["EV 700", "right"], 1: ["equity 500", "right"], 2: ["share price $7", "wrong"] }],
+		["acc-0115", "Net income is lower by 10, not 7.5.", { 0: ["lower by 10", "wrong"] }],
+		whole("acc-0013", "7 dollars lower", "right"),
+		whole("acc-0013", "a $7 decrease", "right"),
+		["acc-0013", "Net income: (7)", { 0: ["(7)", "right"] }],
+		["acc-0013", "it drops 10, not 7", { 0: ["it drops 10", "wrong"] }],
+		["acc-0115", "net income falls by $7.50, or maybe $10", { 0: [null, "no quote"] }],
+		["acc-0115", "net income falls by $7.50, or maybe $10", { 0: ["falls by $7.50, or maybe $10", "several numbers"] }],
+	]],
+	["the second fix round's ways around each rule (comment 7201328900)", [
+		["acc-0125", "The figure is 200, not 400", { 0: ["The figure is 200", "wrong"] }],
+		["acc-0125", "Profit is 200, not 400", { 0: ["Profit is 200", "wrong"] }],
+		["eve-0050", "Is the margin 20%? My guess is 25%.", { 0: ["My guess is 25%", "wrong"] }],
+		["eve-0050", "Is the margin 20%? My guess is 25%.", { 0: ["Is the margin 20%?", "not an answer"] }],
+		["acc-0125", "I'd go with the 600, not 400", { 0: ["I'd go with the 600", "wrong"] }],
+		["acc-0125", "Not 400 (I get 200)", { 0: ["I get 200", "wrong"] }],
+		["acc-0125", "EBITDA is 200 - not 400", { 0: ["EBITDA is 200", "wrong"] }],
+		["acc-0115", "Net income falls by 7.5. Or 10.", { 0: [null, "no quote"] }],
+		["acc-0115", "Net income falls by 7.5 and cash rises by 2.5, or maybe 10", { 0: ["Net income falls by 7.5", "right"], 1: ["cash rises by 2.5", "right"], 2: [null, "no quote"] }],
+	]],
+	["third review (comment 7201575018): a wrong unit, and a rejected or bounded number with no other", [
+		whole("eve-0050", "20 basis points", "wrong"),
+		["eve-0050", "20 basis points", { 0: ["20", "cut"] }],
+		whole("eve-0050", "20 bps", "wrong"),
+		...NO_FINAL_ANSWER.map((message): Shape => ["acc-0125", message, { 0: [null, "no quote"] }]),
+		...NO_FINAL_ANSWER.map(message => whole("acc-0125", message, "not an answer")),
+		["acc-0125", "Gross profit is 400. EBITDA is less than that.", { 0: ["EBITDA is less than that", "no number"] }],
+		...["The margin is under 20%", "less than 20%", "20% is too high", "20% of revenue? no", "at least 20%"].map(message => whole("eve-0050", message, "not an answer")),
+	]],
+	["third review: its notes and other probes", [
+		whole("acc-0013", "-$7 million", "wrong"),
+		whole("acc-0013", "-$7k", "wrong"),
+		["acc-0125", "maybe 400? I'm not sure", { 0: ["maybe 400?", "not an answer"] }],
+		whole("acc-0125", "400?", "not an answer"),
+		...["400. Actually wait.", "400. Actually wait, I need to subtract D&A.", "400. Hmm, or should I take out the D&A too?", "400. Actually wait, minus D&A of 200."].map((message): Shape => ["acc-0125", message, { 0: [null, "no quote"] }]),
+		...["400%", "400x", "400 years", "$400k", "4,000", "40.0", "0.4"].map(message => whole("acc-0125", message, "wrong")),
+		...["$20", "20x"].map(message => whole("eve-0050", message, "wrong")),
+		whole("acc-0269", "$75,000", "wrong"),
+		whole("acc-0269", "0.075 billion", "right"),
+		["acc-0125", "I was told 400 but I'd say it's 200", { 0: ["I'd say it's 200", "wrong"] }],
+		["acc-0125", "EBITDA goes from 400 to 200", { 0: ["to 200", "wrong"] }],
+		["acc-0125", "400 → 200", { 0: ["200", "wrong"] }],
+		["acc-0115", "NI -10, cash -2.5, debt +20", { 0: ["NI -10", "wrong"], 1: ["cash -2.5", "wrong"], 2: ["debt +20", "wrong"] }],
+		["eve-0068", "EV 700, equity 400, share price $50", { 1: ["equity 400", "wrong"], 2: ["share price $50", "wrong"] }],
+	]],
+];
+
+describe("every answer shape from the reviews of PR 10", () => {
+	for (const [round, shapes] of ROUNDS) {
+		describe(round, () => {
+			for (const [item, message, quotes] of shapes) {
+				const values = PROBED[item];
+				const want = Object.entries(quotes).map(([i, [quote, expected]]) => `${values[+i]!.label} ${JSON.stringify(quote)} ${expected}`);
+				it(`${item} ${JSON.stringify(message)}: ${want.join(", ")}`, () => {
+					const grades = gradeQuotes(values, values.map((_, i) => quotes[i]?.[0] ?? null), message);
+					const got = Object.entries(quotes).map(([i, [quote]]) => {
+						const grade = grades[+i]!;
+						return `${values[+i]!.label} ${JSON.stringify(quote)} ${grade.status === "unclear" ? grade.why : grade.status}`;
+					});
+					assert.deepEqual(got, want);
+				});
+			}
+		});
+	}
+});
+
+/**
+ * Short quotes a Practitioner could take from a model answer: each number with
+ * up to six words before it and two after, on its own line.
+ */
+function quotesFrom(modelAnswer: string): string[] {
+	const quotes = new Set<string>();
+	for (const line of modelAnswer.split("\n")) {
+		const words = line.split(/\s+/).filter(Boolean);
+		words.forEach((word, i) => {
+			if (!/\d|zero|unchanged|change|same|dilutive|par/i.test(word)) return;
+			for (let left = 0; left <= 6; left++) for (let right = 0; right <= 2; right++) {
+				quotes.add(words.slice(Math.max(0, i - left), i + right + 1).join(" ").replace(/[.,;:]+$/, ""));
+			}
+		});
+	}
+	return [...quotes];
+}
+
+/**
+ * Numeric items whose own model answer never states a value in a form code
+ * reads as that value: the value is derived but never written ("doubling" for
+ * 2x, "1.8R" for 1.8x revenue), or the answer rounds more than the tolerance
+ * allows. These are for the banker review; fixing an item drops it from here.
+ */
+const MODEL_ANSWER_NEVER_STATES = [
+	"acc-0064", "eve-0044", "eve-0130", "lbo-0039", "lbo-0061", "mrg-0057", "mrg-0097", "mrg-0139", "mrg-0149", "mrg-0169",
+	"mrg-0177", "mrg-0178", "mrg-0194", "mrg-0226", "mrg-0237", "rst-0042", "rst-0044", "val-0232", "val-0265", "val-0329",
+];
+
+describe("the Question Bank", { skip: process.env.LH_CONTENT_DIR ? false : "set LH_CONTENT_DIR to the content checkout" }, () => {
+	const numeric = () => loadBank(process.env.LH_CONTENT_DIR!).items.filter(item => item.numeric !== null);
+	const values = () => numeric().flatMap(item => item.numeric!);
+
+	it("holds the probed items' numeric answers as the table above has them", () => {
+		const byId = new Map(numeric().map(item => [item.id, item.numeric]));
+		for (const [id, expected] of Object.entries(PROBED)) assert.deepEqual(byId.get(id), expected, id);
+	});
+
+	it("grades every numeric value right on a quote of its own model answer, except the listed items", () => {
+		const items = numeric();
+		assert.ok(items.length >= 500, `${items.length} numeric items`);
+		const never = items.filter(item => {
+			const quotes = quotesFrom(item.modelAnswer);
+			return item.numeric!.some((_, i) => !quotes.some(quote => {
+				const only = item.numeric!.map((__, j) => j === i ? quote : null);
+				return gradeQuotes(item.numeric!, only, item.modelAnswer)[i]!.status === "right";
+			}));
+		}).map(item => item.id).sort();
+		assert.deepEqual(never, MODEL_ANSWER_NEVER_STATES);
+	});
+
+	it("grades every non-zero percent written as a decimal fraction right", () => {
+		const percents = values().filter(value => value.unit === "%" && value.value !== 0);
+		assert.ok(percents.length >= 200, `${percents.length} percents`);
+		const decimal = (value: NumericAnswer) => { const text = String(+(value.value / 100).toFixed(10)); return text.includes(".") ? text : `${text}.0`; };
+		assert.deepEqual(percents.filter(value => read(value, decimal(value)) !== "right").map(value => `${value.label} = ${value.value}`), []);
+	});
+
+	it("grades every value whose label states a scale right when written in full digits", () => {
+		const scaled = values().filter(value => (labelScale(value.label) ?? 1) > 1);
+		assert.ok(scaled.length >= 300, `${scaled.length} scaled values`);
+		const digits = (value: NumericAnswer) => `${value.unit === "$" ? "$" : ""}${(value.value * labelScale(value.label)!).toLocaleString("en-US", { maximumFractionDigits: 6 })}`;
+		assert.deepEqual(scaled.filter(value => read(value, digits(value)) !== "right").map(value => `${value.label} = ${value.value}: "${digits(value)}"`), []);
+	});
+});
