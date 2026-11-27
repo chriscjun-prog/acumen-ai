@@ -1,6 +1,5 @@
 import { CardMoveError, getCardHost, getPluginHost, moveCard, pluginProblemAvailabilityOf } from "@/src/server";
 
-/** Next or Skip on a card session's active card: code poses the next card, with no model call. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
 	const { id } = await params;
 	const body = (await req.json().catch(() => null)) as { move?: unknown } | null;

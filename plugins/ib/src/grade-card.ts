@@ -10,17 +10,11 @@ export type Verdict = "right" | "partly" | "wrong";
 export type Attempt = 1 | 2;
 type FlipState = PracticeCardFlip["state"];
 
-/** Code turns the verdict and the try into the flip (DECISIONS, After an answer, the card flips). */
 export const FLIPS: Readonly<Record<Attempt, Readonly<Record<Verdict, FlipState>>>> = {
 	1: { right: "right", partly: "retry", wrong: "retry" },
 	2: { right: "right", partly: "wrong-again", wrong: "wrong-again" },
 };
 
-/**
- * Code's own verdict on an answer, which overrides the model's. Numeric
- * cards get one from P1b's checker; until it lands this is always null and
- * the model's verdict stands.
- */
 export function codeVerdict(_payload: CardPayload, _answer: string): Verdict | null {
 	return null;
 }
@@ -76,12 +70,10 @@ interface ActiveCard {
 	readonly problemId: string;
 	readonly payload: CardPayload;
 	readonly grades: Graded[];
-	/** The newest answer, while it waits for a grade. */
 	answer: PracticeCardSubmission | null;
 }
 type Details = { pluginProblem?: { pluginId?: unknown; typeId?: unknown; problemId?: unknown; input?: { payload?: unknown } }; card?: unknown; cardFlip?: PracticeCardFlip; row?: AnswerRow };
 
-/** The session's active card: the newest card the host posed and has not concluded. */
 function activeCard(messages: ChatRecord["messages"], pluginId: string): ActiveCard | null {
 	let card: ActiveCard | null = null;
 	for (const m of messages) {
@@ -150,7 +142,6 @@ export interface GradeHost {
 type Result = { content: [{ type: "text"; text: string }]; details: { cardFlip: PracticeCardFlip; row: AnswerRow } | Problems; isError?: true };
 const refuse = (problems: string[]): Result => ({ content: [{ type: "text", text: `Not graded:\n${problems.map(p => `- ${p}`).join("\n")}` }], details: { problems }, isError: true });
 
-/** The Practitioner's grading tool: one call per answer, which writes the answer's row and flips the card. */
 export function gradeCardTool(host: GradeHost, context: PluginToolContext) {
 	const thisTurn: Graded[] = [];
 	return {

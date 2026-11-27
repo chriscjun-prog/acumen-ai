@@ -69,9 +69,6 @@ export async function POST(req: Request) {
 		);
 		stores.chatStore.saveMessages(chat.id, [newGraphContextMessage(picks, chainLines, kind)]);
 	}
-	// Practice as cards (D2): with a deck, a Practice session opens on its
-	// first card, posed by code. With none, or with no card for this
-	// session, the Practitioner poses problems as before.
 	if (kind === "practice" && picks.length === 0) {
 		try { startCardSession(await getCardHost(), chat.id); }
 		catch (error) { console.error(`[chat ${chat.id}] could not pose the first card:`, error); }

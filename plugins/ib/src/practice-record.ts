@@ -109,18 +109,7 @@ const entrySchema: z.ZodType<RecordEntry> = z.union([
 ]);
 
 export interface RecordStore {
-	/**
-	 * The record. Before its file exists, it is the version 1 Recaps,
-	 * converted. A line that is not JSON is a torn append and is skipped, and
-	 * a last line with no newline is still being written, so it waits. A JSON
-	 * line that is not an entry throws, naming its line.
-	 */
 	read(): PracticeRecord;
-	/**
-	 * Append one entry. The first append creates the file holding the version
-	 * 1 Recaps as rows, so that conversion happens once. After a torn last
-	 * line it starts a new line. Throws, writing nothing, on an invalid entry.
-	 */
 	append(entry: RecordEntry): void;
 }
 
@@ -128,7 +117,6 @@ const NEWLINE = 0x0a;
 
 interface Parsed {
 	readonly inode: number;
-	/** Bytes read so far: whole lines, and then `partial`. */
 	offset: number;
 	partial: Buffer;
 	lines: number;
@@ -138,11 +126,6 @@ interface Parsed {
 	record: PracticeRecord | null;
 }
 
-/**
- * The record of one data directory. The first read parses the whole file;
- * later reads parse only what was appended since, by this store or anyone
- * else. A file that shrank or was replaced is read again from the start.
- */
 export function openRecord(directory: string): RecordStore {
 	const file = path.join(directory, RECORD_LOG_FILE);
 	let parsed: Parsed | null = null;
@@ -217,9 +200,7 @@ function endsInNewline(file: string): boolean {
 	} finally { fs.closeSync(fd); }
 }
 
-/** Read the record once. A server keeps one {@link openRecord} store instead. */
 export const readRecord = (directory: string): PracticeRecord => openRecord(directory).read();
-/** Append one entry once. A server keeps one {@link openRecord} store instead. */
 export const appendRecord = (directory: string, entry: RecordEntry): void => openRecord(directory).append(entry);
 
 /** Version 1 Recaps as rows (ADR 0004): solid is right, missed and careless are missed, on the Recap's day, with no card. */

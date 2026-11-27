@@ -62,7 +62,6 @@ export function createAutoRecap(host: AutoRecapHost, idleMs: number) {
 			if (event.type === "turn-started") clear(event.chatId);
 			else if (event.type === "turn-settled") {
 				const session = host.learning.getSession(event.chatId);
-				// A card session already holds every answer in the record (D3b gives it a round summary).
 				if (session?.kind === "practice" && !session.endedAt && !isCardSession(session)) arm(event.chatId);
 			}
 		},

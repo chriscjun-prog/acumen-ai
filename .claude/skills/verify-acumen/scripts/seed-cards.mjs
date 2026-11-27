@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Seed an instance for the practice-cards feature: a synthetic Accounting bank
-// in <instance>/content (never real bank text) with three cards on three
-// Ideas, and no Practice Record, so the deck starts on unseen cards.
 //   node .claude/skills/verify-acumen/scripts/seed-cards.mjs <instance dir>
 import fs from "node:fs";
 import path from "node:path";
@@ -19,7 +16,6 @@ const item = (id, level, ideas, fields) => ({
 	review: { status: "draft", drafted: [], reviewer: null, notes: "verify-acumen seed" },
 	...fields,
 });
-/** In the order the deck serves them to a new session: Easy first, the harder Level last. */
 export const CARDS = [
 	item("acc-9101", easy, ["n_card_tax"], {
 		kind: "numeric",

@@ -22,10 +22,8 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context)] });
 	if (bank.items.length) {
-		// With a bank, Practice is a deck of cards: code poses each card and the Practitioner grades.
 		ctx.registerProblemType(cardProblemType);
 		ctx.registerPracticeDeck(cardDeck(deck, bank));
-		// Read the whole record once now, so the day's first card pays only for what was appended since.
 		setTimeout(() => { try { record.read(); } catch (error) { console.warn("[ib] Practice Record:", error); } }, 0).unref();
 		ctx.registerInstructions({ agents: ["practice"], text: CARD_INSTRUCTIONS });
 		const grading = { record, learning: ctx.learning, pluginId: ctx.manifest.id };
@@ -67,7 +65,6 @@ const deckRequest = z.strictObject({
 	]),
 });
 
-/** An operation error the host answers with 400 Bad Request. */
 const badRequest = (message: string) => Object.assign(new Error(message), { status: 400 });
 
 /** The `deck-next` call: the session's next card in a scope, from the bank, the student's own cards and the Practice Record. */

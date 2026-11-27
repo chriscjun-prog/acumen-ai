@@ -579,8 +579,6 @@ export function Chat({
 	// replaces the composer. Computed from the NATIVE record (the fold is
 	// the gate the tools themselves read), not the projected view.
 	const activeProblem = activeProblemOf(nativeMessages);
-	// PRACTICE AS CARDS (D2): a card session shows its active card alone,
-	// never the transcript; code poses each card.
 	const cardSession = kind === "practice" && isCardSession(nativeMessages);
 	const card = cardSession ? practiceCardOf(nativeMessages) : null;
 	const activeProblemOccurrence = activeProblemOccurrenceOf(nativeMessages);
@@ -593,7 +591,6 @@ export function Chat({
 	const ended = endedAt !== undefined;
 	const [ending, setEnding] = useState(false);
 	const pressEndSession = async () => {
-		// Done for now ends a card session in code: every answer is already a row.
 		if (kind === "practice" && !cardSession) { void send({ type: "end" }); return; }
 		setEnding(true);
 		try {

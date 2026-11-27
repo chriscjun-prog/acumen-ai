@@ -134,7 +134,6 @@ export async function getPluginQuestionTypeResolver(): Promise<Host["resolveQues
 	return (await getPluginHost()).resolveQuestionType;
 }
 export const pluginTransport = createPluginTransport({ getHost: getPluginHost });
-/** The card sessions' host: the chat store, turn liveness and the registered deck. */
 export async function getCardHost(): Promise<CardHost> {
 	const host = await getPluginHost();
 	return { chatStore: stores.chatStore, isTurnRunning, resolveDeck: () => host.resolvePracticeDeck() };

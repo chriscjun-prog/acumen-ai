@@ -42,10 +42,8 @@ export function parseTopics(raw: unknown): Topics {
 export const TOPICS: Topics = parseTopics(topicsJson);
 
 export type LevelLabel = "Easy" | "Medium" | "Hard";
-/** Until the bank is re-leveled (BUILD-PLAN CG2), basic reads as Easy and advanced as Medium. */
 const LEVEL_LABELS: Readonly<Record<string, LevelLabel>> = { easy: "Easy", medium: "Medium", hard: "Hard", basic: "Easy", advanced: "Medium" };
 
-/** A Level as the student sees it, the one place a Level ID becomes a label. */
 export function levelLabel(level: LevelId): LevelLabel {
 	const label = LEVEL_LABELS[level];
 	if (!label) throw new Error(`No student-facing label for Level ${level}`);

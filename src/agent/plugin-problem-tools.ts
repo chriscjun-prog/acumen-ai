@@ -47,7 +47,6 @@ export function isPluginProblemPoseAcknowledgment(value: unknown): boolean {
   const result = value as { isError?: boolean; details?: { pluginProblem?: unknown } } | undefined;
   return !!result && !result.isError && !!readPluginProblemSnapshot(result.details?.pluginProblem);
 }
-/** A card's flip ends its grading turn: the learner answers again or moves on. */
 export function isCardFlip(value: unknown): boolean {
   const result = value as { isError?: boolean; details?: { cardFlip?: unknown } } | undefined;
   return !!result && !result.isError && !!readPracticeCardFlip(result.details?.cardFlip);

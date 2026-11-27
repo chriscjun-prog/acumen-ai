@@ -444,14 +444,12 @@ export function concludedByDismissalPair(
 	return syntheticPair(`call_conc_${problemCallId}`, PRACTICE_CONCLUDE_TOOL, "synthetic-conclude", { outcome: "dismissed" }, CONCLUDE_ACK_TEXT, { outcome: "dismissed", problemCallId });
 }
 
-/** A synthetic assistant call and its acknowledgment: code acting in the
- *  model's own vocabulary. The stamps are placeholders by design: history
- *  serialization reads ONLY the content blocks (verified in pi-ai's
- *  converters), and the app's money channel is the parallel turns log,
- *  never message objects — so "synthetic" never corrupts a wire view or a
- *  cost fold. */
 function syntheticPair(callId: string, toolName: string, model: string, args: object, ack: string, details: object): [LhMessage & AssistantMessage, LhMessage & ToolResultMessage] {
 	const now = Date.now();
+	// The stamps are placeholders by design: history serialization reads
+	// ONLY the content blocks (verified in pi-ai's converters), and the
+	// app's money channel is the parallel turns log, never message
+	// objects — so "synthetic" never corrupts a wire view or a cost fold.
 	const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 	return [
 		{ id: newMessageId(), role: "assistant", content: [{ type: "toolCall", id: callId, name: toolName, arguments: args as ToolCall["arguments"] }], timestamp: now,
@@ -460,11 +458,6 @@ function syntheticPair(callId: string, toolName: string, model: string, args: ob
 	];
 }
 
-// ─── practice as cards (D2, 2026-11-27) ──────────────────────────────────────
-
-/** The first message of a card session: model-facing session context
- *  (a user-role marker, so the history never opens on an assistant
- *  pose) and the record's flag that the session's problems are cards. */
 export function newCardSessionMessage(): LhMarkerMessage {
 	return { id: newMessageId(), role: "custom", customType: "practice-cards", content: CARD_SESSION_TEXT, display: false, details: {}, timestamp: Date.now() };
 }
@@ -473,21 +466,17 @@ export function isCardSession(messages: readonly LhMessage[]): boolean {
 	return messages.some(m => m.role === "custom" && m.customType === "practice-cards");
 }
 
-/** A card that code poses: the same call and acknowledgment a model pose of
- *  the deck's problem type makes, plus the card's face on the ack. */
 export function cardPosePair(snapshot: PluginProblemSnapshot, toolName: string, face: PracticeCardFace): [LhMessage & AssistantMessage, LhMessage & ToolResultMessage] {
 	return syntheticPair(`call_card_${snapshot.problemId}`, toolName, "synthetic-card", snapshot.input, CARD_POSED_TEXT, { pluginProblem: snapshot, card: face });
 }
 
 export type CardOutcome = "solved" | "solvedWithHints" | "movedOn" | "dismissed";
 
-/** The code-made conclusion of a card the learner moved on from. */
 export function cardConclusionPair(problemCallId: string, outcome: CardOutcome, verdict: string): [LhMessage & AssistantMessage, LhMessage & ToolResultMessage] {
 	return syntheticPair(`call_conc_${problemCallId}`, PRACTICE_CONCLUDE_TOOL, "synthetic-conclude",
 		{ outcome, verdict, rung: null, missClass: null, retest: false }, CARD_DONE_TEXT, { outcome, problemCallId });
 }
 
-/** Where the active card stands. `grading` waits for the flip of the newest answer. */
 export type PracticeCardPhase =
 	| { readonly kind: "front" }
 	| { readonly kind: "grading" }
@@ -500,13 +489,10 @@ export interface PracticeCardView {
 	readonly snapshot: PluginProblemSnapshot;
 	readonly face: PracticeCardFace;
 	readonly phase: PracticeCardPhase;
-	/** Each flip, oldest first; each one answers the submission before it. */
 	readonly flips: readonly PracticeCardFlip[];
-	/** The learner's answers, oldest first. */
 	readonly answers: readonly string[];
 }
 
-/** The active card, or null when the active problem is not a code-posed card. */
 export function practiceCardOf(messages: readonly LhMessage[]): PracticeCardView | null {
 	const active = activeProblemCallOf(messages);
 	if (!active?.pluginProblem) return null;
@@ -1160,8 +1146,6 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 				!!pluginProblemForCall(messages, { messageId: owner.id, contentIndex, toolCallId: call.id, toolName: call.name }))),
 	);
 	if (posedProblem) return false;
-	// A card's flip ends its grading turn on purpose: the learner's next
-	// answer, or Next, is the next input.
 	if (results.some((m) => !m.isError && readPracticeCardFlip((m.details as { cardFlip?: unknown } | null | undefined)?.cardFlip))) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(

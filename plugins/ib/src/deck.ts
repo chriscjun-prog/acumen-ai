@@ -243,7 +243,6 @@ export function nextCard(input: DeckInput): NextCard | null {
 		if (state.kind === "clear" && state.misses > state.clean && state.lastDay < today) weakest.set(idea, { reason: { group: "weakest", idea }, rank: [state.clean - state.misses, dayKey(state.lastDay)] });
 	}
 
-	/** A due Idea comes back on another bank question when one is here, otherwise on the card it was missed on (owner follow-up 4). */
 	const notTheReturnFor = (card: DeckCard, pick: { cause: ReturnCause; otherBankQuestions: number; missedCardHere: boolean }) =>
 		pick.otherBankQuestions > 0 ? card.own || card.id === pick.cause.card : pick.missedCardHere && card.id !== pick.cause.card;
 	const groups: readonly Group[] = [

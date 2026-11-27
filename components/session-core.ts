@@ -1154,10 +1154,6 @@ export class SessionModel {
 		}
 	}
 
-	/** Next or Skip in a card session (D2): the card route concludes the
-	 *  active card and poses the next one in code, with no turn, and the
-	 *  record it returns is adopted at once. Resolves to the refusal's
-	 *  message, or null once the new card is in. */
 	async moveCard(move: "next" | "skip"): Promise<string | null> {
 		if (!this.readyRef) return "The tutor is still grading this card.";
 		this.invalidateCanonicalReads();

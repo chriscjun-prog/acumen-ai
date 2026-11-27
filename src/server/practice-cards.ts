@@ -1,9 +1,3 @@
-/**
- * Practice as cards (BUILD-PLAN D2): code poses every card. A card session
- * opens on its deck's first card, and Next and Skip conclude the active card
- * the way a dismissal does and pose the deck's next one, in one synchronous
- * read-check-write with no model call. The Practitioner only grades.
- */
 import { randomUUID } from "node:crypto";
 import {
 	SESSION_ENDED_TEXT, activeProblemOf, cardConclusionPair, cardPosePair, emit, isCardSession, newCardSessionMessage, practiceCardOf,
@@ -39,11 +33,6 @@ function poseNext(deck: Deck, chatId: string): LhMessage[] {
 	return cardPosePair(newPluginProblemSnapshot(deck.pluginId, deck.definition, accepted.value, randomUUID()), deck.definition.tool.toolName, face);
 }
 
-/**
- * Open a new Practice session on its deck's first card. False when no deck
- * is registered, the session already holds messages, or the deck has no card
- * for it: the session then starts as model-posed problems.
- */
 export function startCardSession(host: CardHost, chatId: string): boolean {
 	const deck = host.resolveDeck();
 	if (deck.status !== "available") return false;
@@ -56,11 +45,6 @@ export function startCardSession(host: CardHost, chatId: string): boolean {
 	return true;
 }
 
-/**
- * Next, after a card's last flip, or Skip, from its front, its retry or an
- * answer the tutor never graded. Skip lets the deck record the skip first.
- * Returns the saved record.
- */
 export function moveCard(host: CardHost, chatId: string, move: CardMove): ChatRecord {
 	const record = host.chatStore.getChat(chatId);
 	if (!record) throw new CardMoveError(404, "Unknown chat");

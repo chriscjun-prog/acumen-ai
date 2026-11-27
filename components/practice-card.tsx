@@ -9,32 +9,13 @@ import { useEnterSubmits } from "@/components/enter-submits";
 import { SESSION_ENDED_TEXT, type ChatInput, type PracticeCardView } from "@/src/core";
 import { cn } from "@/lib/utils";
 
-/**
- * THE CARD SCREEN (Practice as cards, BUILD-PLAN D2): a card session shows
- * one card at a time, never the transcript. The front: the Level and the
- * tag that says why the card is here, the question, Type / Speak / Skip and
- * the deck's progress. An answer starts the tutor's grading turn; its flip
- * turns the card over: right (Next), one more try with the first hint
- * (Another hint opens the next), or wrong again with the model answer saved
- * when the card was posed. Code poses every card: Next and Skip go through
- * the card route, with no model call.
- *
- * A card's text is plain, not Markdown: a bank answer such as "falls by
- * $7, the $10 expense less $3 of tax" must not render as math, and its
- * line breaks stay.
- */
-
 export interface PracticeCardScreenProps {
-	/** The active card, or null when the deck has no card for this session. */
 	card: PracticeCardView | null;
-	/** The tutor's turn runs, or the record is syncing: no answer or move now. */
 	busy: boolean;
 	ended: boolean;
-	/** The card's problem type is live (the IB plugin is on). */
 	available: boolean;
 	dictation: Dictation;
 	send(input: ChatInput, onAccepted?: () => void): Promise<boolean>;
-	/** Resolves to the refusal's message, or null once the next card is in. */
 	move(move: "next" | "skip"): Promise<string | null>;
 }
 
@@ -53,9 +34,7 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 	const [moving, setMoving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
-	// A new card starts closed, with its first hint only and no stale error.
 	useEffect(() => { setOpen(false); setDraft(""); setHintsShown(1); setError(null); }, [problemId]);
-	// The submission landed (its card answers grew) or the turn ended: the card shows the truth.
 	const answered = card?.answers.length ?? 0;
 	useEffect(() => { setSubmitting(false); }, [answered, problemId]);
 	useEffect(() => { if (!busy) setSubmitting(false); }, [busy]);

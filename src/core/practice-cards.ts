@@ -1,5 +1,3 @@
-/** Practice as cards: a plugin's deck serves each card as a pose that code makes,
- * and the host shows one card at a time. See docs/plugin-problem-contract.md. */
 import type { PluginProblemInput } from "./plugin-problems.ts";
 
 /** What the card screen shows around a card's question. */
@@ -56,7 +54,6 @@ const MAX_TAGS = 4, MAX_TAG = 80, MAX_LINE = 2_000, MAX_HINTS = 3;
 const text = (value: unknown, max: number): value is string => typeof value === "string" && !!value.trim() && value.length <= max;
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
-/** A face the host can show, or null. */
 export function readPracticeCardFace(value: unknown): PracticeCardFace | null {
 	if (!value || typeof value !== "object") return null;
 	const { tags, progress } = value as { tags?: unknown; progress?: unknown };
@@ -67,7 +64,6 @@ export function readPracticeCardFace(value: unknown): PracticeCardFace | null {
 	return { tags: [...tags], progress: { done, total } };
 }
 
-/** A flip the host can show, or null. */
 export function readPracticeCardFlip(value: unknown): PracticeCardFlip | null {
 	if (!value || typeof value !== "object") return null;
 	const flip = value as { state?: unknown; line?: unknown; hints?: unknown; misconception?: unknown };
@@ -84,7 +80,6 @@ export function readPracticeCardFlip(value: unknown): PracticeCardFlip | null {
 	}
 }
 
-/** A card submission the host sent, or null. */
 export function readPracticeCardSubmission(value: unknown): PracticeCardSubmission | null {
 	if (!value || typeof value !== "object") return null;
 	const { answer, hints } = value as { answer?: unknown; hints?: unknown };

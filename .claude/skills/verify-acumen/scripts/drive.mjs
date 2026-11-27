@@ -288,7 +288,6 @@ const features = {
 		};
 		const recordOf = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
 
-		// With a bank, Practice is cards: the Idea the version 1 Recap left due comes first, posed by code.
 		await ctx.goHome();
 		await t.shot("1-home");
 		await page.click('[data-testid="topic-practice-accounting"]');
@@ -1439,7 +1438,6 @@ const features = {
 		if (!(wrong && partly && right)) return;
 		const [first, second, third] = PRACTICE_CARDS;
 		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
-		/** The record's rows as the plugin reads them: a later line with a row's ID replaces it in place. */
 		const rows = () => {
 			const byId = new Map();
 			if (fs.existsSync(recordFile)) for (const line of fs.readFileSync(recordFile, "utf8").split("\n").filter(Boolean)) { const row = JSON.parse(line).answer; byId.set(row.id, row); }
@@ -1464,7 +1462,6 @@ const features = {
 			await page.keyboard.type(words);
 			await page.click('[data-testid="card-submit"]');
 		};
-		/** Click a move and time it in the page: from the click to the first frame showing the next card. */
 		const timedMove = async (button) => {
 			await page.evaluate((testid) => {
 				const prev = document.querySelector('[data-testid="practice-card"]')?.dataset.card;

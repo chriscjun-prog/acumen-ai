@@ -24,7 +24,6 @@ export class PluginHostError extends Error {
 		Object.defineProperty(this, Symbol.for("learnharness.plugin-host-error"), { value: true });
 	}
 }
-/** A plugin operation's own refusal of its input: an error whose `status` is 400. */
 function isBadRequest(error: unknown): error is { message: string } {
 	return error instanceof Error && (error as { status?: unknown }).status === 400;
 }
@@ -591,7 +590,6 @@ export function createPluginHost(deps: PluginHostDependencies) {
 					if (!live(pkg, activation) || activation.problems.get(typeId) !== definition) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`);
 				} };
 		},
-		/** The registered deck, with its problem type, while both are live. */
 		resolvePracticeDeck(): PracticeDeckResolution {
 			assertOpen();
 			if (!initialized) return { status: "unavailable" };
