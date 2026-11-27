@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { CURRICULUM_SOURCE, TEACH_CHAT, TAUGHT, UNTAUGHT } from "./seed-curriculum.mjs";
 import { CARDS as DECK_CARDS, answerLine, localDay } from "./seed-deck.mjs";
+import { CARDS as PRACTICE_CARDS } from "./seed-cards.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skill = path.resolve(here, "..");
@@ -277,67 +278,36 @@ const features = {
 		t.ok(fs.existsSync(scriptFile) && fs.existsSync(path.join(instance, "content", "bank")), "instance was launched with --seed bank --script bank-practice.json");
 		if (!fs.existsSync(scriptFile) || !fs.existsSync(path.join(instance, "content", "bank"))) return;
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
-		const pose = steps[1]?.content[0]?.arguments, hint = steps[2]?.content[0]?.text, closing = steps[4]?.content[0]?.text, opener = steps[5]?.content[0]?.text;
-		t.ok(pose && hint && closing && opener, "script has the bank-practice shape");
-		if (!(pose && hint && closing && opener)) return;
+		const opener = steps[0]?.content[0]?.text;
+		t.ok(steps.length === 1 && opener, "script has the bank-practice shape: one step, for the Pick ideas session");
+		if (!opener) return;
 		t.ok(/\[ib\] Question Bank: 4 items, 0 rejected/.test(fs.readFileSync(path.join(instance, "server.log"), "utf8")), "server log: the IB plugin loaded the seeded bank");
 		const settled = async (id) => {
 			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
 			await W(800);
 		};
 		const recordOf = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
-		const results = (r, name) => r.messages.filter((m) => m.role === "toolResult" && m.toolName === name);
-		const answer = async (words) => {
-			await page.click('[data-testid="practice-thinking-field"] [contenteditable]');
-			await page.keyboard.type(words);
-			await W(300);
-			await page.click('[data-testid="practice-send"]');
-		};
 
+		// With a bank, Practice is cards: the Idea the version 1 Recap left due comes first, posed by code.
 		await ctx.goHome();
 		await t.shot("1-home");
 		await page.click('[data-testid="topic-practice-accounting"]');
 		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
 		const chatId = new URL(page.url()).pathname.split("/").pop();
-		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, pose.statement);
-		await settled(chatId);
-		await t.shot("2-due-item-posed");
+		await page.waitForSelector('[data-testid="practice-card"][data-phase="front"]', { timeout: 60000 });
+		await W(500);
+		await t.shot("2-due-card");
+		const tags = await page.$$eval('[data-testid="card-tag"]', (els) => els.map((e) => e.innerText.trim()));
+		const question = await text(page, '[data-testid="card-question"]');
+		const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+		const weekday = yesterday.toLocaleDateString("en-US", { weekday: "short" });
+		t.ok(question.includes("Depreciation rises by $10") && JSON.stringify(tags) === JSON.stringify(["Easy", `You missed this on ${weekday}`]), `the due Idea's card comes first, tagged with yesterday's miss (${JSON.stringify(tags)})`);
 		const record = recordOf(chatId);
-		const draw = results(record, "bank_questions")[0];
-		const drawText = draw?.content?.[0]?.text ?? "";
-		t.ok(record.topic === "accounting" && draw && !draw.isError, "Practice on Accounting ran the scripted bank_questions call");
-		t.ok(JSON.stringify(draw?.details?.drawn) === '["acc-0001","acc-0003"]', `the draw is the due item acc-0001, then acc-0003; the solid Idea's acc-0002 and the advanced acc-0004 are left out (${JSON.stringify(draw?.details?.drawn)})`);
-		t.ok(drawText.startsWith("Bank questions are starting points, not scripts."), "the tool result opens with the starting-points rule");
-		const due = drawText.indexOf("### Due: Relational model (Information Principle) (proposition n_465398b5356a), missed on");
-		t.ok(due > drawText.indexOf("## Due returns") && due < drawText.indexOf("## New questions"), "the due return comes first, named from the Practice Record");
-		t.ok(drawText.includes("Model answer: Net income falls by $7.50") && drawText.includes("Numeric answers for the question as written: Change in net income ($) = -7.5"), "the Practitioner's result carries the due item's model answer and numeric answer");
-		t.ok(!drawText.includes("check_numeric"), "the result names no numeric checker");
-		t.ok((await text(page, '[data-testid="problem-card"]')).includes(pose.statement), "the problem card shows the posed question");
-
-		await answer("net income falls by $10");
-		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, hint);
-		await settled(chatId);
-		await t.shot("3-wrong-answer-hinted");
-		for (let i = 0; i < 6; i++) {
-			const closed = await page.$('[data-testid="tool-call-card"]:not([open]) > summary');
-			if (!closed) break;
-			await closed.click();
-			await W(300);
-		}
-		const rows = await page.$$eval('[data-testid="tool-call-card"]', (cards) => cards.map((c) => ({ tool: c.dataset.tool, open: c.open, text: c.innerText })));
-		await t.shot("3b-tool-rows-opened");
-		t.ok(!(await page.$('[data-testid="conclude-card"]')) && rows.some((r) => r.tool === "bank_questions" && r.open), `with the problem still open, the learner expands every tool row (${rows.map((r) => r.tool).join(", ")})`);
-		const leaks = rows.filter((r) => /7\.5|tolerance|"value"|model answer/i.test(r.text));
-		t.ok(!leaks.length, `no expanded tool row shows the expected value, a tolerance or the model answer (${leaks.map((r) => `${r.tool}: ${r.text.replace(/\s+/g, " ").slice(0, 160)}`).join(" | ") || "none"})`);
+		const pose = record.messages.find((m) => m.role === "toolResult" && m.details?.card);
+		t.ok(record.topic === "accounting" && pose?.details?.pluginProblem?.input?.modelSolution?.startsWith("Net income falls by $7.50"), "the card's pose carries the bank's model answer for the tutor");
+		t.ok(!record.messages.some((m) => m.role === "assistant" && m.provider !== "synthetic"), "no model call posed it");
 		const shown = (await text(page)).match(/7\.5|2\.50|tax saving|model answer/gi) ?? [];
 		t.ok(!shown.length, `nowhere on the page is the answer shown before the learner gives it (${shown.join(", ") || "none"})`);
-
-		await answer("net income falls by $7.50");
-		await page.waitForSelector('[data-testid="conclude-card"]', { timeout: 60000 });
-		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, closing);
-		await settled(chatId);
-		await t.shot("4-right-answer-concluded");
-		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
 
 		await ctx.goHome();
 		await page.click('[data-testid="topic-pick-accounting"]');
@@ -1456,6 +1426,142 @@ const features = {
 		t.ok(true, "Mod+G from a session returns to the graph at /");
 	},
 
+	async "practice-cards"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const instance = path.join(dataDir, "..");
+		const scriptFile = path.join(instance, "script.json");
+		const seeded = fs.existsSync(scriptFile) && fs.existsSync(path.join(instance, "content", "bank", "accounting.jsonl"));
+		t.ok(seeded, "instance was launched with --seed cards --script practice-cards.json");
+		if (!seeded) return;
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const [wrong, partly, right] = [0, 1, 2].map((i) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === "grade_card")?.arguments);
+		t.ok(steps.length === 3 && wrong?.hints?.length === 3 && partly?.misconception && right?.verdict === "right", "script has the practice-cards shape");
+		if (!(wrong && partly && right)) return;
+		const [first, second, third] = PRACTICE_CARDS;
+		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
+		/** The record's rows as the plugin reads them: a later line with a row's ID replaces it in place. */
+		const rows = () => {
+			const byId = new Map();
+			if (fs.existsSync(recordFile)) for (const line of fs.readFileSync(recordFile, "utf8").split("\n").filter(Boolean)) { const row = JSON.parse(line).answer; byId.set(row.id, row); }
+			return [...byId.values()];
+		};
+		const brief = (row) => `${row.card} ${row.result} hints ${row.hints}${row.missClass ? ` ${row.missClass}` : ""}`;
+		const chatOf = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
+		const modelCalls = (id) => chatOf(id).messages.filter((m) => m.role === "assistant" && m.provider !== "synthetic").length;
+		const card = () => page.evaluate(() => {
+			const el = document.querySelector('[data-testid="practice-card"]');
+			const all = (sel) => [...(el?.querySelectorAll(sel) ?? [])].map((e) => e.innerText.trim());
+			return el && { phase: el.dataset.phase, id: el.dataset.card, tags: all('[data-testid="card-tag"]'), question: all('[data-testid="card-question"]')[0] ?? "",
+				hints: all('[data-testid="card-hint"]'), line: all('[data-testid="card-flip-line"]')[0] ?? null, model: all('[data-testid="card-model-answer"]')[0] ?? null,
+				misconception: all('[data-testid="card-misconception"]')[0] ?? null, progress: all('[data-testid="card-progress"]')[0] ?? "" };
+		});
+		const phase = (want) => page.waitForFunction((w) => document.querySelector('[data-testid="practice-card"]')?.dataset.phase === w, { timeout: 60000 }, want);
+		const settled = async (id) => { for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(300); await W(400); };
+		const answer = async (words) => {
+			if (await page.$('[data-testid="card-type"]')) await page.click('[data-testid="card-type"]');
+			await page.waitForSelector('[data-testid="card-answer"]');
+			await page.click('[data-testid="card-answer"]');
+			await page.keyboard.type(words);
+			await page.click('[data-testid="card-submit"]');
+		};
+		/** Click a move and time it in the page: from the click to the first frame showing the next card. */
+		const timedMove = async (button) => {
+			await page.evaluate((testid) => {
+				const prev = document.querySelector('[data-testid="practice-card"]')?.dataset.card;
+				const timing = (window.__cardMove = { clicked: 0, shown: 0 });
+				document.addEventListener("click", (e) => { if (e.target.closest(`[data-testid="${testid}"]`)) timing.clicked = performance.now(); }, { capture: true, once: true });
+				const watch = () => {
+					const el = document.querySelector('[data-testid="practice-card"]');
+					if (timing.clicked && el?.dataset.card && el.dataset.card !== prev) requestAnimationFrame(() => { timing.shown = performance.now(); });
+					else requestAnimationFrame(watch);
+				};
+				requestAnimationFrame(watch);
+			}, button);
+			await page.click(`[data-testid="${button}"]`);
+			await page.waitForFunction(() => window.__cardMove.shown > 0, { timeout: 15000 });
+			const { clicked, shown } = await page.evaluate(() => window.__cardMove);
+			return Math.round(shown - clicked);
+		};
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-practice-accounting"]');
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
+		const chatId = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForSelector('[data-testid="practice-card"][data-phase="front"]', { timeout: 60000 });
+		await W(600);
+		await t.shot("1-card-front");
+		let c = await card();
+		t.ok(c.question.includes(first.question) && JSON.stringify(c.tags) === '["Easy","From the bank · Accounting"]', `Accounting then Practice shows an Easy card tagged "From the bank · Accounting" (${JSON.stringify(c.tags)}: ${c.question.slice(0, 60)})`);
+		t.ok(/0 \/ 3 cards/.test(c.progress), `the progress bar reads 0 / 3 cards (${c.progress})`);
+		const ids = await page.evaluate(() => [...document.querySelectorAll("[data-testid]")].map((e) => e.dataset.testid));
+		t.ok(["card-type", "card-speak", "card-skip", "done-for-now"].every((id) => ids.includes(id)) && !ids.includes("problem-card") && !ids.includes("composer"), "the front offers Type, Speak and Skip, with Done for now in the header and no transcript or composer");
+		const front = await text(page);
+		t.ok(!front.includes("Synthetic model answer") && !front.includes("7.50"), "the front shows no model answer");
+		const posed = chatOf(chatId);
+		t.ok(posed.messages[0]?.customType === "practice-cards" && posed.messages.some((m) => m.role === "toolResult" && m.details?.card) && modelCalls(chatId) === 0, "code posed the card: the session marker and the pose, with no model call");
+
+		await answer("net income falls by $10");
+		await phase("retry");
+		await settled(chatId);
+		c = await card();
+		t.ok(c.line === wrong.line && c.hints.length === 1 && c.hints[0].includes(wrong.hints[0]), `a wrong answer flips to the line and the first hint (${c.line} | ${c.hints.join(" | ")})`);
+		await t.shot("2-flip-retry");
+		t.ok(JSON.stringify(rows().map(brief)) === JSON.stringify(["acc-9101 missed hints 1 execution"]), `the first flip already wrote its row (${rows().map(brief).join("; ")})`);
+		await page.click('[data-testid="card-another-hint"]');
+		await page.click('[data-testid="card-another-hint"]');
+		c = await card();
+		t.ok(c.hints.length === 3 && c.hints[2].includes(wrong.hints[2]) && !(await page.$('[data-testid="card-another-hint"]')), "Another hint opens the second and third hints, then goes away");
+		await t.shot("2b-three-hints");
+
+		await answer("net income falls by $12");
+		await phase("wrong-again");
+		await settled(chatId);
+		c = await card();
+		t.ok(c.model?.includes(first.modelAnswer) && !(await page.$('[data-testid="card-model-answer"] .katex')) && c.misconception?.includes(partly.misconception) && c.line === partly.line, `a second wrong answer shows the model answer and the misconception (${c.model?.slice(0, 50)} | ${c.misconception})`);
+		await t.shot("3-flip-wrong-again");
+		const savedSolution = chatOf(chatId).messages.find((m) => m.role === "toolResult" && m.details?.card)?.details?.pluginProblem?.input?.modelSolution;
+		t.ok(savedSolution === first.modelAnswer, "the model answer shown is the one saved when the card was posed");
+		t.ok(JSON.stringify(rows().map(brief)) === JSON.stringify(["acc-9101 missed hints 3 structural"]), `the retry's grade replaced the row, with the three hints opened (${rows().map(brief).join("; ")})`);
+
+		const nextMs = await timedMove("card-next");
+		await W(300);
+		c = await card();
+		t.ok(c.question.includes(second.question) && c.phase === "front", `Next shows a card on another Idea (${c.question.slice(0, 60)})`);
+		t.ok(nextMs <= 300, `Next to the next card on screen: ${nextMs} ms (bound 300 ms)`);
+		t.ok(modelCalls(chatId) === 2, `Next made no model call (${modelCalls(chatId)} model calls, both grades)`);
+		await t.shot("4-next-card");
+
+		await answer("buying inventory uses cash before the sale");
+		await phase("right");
+		await settled(chatId);
+		c = await card();
+		t.ok(c.line === right.line && !!(await page.$('[data-testid="card-flip-right"] svg')), `a right answer shows the check and the line (${c.line})`);
+		await t.shot("5-flip-right");
+
+		const secondNextMs = await timedMove("card-next");
+		await W(300);
+		c = await card();
+		t.ok(c.question.includes(third.question) && JSON.stringify(c.tags) === '["Medium","From the bank · Accounting"]', `the next card is the harder one (${JSON.stringify(c.tags)})`);
+		const skipMs = await timedMove("card-skip");
+		await W(300);
+		c = await card();
+		t.ok(c.phase === "front" && !c.question.includes(third.question), `Skip shows another card (${c.question.slice(0, 60)})`);
+		await t.shot("6-after-skip");
+		t.ok(secondNextMs <= 300 && skipMs <= 300, `Next and Skip to the next card on screen: ${secondNextMs} ms and ${skipMs} ms (bound 300 ms)`);
+		const written = rows();
+		t.ok(JSON.stringify(written.map(brief)) === JSON.stringify(["acc-9101 missed hints 3 structural", "acc-9102 right hints 0", "acc-9103 skipped hints 0"]), `the record holds one row per answered or skipped card: ${JSON.stringify(written)}`);
+
+		await page.click('[data-testid="done-for-now"]');
+		await page.waitForSelector('[data-testid="session-ended"]', { timeout: 15000 });
+		await W(500);
+		await t.shot("7-done-for-now");
+		const endedAt = (await api(base, `/api/chats/${chatId}`)).endedAt;
+		t.ok(endedAt && !(await page.$('[data-testid="done-for-now"]')) && !(await page.$('[data-testid="card-skip"]')), `Done for now ends the session in code (${endedAt})`);
+		const again = await page.evaluate(async (id) => (await (await fetch(`/api/chats/${id}/end`, { method: "POST" })).json()).endedAt, chatId);
+		t.ok(again === endedAt && rows().length === 3 && modelCalls(chatId) === 3, `a second Done for now changes nothing (${again}), and the session made exactly the script's three model calls`);
+		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
+	},
+
 	async "deck-next"(ctx, t) {
 		const { page, dataDir } = ctx;
 		const record = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
@@ -1508,7 +1614,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next"];
+	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "practice-cards"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });

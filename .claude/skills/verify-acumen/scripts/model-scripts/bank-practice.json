@@ -2,51 +2,6 @@
 	"steps": [
 		{
 			"content": [
-				{ "type": "text", "text": "Scripted Practitioner: drawing from the Question Bank." },
-				{ "type": "toolCall", "name": "bank_questions", "arguments": { "level": "basic" } }
-			]
-		},
-		{
-			"content": [
-				{
-					"type": "toolCall",
-					"name": "problem",
-					"arguments": {
-						"statement": "Scripted bank problem: depreciation rises by 10 dollars and the tax rate is 25%. By how much does net income change?",
-						"mode": "recall",
-						"modelSolution": "Scripted solution: net income falls by 7.50 dollars, the 10 dollar expense less the 2.50 dollar tax saving.",
-						"target": ["n_465398b5356a"]
-					}
-				}
-			]
-		},
-		{
-			"content": [
-				{ "type": "text", "text": "Scripted hint: look again at what the tax line does." }
-			]
-		},
-		{
-			"content": [
-				{
-					"type": "toolCall",
-					"name": "conclude",
-					"arguments": {
-						"outcome": "solved",
-						"verdict": "Scripted verdict: correct once the tax saving was in.",
-						"rung": "R1",
-						"missClass": "execution",
-						"retest": false
-					}
-				}
-			]
-		},
-		{
-			"content": [
-				{ "type": "text", "text": "Scripted closing words on the bank problem." }
-			]
-		},
-		{
-			"content": [
 				{ "type": "text", "text": "Scripted Practitioner: practicing the ideas you picked." }
 			]
 		}

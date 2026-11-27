@@ -233,7 +233,10 @@ posed only by code and is never offered to the model. One deck per host.
   session or a plugin that is off refuses the move.
 - **Done for now.** `POST /api/chats/:id/end` ends a card session at once.
 
-`next` and `skip` are synchronous and run inside the move's admission, so keep them fast.
+A card's statement and model solution show as plain text, with their line breaks, and
+so do its flip's line, hints and misconception: a bank answer such as "$7, the $10 expense
+less $3 of tax" must never render as math. `next` and `skip` are synchronous and run
+inside the move's admission, so keep them fast.
 
 ## Testing
 

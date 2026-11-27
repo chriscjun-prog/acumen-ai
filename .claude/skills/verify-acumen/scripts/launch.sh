@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start ONE isolated Acumen (learnharness) dev server in browser-only mode.
-#   scripts/launch.sh [--port 3010] [--seed golden|none|curriculum|bank|deck] [--hosted] [--script FILE]
+#   scripts/launch.sh [--port 3010] [--seed golden|none|curriculum|bank|deck|cards] [--hosted] [--script FILE]
 # --hosted: start with LH_HOSTED=1 (Acumen hosted mode); drive it with the `hosted` feature.
 # --script FILE: start with LH_SCRIPTED_MODEL (every model call answers from FILE, no key);
 #   drive it with the `practice-scripted` feature. The server refuses it beside --hosted.
@@ -12,6 +12,8 @@
 #   with a due Idea, and two propositions taught in Accounting (scripts/seed-bank.mjs).
 # --seed deck: curriculum plus a synthetic bank (LH_CONTENT_DIR) and a Practice Record
 #   with a missed and a skipped card (scripts/seed-deck.mjs).
+# --seed cards: golden plus a synthetic bank of three Accounting cards (LH_CONTENT_DIR)
+#   and no Practice Record (scripts/seed-cards.mjs).
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 SEED=golden
@@ -29,7 +31,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 parse_port "${ARGS[@]+"${ARGS[@]}"}"
-case "$SEED" in golden | none | curriculum | bank | deck) ;; *) echo "error: --seed golden|none|curriculum|bank|deck" >&2; exit 2 ;; esac
+case "$SEED" in golden | none | curriculum | bank | deck | cards) ;; *) echo "error: --seed golden|none|curriculum|bank|deck|cards" >&2; exit 2 ;; esac
 if [ -n "$SCRIPT" ]; then
 	[ -f "$SCRIPT" ] || { echo "error: --script $SCRIPT: no such file" >&2; exit 2; }
 	SCRIPT="$(cd "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")"
@@ -63,6 +65,7 @@ rm -rf "$RUN"; mkdir -p "$RUN/data" "$SKILL/.run/evidence"
 [ "$SEED" = curriculum ] && node "$SKILL/scripts/seed-curriculum.mjs" "$RUN/data"
 if [ "$SEED" = bank ]; then node "$SKILL/scripts/seed-bank.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
 if [ "$SEED" = deck ]; then node "$SKILL/scripts/seed-deck.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
+if [ "$SEED" = cards ]; then node "$SKILL/scripts/seed-cards.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
 echo '{}' >"$RUN/auth.json"
 [ -n "$HOSTED" ] && touch "$RUN/hosted"
 # The server reads this copy, and drive.mjs asserts against the same copy.

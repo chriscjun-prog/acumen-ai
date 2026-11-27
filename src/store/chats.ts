@@ -112,8 +112,9 @@ function listChats(): ChatSummary[] {
 						pendingQuestion: danglingQuestionOf(messages) !== null,
 						// Practice: a posed problem with no conclude (the sidebar's
 						// "Problem waiting"); false on teaching sessions, which
-						// have no problem tool.
-						pendingProblem: activeProblemOf(messages) !== null,
+						// have no problem tool, and once a session has ended (Done
+						// for now leaves its last card unconcluded).
+						pendingProblem: !summary.endedAt && activeProblemOf(messages) !== null,
 					};
 				} catch (err) {
 					console.error(`[chat ${summary.id}] summary projection failed:`, err);

@@ -1154,6 +1154,28 @@ export class SessionModel {
 		}
 	}
 
+	/** Next or Skip in a card session (D2): the card route concludes the
+	 *  active card and poses the next one in code, with no turn, and the
+	 *  record it returns is adopted at once. Resolves to the refusal's
+	 *  message, or null once the new card is in. */
+	async moveCard(move: "next" | "skip"): Promise<string | null> {
+		if (!this.readyRef) return "The tutor is still grading this card.";
+		this.invalidateCanonicalReads();
+		try {
+			const res = await this.fetch(`/api/chats/${encodeURIComponent(this.chatId)}/card`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ move }),
+			});
+			const body = (await res.json().catch(() => ({}))) as { error?: string; messages?: LhMessage[]; pluginProblemAvailability?: PluginProblemAvailability };
+			if (!res.ok || !Array.isArray(body.messages)) return body.error ?? `The card did not move (${res.status}).`;
+			this.setMessages(body.messages, undefined, this.pluginQuestionAvailability, body.pluginProblemAvailability);
+			return null;
+		} catch (err) {
+			return (err as Error).message;
+		}
+	}
+
 	/** Local detach: cancel the consume, keep the partial tail. The page's
 	 *  settle watch adopts the record when the server turn finishes. */
 	stop(): void {

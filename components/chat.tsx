@@ -88,8 +88,9 @@ import { createSideQuestionActions, SideThreadBody, SideThreadPanel, SideThreadP
 import { useSideThread, type SideThreadOpenArgs } from "@/components/use-side-thread";
 import { useRouter } from "next/navigation";
 import { PracticeDock } from "@/components/practice-dock";
+import { PracticeCardScreen } from "@/components/practice-card";
 import { PluginProblemDock, type PluginProblemDockProps } from "./plugin-problem-dock";
-import { practiceProblemForCall } from "@/src/core";
+import { isCardSession, practiceCardOf, practiceProblemForCall } from "@/src/core";
 import { PluginProblemSubmitted } from "./plugin-problem-submitted";
 import { readPluginProblemSubmission, pluginProblemById } from "@/src/core";
 import { ThinkingCard, ProblemCard, type PracticeThinkingData } from "@/components/practice-cards";
@@ -310,7 +311,7 @@ export function Chat({
 	// (core/view.ts projectView); sends are ONE explicit input event each
 	// ({chatId, input} — the stash indirection died with the SDK), and the
 	// turn stream is the VERBATIM AgentEvent passthrough the server emits.
-	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, dismissPluginQuestion, readRecord, messages, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
+	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, dismissPluginQuestion, readRecord, messages, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, moveCard, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
 		useChatSession({ chatId, initialMessages, initialError, initiallyInFlight });
 
 	const controller = useOptionalInteractionLayers();
@@ -578,6 +579,9 @@ export function Chat({
 	// replaces the composer. Computed from the NATIVE record (the fold is
 	// the gate the tools themselves read), not the projected view.
 	const activeProblem = activeProblemOf(nativeMessages);
+	// PRACTICE AS CARDS (D2): a card session shows its active card alone,
+	// never the transcript; code poses each card.
+	const cardSession = kind === "practice" && isCardSession(nativeMessages);
 	const activeProblemOccurrence = activeProblemOccurrenceOf(nativeMessages);
 	const activeProblemRef = useRef(activeProblem);
 	activeProblemRef.current = activeProblem;
@@ -588,7 +592,8 @@ export function Chat({
 	const ended = endedAt !== undefined;
 	const [ending, setEnding] = useState(false);
 	const pressEndSession = async () => {
-		if (kind === "practice") { void send({ type: "end" }); return; }
+		// Done for now ends a card session in code: every answer is already a row.
+		if (kind === "practice" && !cardSession) { void send({ type: "end" }); return; }
 		setEnding(true);
 		try {
 			const res = await fetch(`/api/chats/${encodeURIComponent(chatId)}/end`, { method: "POST" });
@@ -1758,7 +1763,7 @@ export function Chat({
 					{!ended && (
 						<button
 							type="button"
-							data-testid="end-session"
+							data-testid={cardSession ? "done-for-now" : "end-session"}
 							disabled={busy || compacting || ending}
 							onClick={(e) => {
 								blurAfterPointerClick(e);
@@ -1766,7 +1771,7 @@ export function Chat({
 							}}
 							className="lh-no-drag flex shrink-0 cursor-pointer items-center rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground disabled:cursor-default disabled:opacity-50"
 						>
-							End session
+							{cardSession ? "Done for now" : "End session"}
 						</button>
 					)}
 					<PluginSessionTopBarActions readContext={actionContext} captureContext={captureActionContext} refreshRef={refreshPluginActions} />
@@ -1774,6 +1779,20 @@ export function Chat({
 
 				<SessionFind scopeRef={sessionFindScopeRef} scrollContextRef={scrollContextRef} />
 				<div ref={sessionFindScopeRef} className="relative flex min-h-0 flex-1">
+				{cardSession ? (() => {
+					const card = practiceCardOf(nativeMessages);
+					return (
+						<PracticeCardScreen
+							card={card}
+							busy={busy || compacting}
+							ended={ended}
+							available={!!card && pluginProblemAvailability?.problemId === card.snapshot.problemId && pluginProblemAvailability.status === "available"}
+							dictation={dictation}
+							send={send}
+							move={moveCard}
+						/>
+					);
+				})() : (
 				<Conversation className="h-full min-w-0 flex-1" initial="instant" contextRef={scrollContextRef}>
 					<SessionMessageNavigation />
 					<TranscriptElementReporter onElement={setTranscriptElement} />
@@ -2194,6 +2213,7 @@ export function Chat({
 					}}
 				/>
 				</Conversation>
+				)}
 				{sideThread.state?.mode === "panel" && (
 					<SideThreadPanel>
 						<SideThreadBody

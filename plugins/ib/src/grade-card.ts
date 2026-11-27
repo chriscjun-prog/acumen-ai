@@ -29,7 +29,7 @@ export const CARD_INSTRUCTIONS = `## Cards
 
 A Practice session whose transcript opens with "[Session context] — this Practice session is a deck of cards" is a card session. Code poses each card and moves on to the next when the learner presses Next or Skip, and the learner ends the session with Done for now. You have no problem or conclude tool. Each card's call arguments hold the question the learner sees, the bank's model answer (modelSolution) and, in payload, its rubric, common wrong answers, numeric answers and Ideas.
 
-Your one job is to grade each answer the learner submits: call \`${GRADE_CARD}\` once, and nothing else. The learner sees only what you put in that call, so write no other text and open no other tool. The call ends your turn.
+Your one job is to grade each answer the learner submits: call \`${GRADE_CARD}\` once, and nothing else. The learner sees only what you put in that call, so write no other text and open no other tool. The card shows your line, hints and misconception as plain text, so write them without Markdown or LaTeX. The call ends your turn.
 
 Before you grade, solve the card yourself and check the bank's model answer: it is a reference to grade against, not a script, and a drafting note can say what is wrong with it. Grade the answer on that answer alone. A card that came back starts undemonstrated. For a stale-risk card, grade the reasoning, never the facts or figures.
 

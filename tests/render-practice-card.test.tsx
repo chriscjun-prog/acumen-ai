@@ -1,0 +1,66 @@
+/**
+ * THE CARD SCREEN — SSR render pins: what each phase of a card shows
+ * (BUILD-PLAN D2). Interaction is proven live by the practice-cards feature.
+ */
+
+import React from "react";
+(globalThis as Record<string, unknown>).React = React;
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { renderWithInteractionLayers as renderToStaticMarkup } from "./interaction-layer-render.tsx";
+import { PracticeCardScreen } from "../components/practice-card.tsx";
+import type { Dictation } from "../components/dictation.tsx";
+import type { PracticeCardPhase, PracticeCardView } from "../src/core/native-messages.ts";
+
+const dictation = { phase: "idle", active: false, error: null, blocked: false, toggle() {}, cancel() {}, stop() {}, finish: async () => {} } as unknown as Dictation;
+const card = (phase: PracticeCardPhase, answers: string[] = []): PracticeCardView => ({
+	occurrence: { messageId: "m1", contentIndex: 0, toolCallId: "call_card_p1", toolName: "pose_card" },
+	snapshot: {
+		protocolVersion: 1, problemId: "p1", pluginId: "ib", typeId: "card", label: "Card", contractVersion: 1,
+		input: { statement: "Depreciation rises by $10 at a 25% tax rate. How does net income change?", mode: "recall", modelSolution: "Net income falls by $7.50: the $10 expense less a $2.50 tax saving.", payload: {} },
+		problemSchema: {}, submissionSchema: {}, requiresSubmissionRefinement: true, requiresProcessing: false,
+	} as PracticeCardView["snapshot"],
+	face: { tags: ["Easy", "From the bank · Accounting"], progress: { done: 142, total: 380 } },
+	phase, flips: [], answers,
+});
+const render = (view: PracticeCardView | null, more: { ended?: boolean } = {}) => renderToStaticMarkup(
+	<PracticeCardScreen card={view} busy={false} ended={more.ended ?? false} available dictation={dictation} send={async () => true} move={async () => null} />,
+);
+const has = (html: string, testid: string) => html.includes(`data-testid="${testid}"`);
+
+describe("the card screen", () => {
+	it("shows the front: the tags, the question as plain text, Type, Speak and Skip, and the progress", () => {
+		const html = render(card({ kind: "front" }));
+		assert.ok(html.includes("Easy") && html.includes("From the bank · Accounting"));
+		assert.ok(html.includes("Depreciation rises by $10 at a 25% tax rate."), "dollar amounts stay text, never math");
+		assert.ok(!html.includes("katex"));
+		for (const testid of ["card-type", "card-speak", "card-skip", "card-progress"]) assert.ok(has(html, testid), testid);
+		assert.ok(html.includes("142 / 380 cards"));
+		assert.ok(!html.includes("$7.50") && !has(html, "card-next"), "the front never shows the answer or Next");
+	});
+
+	it("shows the first hint and Another hint on a retry", () => {
+		const html = render(card({ kind: "retry", flip: { state: "retry", line: "The tax saving is missing.", hints: ["Look at tax.", "Tax is 25%.", "Example: $8 saves $2."] } }, ["-10"]));
+		assert.ok(html.includes("The tax saving is missing.") && html.includes("Look at tax.") && !html.includes("Tax is 25%."));
+		assert.ok(has(html, "card-another-hint") && has(html, "card-skip") && !has(html, "card-next"));
+		assert.ok(has(html, "card-your-answer") && html.includes("-10"));
+	});
+
+	it("shows the model answer saved at pose time and the misconception when wrong again, then Next", () => {
+		const html = render(card({ kind: "wrong-again", flip: { state: "wrong-again", line: "Still no tax.", misconception: "Depreciation saves no tax." } }, ["-10", "-12"]));
+		assert.ok(html.includes("Net income falls by $7.50: the $10 expense less a $2.50 tax saving.") && !html.includes("katex"));
+		assert.ok(html.includes("Depreciation saves no tax.") && has(html, "card-next") && !has(html, "card-skip"));
+	});
+
+	it("shows the check and Next when right", () => {
+		const html = render(card({ kind: "right", flip: { state: "right", line: "Right: the tax saving is in." } }, ["-7.5"]));
+		assert.ok(has(html, "card-flip-right") && html.includes("Right: the tax saving is in.") && has(html, "card-next"));
+	});
+
+	it("offers no move once the session has ended", () => {
+		const html = render(card({ kind: "front" }), { ended: true });
+		assert.ok(has(html, "session-ended") && !has(html, "card-skip") && !has(html, "card-type"));
+		assert.ok(has(render(null), "card-deck-empty"));
+	});
+});

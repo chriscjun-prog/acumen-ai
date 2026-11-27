@@ -179,5 +179,6 @@ describe("Done for now", () => {
 		assert.equal(((await second.json()) as { endedAt: string }).endedAt, endedAt);
 		assert.equal(chatStore.getChat(f.chat.id)!.endedAt, endedAt);
 		assert.deepEqual(record(f.chat.id), before, "ending writes no message and calls no model");
+		assert.equal(chatStore.listChats().find(c => c.id === f.chat.id)?.pendingProblem, false, "the sidebar shows no problem waiting in an ended session");
 	});
 });
