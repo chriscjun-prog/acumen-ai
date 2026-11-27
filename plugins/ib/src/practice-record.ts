@@ -2,30 +2,186 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as z from "zod";
 import "./zod-messages.ts";
-import { TOPICS, type TopicId } from "./topics.ts";
+import type { SubtopicId } from "./deck.ts";
+import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
-/** The unit the Practice Record tracks: a Knowledge Graph proposition when one matches, otherwise a short written label. */
-export type IdeaId =
+/** An ISO 8601 calendar date, `YYYY-MM-DD`. */
+export type IsoDate = string & { readonly __brand: "IsoDate" };
+
+/**
+ * An Idea the deck schedules: a Curriculum Graph Idea's permanent ID, or
+ * `label:` and a written label's normalized text when a pasted question
+ * matches none. Proposition IDs start with `n_`, so the two never collide.
+ */
+export type IdeaId = string & { readonly __brand: "IdeaId" };
+/** A card's permanent ID: a bank item's `id`, such as `acc-0003`, or an own card's. */
+export type CardId = string & { readonly __brand: "CardId" };
+
+export const MISS_CLASSES = ["cue", "discrimination", "execution", "careless", "structural"] as const;
+export type MissClass = (typeof MISS_CLASSES)[number];
+
+interface AnswerFields {
+	/** One per served card. A later row with the same ID replaces it and keeps its place. */
+	readonly id: string;
+	readonly session: string;
+	/** Null only on a row converted from version 1, which never stored a card. */
+	readonly card: CardId | null;
+	readonly ideas: readonly IdeaId[];
+	readonly topic: TopicId;
+	/** The student's local calendar day. */
+	readonly day: IsoDate;
+}
+interface MissFields {
+	readonly missClass: MissClass | null;
+	/** The Ideas the miss was on, from the card's. Empty when the tutor named none, so the miss counts for all of them. */
+	readonly missedIdeas: readonly IdeaId[];
+}
+/** One card answer. `hinted` is a right answer that needed hints. */
+export type AnswerRow = AnswerFields & (
+	| { readonly result: "right"; readonly hints: 0 }
+	| { readonly result: "skipped"; readonly hints: 0 }
+	| (MissFields & { readonly result: "hinted"; readonly hints: 1 | 2 | 3 })
+	| (MissFields & { readonly result: "missed"; readonly hints: 0 | 1 | 2 | 3 })
+);
+
+/** A question the student pasted, kept as a card in their deck. */
+export interface OwnCard {
+	readonly id: CardId;
+	readonly session: string;
+	readonly day: IsoDate;
+	readonly topic: TopicId;
+	readonly level: LevelId;
+	readonly question: string;
+	/** The Curriculum Graph Ideas it matched, or one label Idea when it matched none. */
+	readonly ideas: readonly [IdeaId, ...IdeaId[]];
+}
+
+export interface RoundSummary {
+	readonly session: string;
+	readonly day: IsoDate;
+	readonly improved: readonly SubtopicId[];
+	readonly revisit: readonly SubtopicId[];
+}
+
+/** One line of the record file. */
+export type RecordEntry = { readonly answer: AnswerRow } | { readonly card: OwnCard } | { readonly summary: RoundSummary };
+
+export interface PracticeRecord {
+	/** In the order each row was first written. */
+	readonly answers: readonly AnswerRow[];
+	readonly cards: readonly OwnCard[];
+	/** At most one per session: the first one written. */
+	readonly summaries: readonly RoundSummary[];
+}
+
+export function labelIdea(text: string): IdeaId {
+	return `label:${text.trim().replace(/\s+/g, " ").toLowerCase()}` as IdeaId;
+}
+
+/** Append-only, one {@link RecordEntry} per line (ADR 0004). */
+export const RECORD_LOG_FILE = "practice-record.jsonl";
+
+const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).transform(s => s as IsoDate);
+const nonEmpty = (value: unknown) => typeof value === "string" && value.length > 0;
+const ideaId = z.custom<IdeaId>(nonEmpty, "must be a nonempty string");
+const cardId = z.custom<CardId>(nonEmpty, "must be a nonempty string");
+const topicId = z.custom<TopicId>(TOPICS.isTopicId, "unknown topic");
+const answerFields = { id: z.string().min(1), session: z.string().min(1), card: cardId.nullable(), ideas: z.array(ideaId), topic: topicId, day: isoDateSchema };
+const missFields = { missClass: z.enum(MISS_CLASSES).nullable(), missedIdeas: z.array(ideaId) };
+const answerSchema = z.discriminatedUnion("result", [
+	z.strictObject({ ...answerFields, result: z.literal("right"), hints: z.literal(0) }),
+	z.strictObject({ ...answerFields, result: z.literal("skipped"), hints: z.literal(0) }),
+	z.strictObject({ ...answerFields, ...missFields, result: z.literal("hinted"), hints: z.literal([1, 2, 3]) }),
+	z.strictObject({ ...answerFields, ...missFields, result: z.literal("missed"), hints: z.literal([0, 1, 2, 3]) }),
+]).refine(row => !("missedIdeas" in row) || row.missedIdeas.every(idea => row.ideas.includes(idea)), { path: ["missedIdeas"], message: "must be Ideas of the card" });
+const ownCardSchema = z.strictObject({
+	id: cardId, session: z.string().min(1), day: isoDateSchema, topic: topicId,
+	level: z.custom<LevelId>(TOPICS.isLevelId, "unknown level"),
+	question: z.string().regex(/\S/, "must not be blank"),
+	ideas: z.array(ideaId).min(1).transform(ideas => ideas as [IdeaId, ...IdeaId[]]),
+});
+const subtopicId = z.custom<SubtopicId>(nonEmpty, "must be a nonempty string");
+const summarySchema = z.strictObject({ session: z.string().min(1), day: isoDateSchema, improved: z.array(subtopicId), revisit: z.array(subtopicId) });
+const entrySchema: z.ZodType<RecordEntry> = z.union([
+	z.strictObject({ answer: answerSchema }),
+	z.strictObject({ card: ownCardSchema }),
+	z.strictObject({ summary: summarySchema }),
+]);
+
+/**
+ * Read the record. Before its file exists, the record is the version 1
+ * Recaps, converted. A line that is not JSON is a torn append and is skipped;
+ * a JSON line that is not an entry throws, naming its line.
+ */
+export function readRecord(directory: string): PracticeRecord {
+	let raw: string;
+	try { raw = fs.readFileSync(path.join(directory, RECORD_LOG_FILE), "utf8"); }
+	catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		return { answers: answersFromRecaps(readRecaps(directory)), cards: [], summaries: [] };
+	}
+	const answers = new Map<string, AnswerRow>(), cards = new Map<CardId, OwnCard>(), summaries = new Map<string, RoundSummary>();
+	raw.split("\n").forEach((text, index) => {
+		if (!text) return;
+		let value: unknown;
+		try { value = JSON.parse(text); } catch { return; }
+		const parsed = entrySchema.safeParse(value);
+		if (!parsed.success) throw new Error(`${RECORD_LOG_FILE}:${index + 1}: ${parsed.error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+		const entry = parsed.data;
+		if ("answer" in entry) answers.set(entry.answer.id, entry.answer);
+		else if ("card" in entry) { if (!cards.has(entry.card.id)) cards.set(entry.card.id, entry.card); }
+		else if (!summaries.has(entry.summary.session)) summaries.set(entry.summary.session, entry.summary);
+	});
+	return { answers: [...answers.values()], cards: [...cards.values()], summaries: [...summaries.values()] };
+}
+
+/**
+ * Append one entry. The first append creates the file holding the version 1
+ * Recaps as rows, so that conversion happens once. Throws, writing nothing,
+ * on an invalid entry.
+ */
+export function appendRecord(directory: string, entry: RecordEntry): void {
+	const line = `${JSON.stringify(entrySchema.parse(entry))}\n`;
+	const file = path.join(directory, RECORD_LOG_FILE);
+	if (fs.existsSync(file)) {
+		fs.appendFileSync(file, line);
+		return;
+	}
+	const converted = answersFromRecaps(readRecaps(directory)).map(answer => `${JSON.stringify({ answer })}\n`).join("");
+	fs.mkdirSync(directory, { recursive: true });
+	const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+	fs.writeFileSync(temp, converted + line);
+	fs.renameSync(temp, file);
+}
+
+/** Version 1 Recaps as rows (ADR 0004): solid is right, missed and careless are missed, on the Recap's day, with no card. */
+export function answersFromRecaps(recaps: readonly Recap[]): AnswerRow[] {
+	return recaps.flatMap(recap => recap.entries.map((entry, index): AnswerRow => {
+		const fields = {
+			id: `v1:${recap.session}:${index}`, session: recap.session, card: null, topic: entry.topic, day: entry.at,
+			ideas: [entry.idea.kind === "proposition" ? entry.idea.id as IdeaId : labelIdea(entry.idea.text)],
+		};
+		return entry.outcome === "solid"
+			? { ...fields, result: "right", hints: 0 }
+			: { ...fields, result: "missed", hints: 0, missClass: entry.outcome === "careless" ? "careless" : null, missedIdeas: [] };
+	}));
+}
+
+export type RecapIdeaRef =
 	| { readonly kind: "proposition"; readonly id: string }
 	| { readonly kind: "label"; readonly text: string };
 
 export type PracticeOutcome = "solid" | "missed" | "careless";
 
-/** An ISO 8601 calendar date, `YYYY-MM-DD`. */
-export type IsoDate = string & { readonly __brand: "IsoDate" };
-
 /** How one Idea went in one Practice session. The Recap tool is its only writer (ADR 0001). */
 export interface PracticeRecordEntry {
-	readonly idea: IdeaId;
+	readonly idea: RecapIdeaRef;
 	readonly topic: TopicId;
 	readonly outcome: PracticeOutcome;
 	readonly at: IsoDate;
 	/** When the Idea comes back in Practice; null once it is retired. */
 	readonly nextReturn: IsoDate | null;
 }
-
-export const MISS_CLASSES = ["cue", "discrimination", "execution", "careless", "structural"] as const;
-export type MissClass = (typeof MISS_CLASSES)[number];
 
 export type RecapEntry = PracticeRecordEntry & { readonly name: string } & (
 	| { readonly outcome: "missed"; readonly learnNext?: true }
@@ -39,7 +195,7 @@ export interface Recap {
 }
 
 export interface RecapIdea {
-	readonly idea: IdeaId;
+	readonly idea: RecapIdeaRef;
 	readonly name: string;
 	readonly topic: TopicId;
 	readonly misses: readonly MissClass[];
@@ -74,17 +230,16 @@ export function addDays(date: IsoDate, days: number): IsoDate {
 	return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10) as IsoDate;
 }
 
-export function ideaKey(idea: IdeaId): string {
+export function ideaKey(idea: RecapIdeaRef): string {
 	return idea.kind === "proposition" ? `p:${idea.id}` : `l:${idea.text.trim().replace(/\s+/g, " ").toLowerCase()}`;
 }
 
-const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).transform(s => s as IsoDate);
-const ideaSchema = z.discriminatedUnion("kind", [
+const recapIdeaSchema = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("proposition"), id: z.string().min(1) }),
 	z.strictObject({ kind: z.literal("label"), text: z.string().min(1) }),
 ]);
-const entrySchema = z.strictObject({
-	idea: ideaSchema,
+const recapEntrySchema = z.strictObject({
+	idea: recapIdeaSchema,
 	name: z.string(),
 	topic: z.string().refine(TOPICS.isTopicId, "unknown topic"),
 	outcome: z.enum(["solid", "missed", "careless"]),
@@ -94,7 +249,7 @@ const entrySchema = z.strictObject({
 });
 const fileSchema = z.strictObject({
 	version: z.literal(1),
-	recaps: z.array(z.strictObject({ session: z.string().min(1), at: isoDateSchema, entries: z.array(entrySchema) })),
+	recaps: z.array(z.strictObject({ session: z.string().min(1), at: isoDateSchema, entries: z.array(recapEntrySchema) })),
 });
 type RecordFile = { version: 1; recaps: Recap[] };
 

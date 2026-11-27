@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { CURRICULUM_SOURCE, TEACH_CHAT, TAUGHT, UNTAUGHT } from "./seed-curriculum.mjs";
+import { CARDS as DECK_CARDS, answerLine, localDay } from "./seed-deck.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skill = path.resolve(here, "..");
@@ -1454,6 +1455,45 @@ const features = {
 		await t.shot("4-back-on-graph");
 		t.ok(true, "Mod+G from a session returns to the graph at /");
 	},
+
+	async "deck-next"(ctx, t) {
+		const { page, dataDir } = ctx;
+		const record = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
+		const seeded = fs.existsSync(path.join(dataDir, "..", "content", "bank", "accounting.jsonl")) && fs.existsSync(record);
+		t.ok(seeded, "instance was launched with --seed deck");
+		if (!seeded) return;
+		await ctx.goHome();
+		const call = (input) => page.evaluate(async (body) => {
+			const res = await fetch("/api/plugins/ib/call", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+			return { status: res.status, body: await res.json() };
+		}, { operation: "deck-next", input });
+		const card = Object.fromEntries(DECK_CARDS.map((c) => [c.id, c]));
+		const yesterday = localDay(-1);
+		const expected = [
+			["acc-9005", { group: "due", idea: card["acc-9001"].ideas[0], cause: { result: "missed", day: yesterday, card: "acc-9001" } }, "the due Idea first, on a different question than the one missed"],
+			["acc-9002", { group: "skipped", day: yesterday }, "then the card skipped in an earlier session"],
+			["acc-9003", { group: "taught", idea: card["acc-9003"].ideas[0] }, "then the card on an Idea just taught in Learn"],
+			["acc-9004", { group: "unseen" }, "then an unseen card"],
+		];
+		const session = "chat_deck_live";
+		const writeRowAsTheGradingToolWill = (index, served) => fs.appendFileSync(record, answerLine(`${session}:${index + 1}`, session, served, "right", localDay(0)));
+		const log = [];
+		for (const [index, [id, reason, what]] of expected.entries()) {
+			const res = await call({ session, scope: { kind: "topic", topic: "accounting" } });
+			const next = res.body.result;
+			log.push(res);
+			t.ok(res.status === 200 && next?.card.id === id && isDeepStrictEqual(next.reason, reason), `${what}: ${JSON.stringify(res.body)}`);
+			if (!next) break;
+			writeRowAsTheGradingToolWill(index, next.card);
+		}
+		const refused = await call({ session, scope: { kind: "topic", topic: "poetry" } });
+		log.push(refused);
+		t.ok(refused.status === 500 && /scope\.topic: unknown topic/.test(refused.body.error ?? ""), `an unknown Topic is refused: ${refused.status} ${refused.body.error}`);
+		const lines = fs.readFileSync(record, "utf8").trimEnd().split("\n");
+		t.ok(lines.length === 6, `practice-record.jsonl holds the 2 seeded rows and the 4 written: ${lines.join(" | ")}`);
+		await page.setContent(`<pre style="font:12px monospace;white-space:pre-wrap">${JSON.stringify(log, null, 2).replace(/</g, "&lt;")}</pre>`);
+		await t.shot("1-deck-next-responses");
+	},
 };
 
 async function main() {
@@ -1468,7 +1508,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow"];
+	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });

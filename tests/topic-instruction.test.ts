@@ -81,6 +81,7 @@ describe("the IB plugin's off-topic check", () => {
 			learning,
 			registerInstructions: (c: PluginInstructions) => { instructions.push(c); return () => {}; },
 			registerTools: (c: PluginTools) => { tools.push(c); return () => {}; },
+			handle: () => () => {},
 			events: { on: () => () => {} },
 			beforeStop: () => () => {},
 			cleanup: () => {},
