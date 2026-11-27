@@ -74,9 +74,11 @@ A Practice session left without End session still gets a Recap (`src/auto-recap.
 When the learner opens Home (`home-opened`, which Home posts each time it shows, browser
 Back included) or starts a session (`chat-created`), the plugin finds every Practice
 session left open: a completed reply (not one that errored or was aborted), not ended,
-no turn running, and not the session just started. For each, one background call to the
-model that ran the session's last turn lists the session's Ideas with no retests, and
-the Recap is written with the ID of the last completed reply it covers. The session
+no turn running, and not the session just started. One at a time, least recently used
+first, so the record's order follows the practice, a background call to the model of
+the session's last completed reply lists the Ideas in its completed replies with no
+retests, and the Recap is written with the ID of the last completed reply it covers
+(`writeLeftOpenRecap`). The session
 stays open, so a learner who only glanced at Home goes back and keeps working. The next
 time they leave it, the Recap is rewritten once if they answered more, and not at all if
 they did not. End session writes the final Recap over it and ends the session; only End

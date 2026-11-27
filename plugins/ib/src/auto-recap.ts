@@ -15,29 +15,33 @@ export type AutoRecapHost = RecapHost & {
 };
 type ServerEvent = Parameters<Parameters<PluginBackendContext["events"]["on"]>[0]>[0];
 type Message = ChatRecord["messages"][number];
+type Reply = Extract<Message, { role: "assistant" }>;
 
 export function leftOpen(host: AutoRecapHost, except?: string): string[] {
 	return host.learning.listSessions()
 		.filter(s => s.kind === "practice" && !s.endedAt && !s.busy && s.messageCount > 0 && s.id !== except)
+		.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
 		.map(s => s.id);
 }
 
 const COMPLETED = new Set(["stop", "length", "toolUse"]);
-const completedReply = (message: Message) => message.role === "assistant" && COMPLETED.has(message.stopReason);
+const completedReply = (message: Message): message is Reply => message.role === "assistant" && COMPLETED.has(message.stopReason);
 
 export function createAutoRecap(host: AutoRecapHost) {
-	const writing = new Map<string, AbortController>();
+	const pending = new Map<string, AbortController>();
+	let queue: Promise<unknown> = Promise.resolve();
 	const cancel = (chatId: string) => {
-		writing.get(chatId)?.abort();
-		writing.delete(chatId);
+		pending.get(chatId)?.abort();
+		pending.delete(chatId);
 	};
 	const write = (chatId: string) => {
-		if (writing.has(chatId)) return;
+		if (pending.has(chatId)) return;
 		const controller = new AbortController();
-		writing.set(chatId, controller);
-		void autoRecap(host, chatId, controller.signal)
+		pending.set(chatId, controller);
+		queue = queue
+			.then(() => controller.signal.aborted ? undefined : autoRecap(host, chatId, controller.signal))
 			.catch(error => { if (!controller.signal.aborted) console.warn(`[ib] auto-Recap for ${chatId} failed:`, error); })
-			.finally(() => { if (writing.get(chatId) === controller) writing.delete(chatId); });
+			.finally(() => { if (pending.get(chatId) === controller) pending.delete(chatId); });
 	};
 	return {
 		observe(event: ServerEvent): void {
@@ -46,13 +50,13 @@ export function createAutoRecap(host: AutoRecapHost) {
 			else if (event.type === "chat-created") for (const chatId of leftOpen(host, event.chatId)) write(chatId);
 		},
 		dispose(): void {
-			for (const chatId of [...writing.keys()]) cancel(chatId);
+			for (const chatId of [...pending.keys()]) cancel(chatId);
 		},
 	};
 }
 
 function sessionModel(messages: readonly Message[]): PluginModelSpec | undefined {
-	const last = messages.findLast(m => m.role === "assistant" && m.provider !== "synthetic");
+	const last = messages.findLast(m => completedReply(m) && m.provider !== "synthetic");
 	return last?.role === "assistant" ? { provider: last.provider, id: last.model } : undefined;
 }
 
@@ -62,8 +66,8 @@ const textOf = (content: string | ReadonlyArray<{ type: string; text?: string }>
 function transcriptLines(message: Message): string[] {
 	switch (message.role) {
 		case "user": return [`Learner: ${textOf(message.content)}`];
-		case "assistant": return message.content.flatMap(b =>
-			b.type === "text" ? [`Practitioner: ${b.text}`] : b.type === "toolCall" ? [`Practitioner called ${b.name}: ${JSON.stringify(b.arguments)}`] : []);
+		case "assistant": return completedReply(message) ? message.content.flatMap(b =>
+			b.type === "text" ? [`Practitioner: ${b.text}`] : b.type === "toolCall" ? [`Practitioner called ${b.name}: ${JSON.stringify(b.arguments)}`] : []) : [];
 		case "custom": return message.customType === "graph-context" ? [] : [`[${message.customType}] ${message.content}`];
 		case "toolResult": return message.isError ? [`The host rejected ${message.toolName}: ${textOf(message.content)}`] : [];
 		default: return [];
