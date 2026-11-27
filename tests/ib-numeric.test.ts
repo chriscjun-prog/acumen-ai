@@ -188,11 +188,14 @@ describe("tolerance", () => {
 
 const PROBED = {
 	"acc-0013": [answer("Change in net income", -7)],
+	"acc-0074": [answer("Change in net income", 7.5), answer("Net change in cash", 7.5)],
 	"acc-0115": [answer("Change in net income", -7.5), answer("Net change in cash", 2.5), answer("Change in debt", 10)],
 	"acc-0125": [answer("EBITDA", 400)],
 	"acc-0269": [answer("Levered free cash flow ($M)", 75)],
 	"eve-0050": [answer("EBITDA margin", 20, "%")],
 	"eve-0068": [answer("Enterprise value ($M)", 700), answer("Equity value ($M)", 500), answer("Implied share price", 5)],
+	"mrg-0139": [answer("Pro forma EPS ($)", 1.25), answer("Accretion", 25, "%")],
+	"mrg-0226": [answer("Pro forma EPS ($)", 5.5), answer("Accretion per share ($)", 0.5), answer("Accretion", 10, "%")],
 } satisfies Record<string, NumericAnswers>;
 
 type Shape = readonly [item: keyof typeof PROBED, message: string, quotes: Readonly<Record<number, readonly [quote: string | null, expected: Expect]>>];
@@ -335,6 +338,153 @@ describe("every answer shape from the reviews of PR 10", () => {
 					assert.deepEqual(got, want);
 				});
 			}
+		});
+	}
+});
+
+type Entry = readonly [quote: string, value: number];
+
+function practitionerGrades(answers: NumericAnswers, message: string, entries: Readonly<Record<number, Entry | null>>): string[] {
+	const grades = gradeQuotes(answers, answers.map((_, i) => entries[i]?.[0] ?? null), message);
+	return Object.keys(entries).map(i => {
+		const grade = grades[+i]!;
+		return grade.status === "unclear" ? grade.why : "why" in grade ? grade.why : grade.status;
+	});
+}
+
+const V = {
+	ebitda,
+	margin,
+	ni: answer("Change in net income", -7.5),
+	ni7: answer("Change in net income", 7.5),
+	cash: answer("Net change in cash", 2.5),
+	debt: answer("Change in debt", 10),
+	ev: answer("Enterprise value ($M)", 1100),
+	spread: answer("Spread change", 0.5, "%"),
+	accretion: answer("Accretion (%)", 5, "%"),
+	moic: answer("MOIC", 2, "x"),
+	payback: answer("Payback (years)", 5, "years"),
+	eps: answer("Change in EPS ($)", 0.5),
+	lfcf: answer("Levered free cash flow ($M)", 75),
+	evChange: answer("Change in EV", 0),
+};
+
+const ADVERSARIAL: ReadonlyArray<readonly [NumericAnswer, string, Entry | null, string]> = [
+	[V.ebitda, "it's definitely not, I think, 400", null, "no quote"],
+	[V.ebitda, "I wouldn't say 400", null, "no quote"],
+	[V.ebitda, "It can't be 400", null, "no quote"],
+	[V.ebitda, "No way it's 400", null, "no quote"],
+	[V.ebitda, "I doubt it's 400", null, "no quote"],
+	[V.ebitda, "400 is not right", null, "no quote"],
+	[V.margin, "under roughly 20%", null, "no quote"],
+	[V.margin, "less than about 20%", null, "no quote"],
+	[V.ebitda, "It's not 400, it's 200", ["it's 200", 200], "wrong"],
+	[V.ebitda, "Not 400... hmm, actually yes, 400.", ["400", 400], "right"],
+	[V.ebitda, "Not 400... hmm, actually yes, 400.", ["yes, 400", 400], "right"],
+	[V.ebitda, "EBITDA is 1,400", ["400", 400], "cut"],
+	[V.ebitda, "EBITDA is $400.25", ["$400", 400], "cut"],
+	[V.ebitda, "EBITDA is 4000", ["400", 400], "cut"],
+	[V.ebitda, "EBITDA is 1400", ["400", 400], "cut"],
+	[V.ebitda, "EBITDA is 400k", ["400", 400], "cut"],
+	[V.ebitda, "EBITDA is -400", ["400", 400], "cut"],
+	[V.ebitda, "somewhere 400-500", null, "no quote"],
+	[V.ebitda, "EBITDA is 400ish", ["400ish", 400], "no number"],
+	[V.margin, "20", ["20", 20], "right"],
+	[V.margin, "2,000 bps", ["2,000 bps", 20], "right"],
+	[V.margin, "0.2%", ["0.2%", 0.2], "wrong"],
+	[V.ev, "$1.1B", ["$1.1B", 1100], "right"],
+	[V.ev, "1.1 bil", ["1.1 bil", 1100], "value differs"],
+	[V.ev, "1.1 bn dollars", ["1.1 bn dollars", 1100], "right"],
+	[V.moic, "2.0 times", ["2.0 times", 2], "right"],
+	[V.moic, "a 200% return", ["200%", 3], "wrong unit"],
+	[V.accretion, "EPS goes up 5 cents", ["up 5 cents", 5], "wrong unit"],
+	[V.payback, "5 months", ["5 months", 5 / 12], "wrong unit"],
+	[V.lfcf, "75 dollars", ["75 dollars", 75], "right"],
+	[V.eps, "50c", ["50c", 0.5], "no number"],
+	[V.ni, "-$7.5 million", ["-$7.5 million", -7_500_000], "wrong"],
+	[V.ni, "lower by 7.5", ["lower by 7.5", -7.5], "right"],
+	[V.ni, "a decrease of $7.50", ["decrease of $7.50", -7.5], "right"],
+	[V.ni, "(7.5)", ["(7.5)", -7.5], "right"],
+	[V.ni, "NI (7.5), cash 2.5, debt 10", ["NI (7.5)", -7.5], "right"],
+	[V.cash, "NI (7.5), cash (2.5), debt 10", ["cash (2.5)", -2.5], "wrong"],
+	[V.cash, "NI (7.5), cash (2.5), debt 10", ["(2.5)", -2.5], "wrong"],
+	[V.debt, "Change in debt (10)", ["(10)", -10], "wrong"],
+	[V.cash, "cash is a $2.5 outflow", ["$2.5 outflow", -2.5], "wrong"],
+	[V.cash, "a $2.5 hit to cash", ["$2.5 hit", -2.5], "wrong"],
+	[V.cash, "cash shrinks by 2.5", ["shrinks by 2.5", -2.5], "wrong"],
+	[V.cash, "we burn 2.5 of cash", ["burn 2.5", -2.5], "wrong"],
+	[V.spread, "the spread narrows by 50 bps", ["narrows by 50 bps", -0.5], "wrong"],
+	[V.spread, "spreads tighten 50bps", ["tighten 50bps", -0.5], "wrong"],
+	[V.margin, "margin contracts by 20%", ["contracts by 20%", -20], "wrong"],
+	[V.accretion, "5% dilution", ["5% dilution", -5], "wrong"],
+	[V.accretion, "it's 5% dilutive", ["5% dilutive", -5], "wrong"],
+	[V.accretion, "dilutive by 5%", ["dilutive by 5%", -5], "wrong"],
+	[V.ni7, "a $7.5 net loss", ["$7.5 net loss", -7.5], "wrong"],
+	[V.ni7, "NI takes a $7.5 hit", ["$7.5 hit", -7.5], "wrong"],
+	[V.ni, "NI narrows by 7.5", ["narrows by 7.5", -7.5], "right"],
+	[V.ni7, "revenue rises so NI falls 7.5", ["revenue rises so NI falls 7.5", -7.5], "wrong"],
+	[V.ni7, "costs fall so NI rises 7.5", ["costs fall so NI rises 7.5", 7.5], "right"],
+	[V.ni, "NI: decrease 7.5", ["decrease 7.5", -7.5], "right"],
+	[V.ni, "NI goes from 100 down to 92.5", ["down to 92.5", 92.5], "wrong"],
+	[V.ni, "−7.5", ["−7.5", -7.5], "right"],
+	[V.ni, "‒7.5", ["‒7.5", -7.5], "right"],
+	[V.ni, "NI — 7.5", null, "no quote"],
+	[V.ni7, "NI – 7.5", null, "no quote"],
+	[V.ni, "－7.5", ["－7.5", -7.5], "right"],
+	[V.ni, "- 7.5", ["- 7.5", -7.5], "right"],
+	[V.cash, "cash −2.5", ["−2.5", -2.5], "wrong"],
+	[V.ebitda, "It's 400. Not 200.", ["400.", 400], "right"],
+	[V.ebitda, "It's 400. Not 200.", ["400. Not", 400], "right"],
+	[V.ebitda, "200. 400 is what I first had", ["200", 200], "wrong"],
+	[V.ebitda, "My first guess was 400. Final: 200", ["Final: 200", 200], "wrong"],
+	[V.ebitda, "EBITDA is\n400", ["EBITDA is 400", 400], "right"],
+	[V.ebitda, "maybe 400?", null, "no quote"],
+	[V.ebitda, "maybe 400", null, "no quote"],
+	[V.ebitda, "I think it's 400?", null, "no quote"],
+	[V.ebitda, "probably around 400", ["around 400", 400], "right"],
+	[V.ebitda, "400, I'm fairly sure", ["400", 400], "right"],
+	[V.ebitda, "Is it 400", null, "no quote"],
+	[V.ebitda, "NI-400", ["-400", 400], "no number"],
+	[V.ebitda, "EBITDA = 400", ["= 400", 400], "right"],
+	[V.ebitda, "1000-600=400", ["=400", 400], "right"],
+	[V.ebitda, "1000 - 600 = 400 then minus 200 D&A = 200", ["= 200", 200], "wrong"],
+	[V.ebitda, "EBITDA is four hundred", ["four hundred", 400], "no number"],
+	[V.evChange, "EV doesn't change much", ["EV doesn't change much", 0], "right"],
+	[V.evChange, "zero-coupon so EV 0", ["EV 0", 0], "right"],
+	[V.ebitda, "EBITDA is 400 (I excluded D&A)", ["400", 400], "right"],
+	[V.ebitda, "EBITDA is 400 unless you exclude D&A", ["400", 400], "right"],
+	[V.ebitda, "EBITDA is 400 only if D&A is excluded; otherwise 200", null, "no quote"],
+];
+
+const REAL_BANK: ReadonlyArray<readonly [keyof typeof PROBED, label: string, message: string, Entry, string]> = [
+	["acc-0115", "Net change in cash", "NI (7.5), cash (2.5), debt 10", ["cash (2.5)", -2.5], "wrong"],
+	["acc-0115", "Net change in cash", "Net income down 7.5, cash is a 2.5 outflow, debt up 10", ["2.5 outflow", -2.5], "wrong"],
+	["acc-0115", "Net change in cash", "NI falls by 7.5 and cash falls by 2.5", ["falls by 2.5", -2.5], "wrong"],
+	["acc-0115", "Net change in cash", "NI falls by 7.5 and cash falls by 2.5", ["2.5", -2.5], "wrong"],
+	["mrg-0226", "Accretion", "PF EPS $5.50, so it's 10% dilution", ["10% dilution", -10], "wrong"],
+	["mrg-0226", "Accretion", "PF EPS $5.50, so it's 10% dilutive", ["10% dilutive", -10], "wrong"],
+	["mrg-0139", "Accretion", "EPS goes to $1.25, a 25% decline", ["25% decline", -25], "wrong"],
+	["mrg-0139", "Accretion", "EPS goes to $1.25, 25% worse", ["25% worse", -25], "wrong"],
+	["acc-0074", "Change in net income", "Net income takes a $7.50 hit", ["$7.50 hit", -7.5], "wrong"],
+	["acc-0074", "Change in net income", "Net income: 7.5 loss", ["7.5 loss", -7.5], "wrong"],
+	["acc-0074", "Change in net income", "Net income shrinks by $7.50", ["shrinks by $7.50", -7.5], "wrong"],
+	["acc-0074", "Net change in cash", "Cash goes down by $7.50", ["down by $7.50", -7.5], "wrong"],
+	["acc-0074", "Net change in cash", "Cash -7.5", ["-7.5", -7.5], "wrong"],
+];
+
+const described = (entry: Entry | null) => entry ? `${JSON.stringify(entry[0])} read as ${entry[1]}` : "left out";
+
+describe("the adversarial review of P1b (comment 7219579736), with a faithful Practitioner's quote and value", () => {
+	for (const [expected, message, entry, verdict] of ADVERSARIAL) {
+		it(`${expected.label} = ${expected.value}: ${JSON.stringify(message)}, ${described(entry)}: ${verdict}`, () => {
+			assert.deepEqual(practitionerGrades([expected], message, { 0: entry }), [verdict]);
+		});
+	}
+	for (const [item, label, message, entry, verdict] of REAL_BANK) {
+		it(`${item} ${label}: ${JSON.stringify(message)}, ${described(entry)}: ${verdict}`, () => {
+			const values = PROBED[item];
+			const i = values.findIndex(value => value.label === label);
+			assert.deepEqual(practitionerGrades(values, message, { [i]: entry }), [verdict]);
 		});
 	}
 });
