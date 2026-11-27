@@ -89,6 +89,14 @@ test("a multi-year Scenario shows a column per year, marking only the event's ye
 	assert.match(flow.container.textContent ?? "", /cash flow figures are each year's change\. Balance sheet figures are the change since the Scenario began\./);
 });
 
+test("the figures a step shows add up, with no rounding gap between a total and its parts", () => {
+	const flow = mount({ taxRate: 0.21, events: [{ event: "debt-issued", amount: 100, year: 1 }, { event: "interest-expense", amount: 12.5, year: 1 }] });
+	const shown = Object.fromEntries(flow.rows().map(row => row.replaceAll("*", "").split(" ")).map(([line, figure]) => [line, Number(figure)]));
+	assert.equal(shown["balance.total-assets"], shown["balance.total-liabilities"]! + shown["balance.total-equity"]!);
+	assert.equal(shown["income.net-income"], shown["income.pretax-income"]! - shown["income.income-tax"]!);
+	assert.match(flow.text("statement-flow-balance"), /^The balance sheet balances/);
+});
+
 test("a total too large to compute never shows as balanced", () => {
 	const flow = mount({ taxRate: 0.25, events: [{ event: "debt-issued", amount: 1e308, year: 1 }, { event: "debt-issued", amount: 1e308, year: 1 }] });
 	assert.equal(flow.text("statement-flow-balance"), "The balance sheet does not balance in year 1.");
