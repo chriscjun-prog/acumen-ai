@@ -70,7 +70,6 @@ function savedDraws(session: ChatRecord): DrawDetails[] {
 	});
 }
 
-/** The learner's latest answer: their last Your thinking submission or typed message. */
 function latestAnswer(session: ChatRecord): string | null {
 	for (const message of session.messages.toReversed()) {
 		if (message.role === "custom" && message.customType === "practice-thinking") {
@@ -85,20 +84,21 @@ function latestAnswer(session: ChatRecord): string | null {
 	return null;
 }
 
-/** Each value's quote, in the order of `numeric`, or the problem with the call. */
-function quotesFor(id: string, numeric: NumericAnswers, raw: unknown): (string | null)[] | string {
-	if (!Array.isArray(raw)) return "answers must be a list of { label, quote }.";
+type QuotesOrProblem = { quotes: (string | null)[] } | { problem: string };
+
+function quotesFor(id: string, numeric: NumericAnswers, raw: unknown): QuotesOrProblem {
+	if (!Array.isArray(raw)) return { problem: "answers must be a list of { label, quote }." };
 	const labels = numeric.map(a => normalize(a.label));
 	const quotes: (string | null)[] = numeric.map(() => null);
 	for (const entry of raw as unknown[]) {
 		const { label, quote } = (entry ?? {}) as { label?: unknown; quote?: unknown };
-		if (typeof label !== "string" || typeof quote !== "string") return "Each answer needs a label and a quote, both strings.";
+		if (typeof label !== "string" || typeof quote !== "string") return { problem: "Each answer needs a label and a quote, both strings." };
 		const i = labels.indexOf(normalize(label));
-		if (i === -1) return `${JSON.stringify(label)} is not a value of ${id}. Its labels are ${numeric.map(a => JSON.stringify(a.label)).join(", ")}.`;
-		if (quotes[i] !== null) return `${JSON.stringify(numeric[i]!.label)} has more than one quote. Pass one final answer per value.`;
+		if (i === -1) return { problem: `${JSON.stringify(label)} is not a value of ${id}. Its labels are ${numeric.map(a => JSON.stringify(a.label)).join(", ")}.` };
+		if (quotes[i] !== null) return { problem: `${JSON.stringify(numeric[i]!.label)} has more than one quote. Pass one final answer per value.` };
 		quotes[i] = quote;
 	}
-	return quotes;
+	return { quotes };
 }
 
 const UNCLEAR: Readonly<Record<Unclear, (quote: string) => string>> = {
@@ -114,7 +114,7 @@ const UNCLEAR: Readonly<Record<Unclear, (quote: string) => string>> = {
 function gradeLine(answer: NumericAnswer, raw: string | null, grade: Grade): string {
 	const quote = JSON.stringify(raw ?? "");
 	if (grade.status === "unclear") return `- ${answer.label}: unclear. ${UNCLEAR[grade.why](quote)}`;
-	if (grade.given === null) return `- ${answer.label}: wrong. ${quote} is in a unit that cannot mean this value, which is in ${answer.unit === "none" ? "plain units" : answer.unit}.`;
+	if ("why" in grade) return `- ${answer.label}: wrong. ${quote} is in a unit that cannot mean this value, which is in ${answer.unit === "none" ? "plain units" : answer.unit}.`;
 	return `- ${answer.label}: ${grade.status}. ${quote} reads as ${grade.given}.`;
 }
 
@@ -192,8 +192,9 @@ export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext
 			const item = typeof id === "string" ? byId.get(id.trim()) : undefined;
 			if (!item) return refuse(`${JSON.stringify(id)} is not a bank question id.`);
 			if (!item.numeric) return refuse(`${item.id} has no numeric answers. Grade it against its rubric.`);
-			const quotes = quotesFor(item.id, item.numeric, answers);
-			if (typeof quotes === "string") return refuse(quotes);
+			const parsed = quotesFor(item.id, item.numeric, answers);
+			if ("problem" in parsed) return refuse(parsed.problem);
+			const { quotes } = parsed;
 			const session = host.learning.getSession(context.chatId);
 			if (!session) return refuse("This session no longer exists.");
 			const message = latestAnswer(session);

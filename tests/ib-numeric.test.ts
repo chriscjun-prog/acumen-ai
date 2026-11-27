@@ -6,14 +6,13 @@ import { gradeQuotes, labelScale, type Unclear } from "../plugins/ib/src/numeric
 type Expect = "right" | "wrong" | Unclear;
 
 const answer = (label: string, value: number, unit: NumericAnswer["unit"] = "$", tolerance = 0): NumericAnswer => ({ label, value, unit, tolerance });
-/** The grade of one value: right, wrong, or why it is unclear. */
-const read = (expected: NumericAnswer, message: string, quote: string | null = message): Expect => {
+const gradeOf = (expected: NumericAnswer, message: string, quote: string | null = message): Expect => {
 	const grade = gradeQuotes([expected], [quote], message)[0]!;
 	return grade.status === "unclear" ? grade.why : grade.status;
 };
 const givenOf = (expected: NumericAnswer, message: string, quote = message) => {
 	const grade = gradeQuotes([expected], [quote], message)[0]!;
-	return grade.status === "unclear" ? undefined : grade.given;
+	return "given" in grade ? grade.given : undefined;
 };
 
 const ebitda = answer("EBITDA", 400);
@@ -22,46 +21,46 @@ const margin = answer("EBITDA margin", 20, "%");
 
 describe("the quote", () => {
 	it("is graded only when it is in the learner's message word for word", () => {
-		assert.equal(read(ebitda, "EBITDA is 200, not 400", "EBITDA is 400"), "not in message");
-		assert.equal(read(ebitda, "I get 400", "I got 400"), "not in message");
-		assert.equal(read(ebitda, "I get 400", "I get 400"), "right");
+		assert.equal(gradeOf(ebitda, "EBITDA is 200, not 400", "EBITDA is 400"), "not in message");
+		assert.equal(gradeOf(ebitda, "I get 400", "I got 400"), "not in message");
+		assert.equal(gradeOf(ebitda, "I get 400", "I get 400"), "right");
 	});
 
 	it("matches across case, spacing, line breaks, curly apostrophes and minus signs", () => {
 		const fall = answer("Change in net income", -7.5);
-		assert.equal(read(fall, "Net income FALLS by\n  $7.50", "falls by $7.50"), "right");
-		assert.equal(read(fall, "−7.5", "-7.5"), "right");
-		assert.equal(read(ebitda, "it’s 400", "it's 400"), "right");
+		assert.equal(gradeOf(fall, "Net income FALLS by\n  $7.50", "falls by $7.50"), "right");
+		assert.equal(gradeOf(fall, "−7.5", "-7.5"), "right");
+		assert.equal(gradeOf(ebitda, "it’s 400", "it's 400"), "right");
 	});
 
 	it("is unclear when it starts or ends inside a number or a word", () => {
-		assert.equal(read(netIncome, "-7", "7"), "cut");
-		assert.equal(read(answer("LFCF ($M)", 75), "$75k", "$75"), "cut");
-		assert.equal(read(answer("LFCF ($M)", 75), "$75 million", "$75"), "cut");
-		assert.equal(read(margin, "20%", "20"), "cut");
-		assert.equal(read(margin, "20 bps", "20"), "cut");
-		assert.equal(read(ebitda, "EBITDA is 1,400", "400"), "cut");
-		assert.equal(read(answer("Change in net income", -7.5), "-7.50", "-7.5"), "cut");
-		assert.equal(read(netIncome, "Net income: (7)", "7"), "cut");
-		assert.equal(read(ebitda, "EBITDAs are 400", "EBITDA"), "cut");
+		assert.equal(gradeOf(netIncome, "-7", "7"), "cut");
+		assert.equal(gradeOf(answer("LFCF ($M)", 75), "$75k", "$75"), "cut");
+		assert.equal(gradeOf(answer("LFCF ($M)", 75), "$75 million", "$75"), "cut");
+		assert.equal(gradeOf(margin, "20%", "20"), "cut");
+		assert.equal(gradeOf(margin, "20 bps", "20"), "cut");
+		assert.equal(gradeOf(ebitda, "EBITDA is 1,400", "400"), "cut");
+		assert.equal(gradeOf(answer("Change in net income", -7.5), "-7.50", "-7.5"), "cut");
+		assert.equal(gradeOf(netIncome, "Net income: (7)", "7"), "cut");
+		assert.equal(gradeOf(ebitda, "EBITDAs are 400", "EBITDA"), "cut");
 	});
 
 	it("must hold exactly one number", () => {
-		assert.equal(read(ebitda, "Subtract costs from revenue."), "no number");
-		assert.equal(read(ebitda, "1000 - 600 = 400"), "several numbers");
-		assert.equal(read(ebitda, "between 380-420"), "several numbers");
-		assert.equal(read(ebitda, "I get 400", null), "no quote");
-		assert.equal(read(ebitda, "I get 400", "  "), "no quote");
+		assert.equal(gradeOf(ebitda, "Subtract costs from revenue."), "no number");
+		assert.equal(gradeOf(ebitda, "1000 - 600 = 400"), "several numbers");
+		assert.equal(gradeOf(ebitda, "between 380-420"), "several numbers");
+		assert.equal(gradeOf(ebitda, "I get 400", null), "no quote");
+		assert.equal(gradeOf(ebitda, "I get 400", "  "), "no quote");
 	});
 
 	it("leaves out numbers inside words and IDs", () => {
-		assert.equal(read(ebitda, "FY2024 EBITDA is 400"), "right");
-		assert.equal(read(ebitda, "For acc-0125 in Q4, EBITDA is 400"), "right");
+		assert.equal(gradeOf(ebitda, "FY2024 EBITDA is 400"), "right");
+		assert.equal(gradeOf(ebitda, "For acc-0125 in Q4, EBITDA is 400"), "right");
 	});
 
 	it("is unclear when it negates, bounds, conditions or asks about the number", () => {
-		for (const text of ["not 400", "isn't 400", "400 is wrong", "anything but 400", "no, 400", "never 400", "400 if D&A is excluded", "400?", "400 or more"]) assert.equal(read(ebitda, text), "not an answer", text);
-		for (const text of ["under 20%", "less than 20%", "more than 20%", "at least 20%", "at most 20%", "above 20%", "20% is too high"]) assert.equal(read(margin, text), "not an answer", text);
+		for (const text of ["not 400", "isn't 400", "400 is wrong", "anything but 400", "no, 400", "never 400", "400 if D&A is excluded", "400?", "400 or more"]) assert.equal(gradeOf(ebitda, text), "not an answer", text);
+		for (const text of ["under 20%", "less than 20%", "more than 20%", "at least 20%", "at most 20%", "above 20%", "20% is too high"]) assert.equal(gradeOf(margin, text), "not an answer", text);
 	});
 
 	it("grades each value on its own quote, and a value with none is unclear", () => {
@@ -76,113 +75,112 @@ describe("the quote", () => {
 
 describe("units", () => {
 	it("grades $, % and x, and a unit that cannot mean the value is wrong", () => {
-		assert.equal(read(ebitda, "$400"), "right");
-		assert.equal(read(ebitda, "400 dollars"), "right");
-		assert.equal(read(margin, "20 percent"), "right");
-		assert.equal(read(margin, "20 pct"), "right");
-		assert.equal(read(margin, "~20%"), "right");
+		assert.equal(gradeOf(ebitda, "$400"), "right");
+		assert.equal(gradeOf(ebitda, "400 dollars"), "right");
+		assert.equal(gradeOf(margin, "20 percent"), "right");
+		assert.equal(gradeOf(margin, "20 pct"), "right");
+		assert.equal(gradeOf(margin, "~20%"), "right");
 		const moic = answer("MoM", 3.7, "x", 0.1);
-		assert.equal(read(moic, "3.7x"), "right");
-		assert.equal(read(moic, "3.65 times"), "right");
-		assert.equal(read(moic, "3.7%"), "wrong");
-		assert.equal(givenOf(moic, "3.7%"), null);
-		assert.equal(read(answer("IRR", 30, "%", 1), "a 30x return"), "wrong");
-		assert.equal(read(ebitda, "400%"), "wrong");
-		assert.equal(read(ebitda, "400 years"), "wrong");
+		assert.equal(gradeOf(moic, "3.7x"), "right");
+		assert.equal(gradeOf(moic, "3.65 times"), "right");
+		assert.equal(gradeOf(moic, "3.7%"), "wrong");
+		assert.deepEqual(gradeQuotes([moic], ["3.7%"], "3.7%"), [{ status: "wrong", why: "wrong unit" }]);
+		assert.equal(gradeOf(answer("IRR", 30, "%", 1), "a 30x return"), "wrong");
+		assert.equal(gradeOf(ebitda, "400%"), "wrong");
+		assert.equal(gradeOf(ebitda, "400 years"), "wrong");
 	});
 
 	it("reads basis points as hundredths of a percent", () => {
-		assert.equal(read(margin, "20 bps"), "wrong");
+		assert.equal(gradeOf(margin, "20 bps"), "wrong");
 		assert.equal(givenOf(margin, "20 bps"), 0.2);
-		assert.equal(read(margin, "20 basis points"), "wrong");
-		assert.equal(read(answer("Spread change", 0.2, "%"), "20 bps"), "right");
-		assert.equal(read(answer("Spread change", 0.5, "%"), "widens by 50 basis points"), "right");
-		assert.equal(read(ebitda, "400 bps"), "wrong");
+		assert.equal(gradeOf(margin, "20 basis points"), "wrong");
+		assert.equal(gradeOf(answer("Spread change", 0.2, "%"), "20 bps"), "right");
+		assert.equal(gradeOf(answer("Spread change", 0.5, "%"), "widens by 50 basis points"), "right");
+		assert.equal(gradeOf(ebitda, "400 bps"), "wrong");
 	});
 
 	it("reads an x against the number as a multiple, and a spaced x before a number as multiplication", () => {
 		const moic = answer("MOIC", 2, "x");
-		assert.equal(read(moic, "MOIC = 2.0x\n2025 IRR is 15%", "MOIC = 2.0x"), "right");
-		assert.equal(read(moic, "1.1x (before paydown) or 2x", "2x"), "right");
-		assert.equal(read(answer("Shares", 105, "none"), "105 x $10", "105 x $10"), "several numbers");
+		assert.equal(gradeOf(moic, "MOIC = 2.0x\n2025 IRR is 15%", "MOIC = 2.0x"), "right");
+		assert.equal(gradeOf(moic, "1.1x (before paydown) or 2x", "2x"), "right");
+		assert.equal(gradeOf(answer("Shares", 105, "none"), "105 x $10", "105 x $10"), "several numbers");
 	});
 
 	it("reads cents as a percent of par or as hundredths of a dollar", () => {
-		assert.equal(read(answer("Junior price (% of par)", 66.7, "%", 0.5), "the junior debt trades at ~67 cents", "~67 cents"), "right");
-		assert.equal(read(answer("Senior price (% of par)", 100, "%"), "The senior notes trade at par.", "trade at par"), "right");
-		assert.equal(read(answer("Change in EPS ($)", 0.5), "EPS rises by 50 cents"), "right");
+		assert.equal(gradeOf(answer("Junior price (% of par)", 66.7, "%", 0.5), "the junior debt trades at ~67 cents", "~67 cents"), "right");
+		assert.equal(gradeOf(answer("Senior price (% of par)", 100, "%"), "The senior notes trade at par.", "trade at par"), "right");
+		assert.equal(gradeOf(answer("Change in EPS ($)", 0.5), "EPS rises by 50 cents"), "right");
 	});
 
 	it("converts a written scale, or full digits, to the label's scale", () => {
 		const ev = answer("Enterprise value ($M)", 1100);
-		for (const text of ["$1.1 billion", "$1.1bn", "$1,100M", "1,100", "$1,100,000,000"]) assert.equal(read(ev, text), "right", text);
-		assert.equal(read(ev, "$1.1 million"), "wrong");
-		assert.equal(read(answer("Gain ($K)", 250), "$250k"), "right");
-		assert.equal(read(answer("Gain ($K)", 250), "$250,000"), "right");
+		for (const text of ["$1.1 billion", "$1.1bn", "$1,100M", "1,100", "$1,100,000,000"]) assert.equal(gradeOf(ev, text), "right", text);
+		assert.equal(gradeOf(ev, "$1.1 million"), "wrong");
+		assert.equal(gradeOf(answer("Gain ($K)", 250), "$250k"), "right");
+		assert.equal(gradeOf(answer("Gain ($K)", 250), "$250,000"), "right");
 	});
 
 	it("reads a written scale in plain units when the label names none", () => {
 		const price = answer("Implied share price", 5);
-		assert.equal(read(price, "$5"), "right");
-		for (const text of ["$5k", "$5bn", "$5 billion", "$5 million"]) assert.equal(read(price, text), "wrong", text);
+		assert.equal(gradeOf(price, "$5"), "right");
+		for (const text of ["$5k", "$5bn", "$5 billion", "$5 million"]) assert.equal(gradeOf(price, text), "wrong", text);
 	});
 
 	it("reads a bare decimal for a percent as a fraction too", () => {
-		assert.equal(read(margin, "0.2"), "right");
-		assert.equal(read(margin, "0.20"), "right");
-		assert.equal(read(margin, "0.25"), "wrong");
-		assert.equal(read(answer("Dilution", -25, "%"), "EPS falls by 0.25"), "right");
+		assert.equal(gradeOf(margin, "0.2"), "right");
+		assert.equal(gradeOf(margin, "0.20"), "right");
+		assert.equal(gradeOf(margin, "0.25"), "wrong");
+		assert.equal(gradeOf(answer("Dilution", -25, "%"), "EPS falls by 0.25"), "right");
 	});
 });
 
 describe("signs", () => {
 	it("takes the sign from a minus, accounting parentheses or a direction word in the quote", () => {
-		for (const text of ["-$7", "$-7", "Net income: (7)", "(7)", "Net income is $(7)", "decreases by $7", "NI down 7", "it lowers net income by $7", "$7 lower", "7 dollars lower", "a $7 decrease", "a loss of $7"]) assert.equal(read(netIncome, text), "right", text);
+		for (const text of ["-$7", "$-7", "Net income: (7)", "(7)", "Net income is $(7)", "decreases by $7", "NI down 7", "it lowers net income by $7", "$7 lower", "7 dollars lower", "a $7 decrease", "a loss of $7"]) assert.equal(gradeOf(netIncome, text), "right", text);
 	});
 
 	it("marks the opposite direction wrong, and the right size with no direction unclear", () => {
-		assert.equal(read(netIncome, "Net income goes up by $7."), "wrong");
-		assert.equal(read(netIncome, "+7"), "wrong");
-		assert.equal(read(netIncome, "a $7 increase"), "wrong");
-		assert.equal(read(netIncome, "It changes by 7."), "no direction");
-		assert.equal(read(netIncome, "$7"), "no direction");
-		assert.equal(read(netIncome, "It changes by 8."), "wrong");
-		assert.equal(read(answer("Change in cash", 2.5), "2.5"), "right");
+		assert.equal(gradeOf(netIncome, "Net income goes up by $7."), "wrong");
+		assert.equal(gradeOf(netIncome, "+7"), "wrong");
+		assert.equal(gradeOf(netIncome, "a $7 increase"), "wrong");
+		assert.equal(gradeOf(netIncome, "It changes by 7."), "no direction");
+		assert.equal(gradeOf(netIncome, "$7"), "no direction");
+		assert.equal(gradeOf(netIncome, "It changes by 8."), "wrong");
+		assert.equal(gradeOf(answer("Change in cash", 2.5), "2.5"), "right");
 	});
 
 	it("reads a level after 'to' as positive, not as a fall", () => {
-		assert.equal(read(answer("Ending cash", 50), "Cash falls to $50"), "right");
+		assert.equal(gradeOf(answer("Ending cash", 50), "Cash falls to $50"), "right");
 	});
 
 	it("lets a spaced minus confirm a negative answer but never contradict a positive one", () => {
-		assert.equal(read(answer("Change in net income", -35), "Net Income − 35"), "right");
-		assert.equal(read(ebitda, "EBITDA - 400"), "no direction");
+		assert.equal(gradeOf(answer("Change in net income", -35), "Net Income − 35"), "right");
+		assert.equal(gradeOf(ebitda, "EBITDA - 400"), "no direction");
 	});
 
 	it("reads 'no change' as zero", () => {
 		const ev = answer("Change in EV", 0);
-		for (const text of ["EV doesn't change", "No change to enterprise value", "Enterprise value is unchanged", "EV stays the same", "zero"]) assert.equal(read(ev, text), "right", text);
-		assert.equal(read(ev, "EV goes up by $50"), "wrong");
+		for (const text of ["EV doesn't change", "No change to enterprise value", "Enterprise value is unchanged", "EV stays the same", "zero"]) assert.equal(gradeOf(ev, text), "right", text);
+		assert.equal(gradeOf(ev, "EV goes up by $50"), "wrong");
 	});
 });
 
 describe("tolerance", () => {
 	const perpetuity = answer("Present value of the perpetuity ($)", 7300, "$", 200);
 	it("accepts a value inside the tolerance and at its edge, and nothing outside", () => {
-		assert.equal(read(perpetuity, "about $7,450"), "right");
-		assert.equal(read(perpetuity, "$7,500"), "right");
-		assert.equal(read(perpetuity, "$7,100"), "right");
-		assert.equal(read(perpetuity, "$7,550"), "wrong");
+		assert.equal(gradeOf(perpetuity, "about $7,450"), "right");
+		assert.equal(gradeOf(perpetuity, "$7,500"), "right");
+		assert.equal(gradeOf(perpetuity, "$7,100"), "right");
+		assert.equal(gradeOf(perpetuity, "$7,550"), "wrong");
 		assert.equal(givenOf(perpetuity, "$7,550"), 7550);
 	});
 	it("needs the exact value when the tolerance is 0", () => {
 		const price = answer("New share price", 127.5);
-		assert.equal(read(price, "$127.50"), "right");
-		assert.equal(read(price, "$127.25"), "wrong");
+		assert.equal(gradeOf(price, "$127.50"), "right");
+		assert.equal(gradeOf(price, "$127.25"), "wrong");
 	});
 });
 
-/** The real bank items the reviews of PR 10 probed, as the bank has them (checked below). */
 const PROBED = {
 	"acc-0013": [answer("Change in net income", -7)],
 	"acc-0115": [answer("Change in net income", -7.5), answer("Net change in cash", 2.5), answer("Change in debt", 10)],
@@ -192,7 +190,6 @@ const PROBED = {
 	"eve-0068": [answer("Enterprise value ($M)", 700), answer("Equity value ($M)", 500), answer("Implied share price", 5)],
 } satisfies Record<string, NumericAnswers>;
 
-/** A learner's message, and for some of the item's values the quote the Practitioner gives (null for none) with its grade. */
 type Shape = readonly [item: keyof typeof PROBED, message: string, quotes: Readonly<Record<number, readonly [quote: string | null, expected: Expect]>>];
 
 const whole = (item: keyof typeof PROBED, message: string, expected: Expect): Shape => [item, message, { 0: [message, expected] }];
@@ -327,10 +324,6 @@ describe("every answer shape from the reviews of PR 10", () => {
 	}
 });
 
-/**
- * Short quotes a Practitioner could take from a model answer: each number with
- * up to six words before it and two after, on its own line.
- */
 function quotesFrom(modelAnswer: string): string[] {
 	const quotes = new Set<string>();
 	for (const line of modelAnswer.split("\n")) {
@@ -345,12 +338,6 @@ function quotesFrom(modelAnswer: string): string[] {
 	return [...quotes];
 }
 
-/**
- * Numeric items whose own model answer never states a value in a form code
- * reads as that value: the value is derived but never written ("doubling" for
- * 2x, "1.8R" for 1.8x revenue), or the answer rounds more than the tolerance
- * allows. These are for the banker review; fixing an item drops it from here.
- */
 const MODEL_ANSWER_NEVER_STATES = [
 	"acc-0064", "eve-0044", "eve-0130", "lbo-0039", "lbo-0061", "mrg-0057", "mrg-0097", "mrg-0139", "mrg-0149", "mrg-0169",
 	"mrg-0177", "mrg-0178", "mrg-0194", "mrg-0226", "mrg-0237", "rst-0042", "rst-0044", "val-0232", "val-0265", "val-0329",
@@ -382,13 +369,13 @@ describe("the Question Bank", { skip: process.env.LH_CONTENT_DIR ? false : "set 
 		const percents = values().filter(value => value.unit === "%" && value.value !== 0);
 		assert.ok(percents.length >= 200, `${percents.length} percents`);
 		const decimal = (value: NumericAnswer) => { const text = String(+(value.value / 100).toFixed(10)); return text.includes(".") ? text : `${text}.0`; };
-		assert.deepEqual(percents.filter(value => read(value, decimal(value)) !== "right").map(value => `${value.label} = ${value.value}`), []);
+		assert.deepEqual(percents.filter(value => gradeOf(value, decimal(value)) !== "right").map(value => `${value.label} = ${value.value}`), []);
 	});
 
 	it("grades every value whose label states a scale right when written in full digits", () => {
 		const scaled = values().filter(value => (labelScale(value.label) ?? 1) > 1);
 		assert.ok(scaled.length >= 300, `${scaled.length} scaled values`);
 		const digits = (value: NumericAnswer) => `${value.unit === "$" ? "$" : ""}${(value.value * labelScale(value.label)!).toLocaleString("en-US", { maximumFractionDigits: 6 })}`;
-		assert.deepEqual(scaled.filter(value => read(value, digits(value)) !== "right").map(value => `${value.label} = ${value.value}: "${digits(value)}"`), []);
+		assert.deepEqual(scaled.filter(value => gradeOf(value, digits(value)) !== "right").map(value => `${value.label} = ${value.value}: "${digits(value)}"`), []);
 	});
 });
