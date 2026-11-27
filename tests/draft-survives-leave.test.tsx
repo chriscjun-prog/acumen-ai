@@ -24,8 +24,10 @@ const check: LhMessage[] = [
 	{ ...fauxAssistantMessage([fauxToolCall("explain", { question: "Why does depreciation lower taxes?", correctAnswer: "It is deductible.", nodeId: "n1", type: "check" }, { id: "call" })], { stopReason: "toolUse" }), id: "pose" } as LhMessage,
 ];
 
-async function mountSession(kind: "practice" | "teach", messages: LhMessage[]) {
+async function mountSession(kind: "practice" | "teach", messages: LhMessage[], { holdPosts = false } = {}) {
 	const posts: string[] = [];
+	let releasePosts = () => {};
+	const postsReleased = holdPosts ? new Promise<void>(resolve => { releasePosts = resolve; }) : Promise.resolve();
 	const session = (chatId: string) => <Chat key={chatId} chatId={chatId} title="Accounting" kind={kind} initialMessages={messages} />;
 	const fixture = await mountPluginChrome({ activate() {} }, session("one"), {
 		pathname: "/chat/one",
@@ -44,7 +46,7 @@ async function mountSession(kind: "practice" | "teach", messages: LhMessage[]) {
 			if (init?.method === "POST") posts.push(url);
 			if (url === "/api/models") return Response.json({ providers: [], models: [], slots: {} });
 			if (url === "/api/settings") return Response.json({});
-			if (url === "/api/chat") return Response.json({ accepted: true });
+			if (url === "/api/chat") return postsReleased.then(() => Response.json({ accepted: true }));
 			if (/^\/api\/chats\/(one|two)$/.test(url)) return Response.json({ id: url.split("/").pop(), kind, messages, turnInFlight: false });
 			if (url.endsWith("/stream")) return new Response("data: [DONE]\n\n");
 			if (url.endsWith("/side-chats")) return Response.json({ threads: [] });
@@ -56,7 +58,8 @@ async function mountSession(kind: "practice" | "teach", messages: LhMessage[]) {
 	const type = async (testid: string, value: string) => { await act(async () => { const editor = field(testid)!; editor.textContent = value; editor.dispatchEvent(new window.Event("input", { bubbles: true })); }); };
 	const leaveAndOpen = async (chatId: string) => { await fixture.render(null); await fixture.render(session(chatId)); };
 	const wait = async (done: () => boolean) => { for (let i = 0; i < 50 && !done(); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); }); };
-	return { fixture, posts, field, type, leaveAndOpen, wait };
+	const release = async () => { releasePosts(); await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); }); };
+	return { fixture, posts, field, type, leaveAndOpen, wait, release };
 }
 
 async function withResizeObserver(run: () => Promise<void>) {
@@ -110,6 +113,25 @@ test("half-typed reading thinking on a Learn check survives leaving the session 
 		await type("reading-thinking-field", "Taxes fall because the expense is deductible");
 		await leaveAndOpen("one");
 		assert.equal(field("reading-thinking-field")?.textContent, "Taxes fall because the expense is deductible", "coming back shows the half-typed reading thinking");
+	} finally {
+		await session.fixture.close();
+	}
+}));
+
+for (const newerWork of [false, true]) test(`an acknowledgment that lands after leaving and coming back ${newerWork ? "keeps the newer thinking" : "clears the field on screen"}`, () => withResizeObserver(async () => {
+	const session = await mountSession("practice", problem, { holdPosts: true });
+	try {
+		const { field, type, leaveAndOpen, release, posts, fixture } = session;
+		await type("practice-thinking-field", "Net income falls by 7.50");
+		await fixture.click(fixture.document.querySelector<HTMLButtonElement>('[data-testid="practice-send"]')!);
+		assert.deepEqual(posts.filter(url => url === "/api/chat"), ["/api/chat"], "the thinking was sent and waits for its acknowledgment");
+		await leaveAndOpen("one");
+		if (newerWork) await type("practice-thinking-field", "Newer work: the tax saving is 2.50");
+		await release();
+		const expected = newerWork ? "Newer work: the tax saving is 2.50" : "";
+		assert.equal(field("practice-thinking-field")?.textContent, expected, "the open dock shows what is left to submit");
+		await leaveAndOpen("one");
+		assert.equal(field("practice-thinking-field")?.textContent, expected, "the next visit shows the same");
 	} finally {
 		await session.fixture.close();
 	}
