@@ -1,6 +1,6 @@
 import type { ChatRecord, PluginBackendContext, PluginModelSpec } from "learnharness-plugin-api";
-import { readRecaps } from "./practice-record.ts";
-import { IDEA_RULES, WRITE_RECAP, recapParameters, saveRecap, type RecapHost } from "./recap.ts";
+import { readRecaps, writeLeftOpenRecap } from "./practice-record.ts";
+import { IDEA_RULES, WRITE_RECAP, readSessionIdeas, recapDay, recapParameters, type RecapHost } from "./recap.ts";
 import { TOPICS } from "./topics.ts";
 
 export const AUTO_RECAP_PROMPT = `You write the Recap for a Practice session the learner left without pressing End session. The session's transcript follows. A miss that was not retested stays a miss.
@@ -76,23 +76,19 @@ function transcriptOf(session: Pick<ChatRecord, "topic" | "messages">): string {
 	return [heading, "", ...session.messages.flatMap(transcriptLines)].join("\n");
 }
 
-type Outcome = "written" | "skipped" | "failed";
+type Outcome = "written" | "ended" | "skipped";
 
-/**
- * Write the Recap of a session left open, covering it through its last
- * completed reply, and leave the session open. Only End session ends it.
- */
 export async function autoRecap(host: AutoRecapHost, chatId: string, signal: AbortSignal): Promise<Outcome> {
 	const session = host.learning.getSession(chatId);
 	if (session?.kind !== "practice" || session.endedAt) return "skipped";
 	const existing = readRecaps(host.dataDirectory).find(r => r.session === chatId);
-	if (existing && existing.through === undefined) {
+	if (existing && existing.leftOpenThrough === undefined) {
 		host.endSession(chatId);
-		return "skipped";
+		return "ended";
 	}
 	const through = session.messages.findLast(completedReply)?.id;
 	const model = sessionModel(session.messages);
-	if (!through || !model || existing?.through === through) return "skipped";
+	if (!through || !model || existing?.leftOpenThrough === through) return "skipped";
 	const reply = await host.inference.complete({
 		model, purpose: "background", signal,
 		context: {
@@ -104,9 +100,9 @@ export async function autoRecap(host: AutoRecapHost, chatId: string, signal: Abo
 	if (signal.aborted) return "skipped";
 	const call = reply.content.find(b => b.type === "toolCall" && b.name === WRITE_RECAP);
 	if (reply.stopReason !== "toolUse" || call?.type !== "toolCall") throw new Error(reply.errorMessage ?? `the model did not call ${WRITE_RECAP}`);
-	const saved = saveRecap(host, chatId, call.arguments, through);
-	if ("problems" in saved) throw new Error(`The Recap was not written: ${saved.problems.join("; ")}`);
-	if (!saved.written) return "skipped";
+	const read = readSessionIdeas(host, chatId, call.arguments);
+	if ("problems" in read) throw new Error(`The Recap was not written: ${read.problems.join("; ")}`);
+	if (!writeLeftOpenRecap(host.dataDirectory, chatId, read.ideas, recapDay(host), through).written) return "skipped";
 	console.info(`[ib] auto-Recap for ${chatId} written through ${through}. The session stays open.`);
 	return "written";
 }

@@ -192,8 +192,7 @@ export interface Recap {
 	readonly session: string;
 	readonly at: IsoDate;
 	readonly entries: readonly RecapEntry[];
-	/** On the Recap of a session left open: the ID of the last reply it covers. Absent once End session wrote it. */
-	readonly through?: string;
+	readonly leftOpenThrough?: string;
 }
 
 export interface RecapIdea {
@@ -251,7 +250,7 @@ const recapEntrySchema = z.strictObject({
 });
 const fileSchema = z.strictObject({
 	version: z.literal(1),
-	recaps: z.array(z.strictObject({ session: z.string().min(1), at: isoDateSchema, entries: z.array(recapEntrySchema), through: z.string().min(1).optional() })),
+	recaps: z.array(z.strictObject({ session: z.string().min(1), at: isoDateSchema, entries: z.array(recapEntrySchema), leftOpenThrough: z.string().min(1).optional() })),
 });
 type RecordFile = { version: 1; recaps: Recap[] };
 
@@ -268,17 +267,19 @@ function readFile(file: string): RecordFile {
 	return fileSchema.parse(JSON.parse(raw)) as RecordFile;
 }
 
-/**
- * Write the session's Recap: End session's when `through` is absent, otherwise
- * the Recap of a session left open, covering it through that reply. It replaces
- * the session's earlier Recap and becomes the newest, unless that one is End
- * session's or covers the same reply.
- */
-export function writeRecap(directory: string, session: string, ideas: readonly RecapIdea[], today: IsoDate, through?: string): { recap: Recap; written: boolean } {
+export function writeRecap(directory: string, session: string, ideas: readonly RecapIdea[], today: IsoDate): { recap: Recap; written: boolean } {
+	return write(directory, session, ideas, today, undefined);
+}
+
+export function writeLeftOpenRecap(directory: string, session: string, ideas: readonly RecapIdea[], today: IsoDate, through: string): { recap: Recap; written: boolean } {
+	return write(directory, session, ideas, today, through);
+}
+
+function write(directory: string, session: string, ideas: readonly RecapIdea[], today: IsoDate, leftOpenThrough: string | undefined): { recap: Recap; written: boolean } {
 	const file = path.join(directory, RECORD_FILE);
 	const record = readFile(file);
 	const existing = record.recaps.find(r => r.session === session);
-	if (existing && (existing.through === undefined || existing.through === through)) return { recap: existing, written: false };
+	if (existing && (existing.leftOpenThrough === undefined || existing.leftOpenThrough === leftOpenThrough)) return { recap: existing, written: false };
 	const others = record.recaps.filter(r => r.session !== session);
 	const earlier = others.flatMap(r => r.entries);
 	const entries = ideas.map((item): RecapEntry => {
@@ -288,7 +289,7 @@ export function writeRecap(directory: string, session: string, ideas: readonly R
 		const entry = { idea: item.idea, name: item.name, topic: item.topic, at: today, nextReturn: nextReturn(history, route.outcome, today) };
 		return route.outcome === "missed" && route.learnNext ? { ...entry, outcome: "missed", learnNext: true } : { ...entry, outcome: route.outcome };
 	});
-	const recap: Recap = through === undefined ? { session, at: today, entries } : { session, at: today, entries, through };
+	const recap: Recap = leftOpenThrough === undefined ? { session, at: today, entries } : { session, at: today, entries, leftOpenThrough };
 	fs.mkdirSync(directory, { recursive: true });
 	const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
 	fs.writeFileSync(temp, JSON.stringify({ version: 1, recaps: [...others, recap] }, null, "\t"));

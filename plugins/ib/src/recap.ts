@@ -110,16 +110,16 @@ function summary(recap: Recap, written: boolean): string {
 	].join("\n");
 }
 
-/** Check the listed Ideas against the session and write its Recap. `through` is as in {@link writeRecap}. */
-export function saveRecap(host: RecapHost, chatId: string, raw: unknown, through?: string): { session: ChatRecord; recap: Recap; written: boolean } | { problems: string[] } {
+export function readSessionIdeas(host: RecapHost, chatId: string, raw: unknown): { session: ChatRecord; ideas: RecapIdea[] } | { problems: string[] } {
 	const session = host.learning.getSession(chatId);
 	if (!session) return { problems: ["this session no longer exists"] };
 	let names: Map<string, string> | undefined;
 	const propositionName = (id: string) => (names ??= new Map(host.learning.graph().propositions.map(n => [n.id, n.name]))).get(id);
 	const read = readIdeas(raw, session.topic, propositionName);
-	if ("problems" in read) return read;
-	return { session, ...writeRecap(host.dataDirectory, chatId, read.ideas, localIsoDate(host.now?.() ?? new Date()), through) };
+	return "problems" in read ? read : { session, ideas: read.ideas };
 }
+
+export const recapDay = (host: Pick<RecapHost, "now">) => localIsoDate(host.now?.() ?? new Date());
 
 export function recapTool(host: RecapHost, context: PluginToolContext) {
 	return {
@@ -129,10 +129,11 @@ export function recapTool(host: RecapHost, context: PluginToolContext) {
 		parameters: recapParameters,
 		executionMode: "sequential" as const,
 		async execute(_toolCallId: string, raw: unknown): Promise<Result> {
-			const saved = saveRecap(host, context.chatId, raw);
-			if ("problems" in saved) return refuse(saved.problems);
+			const read = readSessionIdeas(host, context.chatId, raw);
+			if ("problems" in read) return refuse(read.problems);
+			const { recap, written } = writeRecap(host.dataDirectory, context.chatId, read.ideas, recapDay(host));
 			host.endSession(context.chatId);
-			const { session, recap, written } = saved;
+			const { session } = read;
 			const details: RecapDetails = { recap, learnThese: learnThese(recap, session.topic, TOPICS.topics), freeForAll: session.topic === undefined };
 			return { content: [{ type: "text", text: summary(recap, written) }], details };
 		},
