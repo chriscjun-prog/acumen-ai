@@ -1,7 +1,7 @@
 import type { PluginBackendContext, PluginBackendModule } from "learnharness-plugin-api";
 import * as z from "zod";
 import "./zod-messages.ts";
-import { IDLE_ENV, createAutoRecap, idleMilliseconds } from "./auto-recap.ts";
+import { createAutoRecap } from "./auto-recap.ts";
 import { EMPTY_BANK, loadBank, type Bank } from "./bank.ts";
 import { BANK_INSTRUCTIONS, bankTools } from "./bank-tools.ts";
 import { EMPTY_CURRICULUM, loadCurriculum, type Curriculum, type SubtopicId } from "./curriculum.ts";
@@ -23,11 +23,8 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	if (hasBank) ctx.registerInstructions({ agents: ["practice"], text: BANK_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context), ...(hasBank ? bankTools(ctx, bank, context) : [])] });
 	ctx.handle(DECK_NEXT, raw => deckNext(ctx, content, raw));
-	const idleMs = idleMilliseconds(process.env[IDLE_ENV]);
-	console.info(`[ib] A Practice session idle for ${idleMs / 1000} s gets an automatic Recap.`);
-	const autoRecap = createAutoRecap(ctx, idleMs);
+	const autoRecap = createAutoRecap(ctx);
 	ctx.events.on(event => autoRecap.observe(event));
-	ctx.beforeStop(signal => autoRecap.flush(signal));
 	ctx.cleanup(() => autoRecap.dispose());
 };
 

@@ -345,7 +345,6 @@ describe("plugin activation", () => {
 				registerTools(c: { agents: string[]; create: (context: PluginToolContext) => { name: string }[] }) { if (c.agents.includes("practice")) tools.push(c.create(context).map(t => t.name)); return () => {}; },
 				handle: () => () => {},
 				events: { on: () => () => {} },
-				beforeStop() {},
 				cleanup() {},
 			} as unknown as PluginBackendContext);
 		} finally {

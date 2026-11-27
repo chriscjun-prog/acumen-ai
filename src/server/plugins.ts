@@ -23,7 +23,6 @@ import { stores } from "./stores.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
 import { compactionInFlight } from "./compaction.ts";
 import { hostedMode } from "../core/hosted.ts";
-import { onServerStop } from "./server-stop.ts";
 
 export const pluginDirectory = path.join(/* turbopackIgnore: true */ PATHS.data, "plugins");
 /** Test-only: the packaged-server smoke test and a few integration tests set
@@ -96,7 +95,6 @@ function runtime(): Runtime {
 		},
 		subscribeEvents: subscribe,
 		endSession: chatId => { stores.chatStore.endChat(chatId); emit("record-changed", { chatId }); },
-		beforeStop: onServerStop,
 		onChange: () => emit("plugins-changed", {}),
 		onNotification: (notification) => emit("plugin-message", notification),
 	});

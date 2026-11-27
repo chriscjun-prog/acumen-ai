@@ -50,6 +50,10 @@ export interface ServerEvents {
     };
     "activity-changed": Record<string, never>;
     "chats-changed": Record<string, never>;
+    "chat-created": {
+        chatId: string;
+    };
+    "home-opened": Record<string, never>;
     "sources-changed": Record<string, never>;
     "subscriptions-changed": Record<string, never>;
     "record-changed": {
@@ -81,6 +85,9 @@ export interface ServerEvents {
 - ["jobs-changed".chatId](#serverevents-jobs-changedchatid)
 - ["activity-changed"](#serverevents-activity-changed)
 - ["chats-changed"](#serverevents-chats-changed)
+- ["chat-created"](#serverevents-chat-created)
+- ["chat-created".chatId](#serverevents-chat-createdchatid)
+- ["home-opened"](#serverevents-home-opened)
 - ["sources-changed"](#serverevents-sources-changed)
 - ["subscriptions-changed"](#serverevents-subscriptions-changed)
 - ["record-changed"](#serverevents-record-changed)
@@ -161,6 +168,30 @@ The session list changed (create, delete, title).
 
 ```ts
 "chats-changed": Record<string, never>;
+```
+
+### ServerEvents "chat-created"
+
+A session was created. Its record holds no turn yet.
+
+```ts
+"chat-created": {
+    chatId: string;
+};
+```
+
+### ServerEvents "chat-created".chatId
+
+```ts
+chatId: string;
+```
+
+### ServerEvents "home-opened"
+
+The learner opened Home. Emitted each time Home shows in a window, browser Back included.
+
+```ts
+"home-opened": Record<string, never>;
 ```
 
 ### ServerEvents "sources-changed"
