@@ -188,7 +188,7 @@ chatId: string;
 
 ### ServerEvents "home-opened"
 
-The learner opened Home. Emitted once per Home render on the server.
+The learner opened Home. Emitted each time Home shows in a window, browser Back included.
 
 ```ts
 "home-opened": Record<string, never>;

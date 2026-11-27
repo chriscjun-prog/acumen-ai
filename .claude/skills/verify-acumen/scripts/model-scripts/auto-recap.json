@@ -32,6 +32,17 @@
 			"content": [
 				{
 					"type": "toolCall",
+					"name": "write_recap",
+					"arguments": {
+						"ideas": []
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "toolCall",
 					"name": "conclude",
 					"arguments": {
 						"outcome": "solvedWithHints",
@@ -72,6 +83,79 @@
 							}
 						]
 					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "text",
+					"text": "Scripted Practitioner: the next Accounting problem."
+				},
+				{
+					"type": "toolCall",
+					"name": "problem",
+					"arguments": {
+						"statement": "Scripted next problem: a company prepays a year of rent in cash. What happens on the balance sheet?",
+						"mode": "recall",
+						"modelSolution": "Scripted solution: cash falls and prepaid expenses rise by the same amount."
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "write_recap",
+					"arguments": {
+						"ideas": [
+							{
+								"proposition": "n_465398b5356a",
+								"misses": [
+									"execution"
+								]
+							},
+							{
+								"label": "Sign of the change in cash",
+								"misses": [
+									"careless"
+								]
+							}
+						]
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "write_recap",
+					"arguments": {
+						"ideas": [
+							{
+								"proposition": "n_465398b5356a",
+								"misses": [
+									"execution"
+								]
+							},
+							{
+								"label": "Tax saving on the expense",
+								"misses": [
+									"structural"
+								]
+							}
+						]
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "text",
+					"text": "Scripted closing line after End session."
 				}
 			]
 		},

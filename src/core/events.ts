@@ -23,7 +23,7 @@ export interface ServerEvents {
 	"chats-changed": Record<string, never>;
 	/** A session was created. Its record holds no turn yet. */
 	"chat-created": { chatId: string };
-	/** The learner opened Home. Emitted once per Home render on the server. */
+	/** The learner opened Home. Emitted each time Home shows in a window, browser Back included. */
 	"home-opened": Record<string, never>;
 	/** Source inventory, display names, or organizational folders changed. */
 	"sources-changed": Record<string, never>;
