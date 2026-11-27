@@ -36,15 +36,19 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
 
 ### Launch features
 
-1. Finance problems with code grading (EV bridge, accretion/dilution, LBO, three-statement flow-through). Code checks the numbers; AI explains.
+1. Finance problems with code grading (EV bridge, accretion/dilution, LBO, three-statement flow-through). Code checks the numbers; AI explains. The model quotes the student's final number and code grades the quote (decided 2026-11-27, see Numeric answers under Practice).
 2. IB chart renderer: the model writes structured data, plugin code computes, validates, and draws (three-statement flow-through, EV bridge, DCF, LBO returns).
    - **Statement Flow** (decided 2026-11-24), the three-statement part, built first:
      - In sessions only. The tutor opens it (`registerCodeBlock`). There is no standalone tool on the home page.
      - A Scenario is an ordered list of Accounting Events. The student steps through one event at a time, watching it flow income statement → cash flow statement → balance sheet, with changed lines highlighted and the balance sheet visibly balancing.
      - Multi-year Scenarios show side-by-side year columns.
      - Accounting comes from a code-defined **Accounting Event library** (about 40–60 events, reviewed by a banker). The tutor picks only events, amounts, and assumptions, and code computes every line. Unknown events are refused. See [ADR 0003](../adr/0003-statement-flow-uses-a-coded-event-library.md).
-     - The full template covers every line an event can touch. Each step shows the changed lines plus Net income, Net change in cash, Total assets, and Total liabilities and equity. A **Show all lines** toggle reveals the rest.
-     - In Learn, the Teacher uses it to explain. In Practice, the Practitioner shows it only after the student answers, as the reveal.
+     - The full template covers every line an event can touch. Each step shows the changed lines plus the section totals. A **Show all lines** toggle reveals the rest.
+     - **Section totals** (decided 2026-11-27, owner answer 6): a total appears only after its section, never as a running total of the whole statement.
+       - Cash flow statement: one total after each of its three sections.
+       - Balance sheet: totals under assets, under liabilities and under equity.
+       - Income statement: a subtotal at pre-tax income, then net income at the end.
+     - In Learn, the Teacher uses it to explain. In Practice, it appears only on a flipped card, after the student answers.
 3. Our IB question bank and curriculum, served from our server.
 4. ~~Upload your own question bank (Study Sets).~~ Removed from launch 2026-11-24, to keep the product focused on our Question Bank. Revisit after the alpha if students ask for it.
 5. Typed and spoken answers. Dictation on every answer box. Spoken "walk me through" answers, in Learn and Practice, get feedback that is mainly about correctness, with brief notes on structure or missing pieces when they help. Keep this a loose instruction, not a scoring scheme.
@@ -56,76 +60,195 @@ See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which ne
 Principle: keep LearnHarness's learning flow and agents. Topics only organize and scope sessions. Terms are defined in [GLOSSARY.md](../../GLOSSARY.md).
 
 - **Topics** (final list decided 2026-11-24, from the question-bank import): Accounting, Enterprise & equity value, Valuation, DCF, Merger model, LBO, Restructuring & distressed, Market knowledge, Technology banking. Each bank question has exactly one Topic tag. The app never regroups Topics while it runs.
-  - **Config file:** `content/topics.json` in this repo, outside any plugin, so the core home page and the IB plugin read the same file. It holds `version`, `levels` and `topics` (`id`, `label`). Array order is home-page order. Topic and level IDs are permanent, because bank items and sessions store them. Topic names are not secret; only the bank goes to the content server.
-  - **Levels:** each Topic has a **Basic** and an **Advanced** section, taken from the guide's Basic/Advanced tags. Each bank question has exactly one level. **Open:** how the sections appear on the Topic card and in Learn and Practice.
+  - **Config file:** `content/topics.json` in this repo, outside any plugin, so the core home page and the IB plugin read the same file. It holds `version`, `levels` and `topics` (`id`, `label`). Array order is home-page order. Topic and Level IDs are permanent, because bank items store them. Topic names are not secret; only the bank goes to the content server. Subtopics are part of the Curriculum Graph, not this file.
+  - The Level IDs changed once, before launch, from `basic` and `advanced` to `easy`, `medium` and `hard` (2026-11-27). No session or student record stores a Level, so nothing migrates.
+  - **Levels** (decided 2026-11-27, owner's rubric, replacing Basic and Advanced): every bank question has exactly one Level.
+    - **Easy:** the basic ideas and calculations.
+    - **Medium:** what a bulge-bracket investment banking interview would ask, across all question kinds and Topics.
+    - **Hard:** everything else, at the level of an elite boutique interview, such as multi-step problems and hard calculations or concepts.
+    - The content repo re-levels every item by this rubric. Banker review checks each Level with the rest of the item.
+    - Each Topic card shows **Easy**, **Medium** and **Hard**. Each one opens the deck narrowed to that Level. The card's **Practice** still opens the full deck. This is the root's reading of owner answer 7 ("keep basic/advanced sections"), which came before the three-level rubric.
   - Left out of the Topics: brain teasers (finance and general), industry-group questions other than Technology banking, Private capital advisory (4 guide cards) and Strategic defense & shareholder advisory (1 card).
   - Market knowledge and some Technology banking answers depend on current market data or are personal ("a company you admire"). The bank flags these items as stale risks; **Open:** how the Practitioner grades them (for example, reasoning only, or against a dated fact sheet).
-- **Home page:** one card per Topic with **Learn** and **Practice**, and a one-line **progress line** (below). **Free for all** offers Practice only.
-- **Progress line** (launch, decided 2026-11-24): each Topic card shows one line from the Practice Record, for example "4 Ideas to revisit · last practiced 3 days ago." The home page is core and the Practice Record lives in the IB plugin, so this needs a small host API that lets a plugin supply a line for each Topic card (see ADR 0001). **Open:** exact wording, and what a Topic never practiced shows.
+- **Home page:** one card per Topic with **Learn**, **Practice**, the three Levels and a one-line **progress line** (below). **Mixed review** and **Paste your own question** sit below the Topic cards and open Practice only. A link opens the knowledge graph page.
+- **Progress line** (decided 2026-11-27, replacing "4 Ideas to revisit · last practiced 3 days ago"): each Topic card shows "142 / 380 cards · 12 to revisit".
+  - The first number counts the Topic's cards answered at least once. Skips don't count (owner follow-up 5).
+  - The second number counts all the Topic's cards: its bank questions plus the student's own pasted questions in that Topic.
+  - "To revisit" counts the returning Ideas on the Topic's cards (see When cards come back). The line never names an Idea.
+  - A Topic never practiced shows "0 / 380 cards". With nothing to revisit, the line stops after "cards".
+  - Once every card has been answered, the count stays full and the deck keeps serving the weakest Ideas.
+  - The home page is core and the Practice Record lives in the IB plugin, so the line comes through a small host API that lets a plugin supply a line for each Topic card (ADR 0001). H1 built that API in PR #13.
 - **Sidebar:** past sessions grouped under Topic headings. The Learn/Practice filter stays.
 - **Each session stores its Topic** in an optional field, like the existing practice `kind`. No migration. A session's Topic cannot change after it starts.
 - **Topic instruction:** a short block tells the tutor the session's Topic. The Topic limits the session's goal, not the lesson tree: if the goal depends on a prerequisite from another Topic, the tutor teaches it (guard 1 below). If the student asks about another Topic, answer briefly and suggest that Topic.
-- **Multiple choice is the default** for the probe and the checks during teaching (reverted in code 2026-11-24, after free response was briefly the default on 2026-11-23). Multiple-choice questions are fast, so the probe can take many small steps when it binary-searches the student's edge. Free recall stays available as the **Quizzing** setting, and a saved explicit choice still wins. Practice problems were always free response and are unchanged.
+- **Multiple choice is the default** for the probe and the checks during teaching (reverted in code 2026-11-24, after free response was briefly the default on 2026-11-23). Multiple-choice questions are fast, so the probe can take many small steps when it binary-searches the student's edge. Free recall stays available as the **Quizzing** setting, and a saved explicit choice still wins. Practice cards are free response, typed or spoken.
   - Trade-off to watch in the alpha: multiple choice tests recognizing an answer, which is easier than the recall interviews demand, so students can look more solid in the probe than they are. Practice, which is free response, is where recall gets tested.
 
 #### Learn
 
 - LearnHarness's Learn flow, unchanged: the Prober asks quick multiple-choice questions (with thinking fields and the confidence slider) to find gaps, then the Teacher teaches them along a plan, checking understanding as it goes.
-- **Starting a Learn session** (decided 2026-11-24): the Topic card's **Learn** button opens LearnHarness's existing goal box ("What do you want to learn?"), already scoped to the Topic. Leaving it empty starts a general session on the Topic. Typing a goal or pasting a confusing question makes that the session's goal, and the probe works out what it depends on.
+- **Starting a Learn session** (decided 2026-11-24): the Topic card's **Learn** button opens LearnHarness's existing goal box ("What do you want to learn?"), already scoped to the Topic. Leaving it empty starts a general session on the Topic. Typing a goal or pasting a confusing question makes that the session's goal, and the probe works out what it depends on. **Learn this** on a flipped card, in the round summary or on the graph page also starts Learn, with Ideas attached (see Round summary and Learn this).
 - **Off-topic goals** (decided 2026-11-24): the Prober checks the goal on its first turn, as part of making it concrete. No extra model call runs before the session.
   - **Another IB Topic** (for example, "how do LBO returns work?" typed into Accounting): the Prober offers **Switch to LBO** or **Stay in Accounting**. Switch opens a new Learn session in that Topic with the same goal filled in, because a session's Topic cannot change once it starts. Stay teaches the Accounting side of the question.
   - **Mixed Topics** (for example, "how does depreciation affect an LBO?"): no prompt. Stay in the Topic and teach that part, using other Topics' prerequisites as the lesson tree needs (guard 1).
   - **Not IB technicals** (for example, "teach me Spanish"): decline briefly, say Acumen covers IB technical interviews, and point to the Topics.
 - The probe's goal is narrowed to the Topic. It still reads the shared Knowledge Graph (`list_sessions`, `list_propositions`), but those tools list only **taught** propositions: ones that one of the student's own sessions contributed to. The Curriculum Graph never counts as taught. See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md).
-- **Skip what you already know:** the Prober also reads the Practice Record. An Idea that was solid in Practice and not missed since gets one quick check question instead of a full re-probe. A missed check makes it a gap again.
+- **Skip what you already know:** the Prober also reads the Practice Record. An Idea that is clear in Practice (see When cards come back) gets one quick check question instead of a full re-probe. A missed check makes it a gap again.
 
-#### Practice
+#### Practice (decided 2026-11-27)
 
-- Practice is the LearnHarness Practitioner, scoped to the Topic. It keeps hints, follow-ups, and retests. There is no card list or question list to browse.
-- **Pick ideas** (decided 2026-11-24): Practice starts right away by default, with the Practitioner choosing targets (due Ideas first). An optional **Pick ideas** step keeps LearnHarness's chain picker, showing only taught ideas from that Topic, so a student can narrow Practice to specific reasoning chains.
-- **Problems come from our Question Bank and from the student's Knowledge Graph.** The IB plugin adds a tool to the Practitioner, something like `bank_questions(topic, ideas)`, that returns a few bank questions with their model answers, rubrics, and common wrong answers. The Practitioner builds problems from them and grades against the rubric. The whole bank is never put in the prompt.
-- **Practice before Learn is allowed.** If the student has not learned the Topic yet, bank questions are the material. They run through the doctrine's outside-problem path, and misses go to the Recap and **Learn these** (guard 4 below).
-- **Pasted questions:** the student can paste a question from anywhere into a Practice session. The AI grades it, and it is never saved to any bank.
-  - **Linked to curriculum Ideas** (decided 2026-11-24): the Practitioner matches the pasted question to the Curriculum Graph propositions it tests, through a plugin tool. The bank tool then supplies bank questions on those Ideas for follow-ups, retests, and later returns. The Ideas are recorded in the Practice Record under their own Topics, so they count in the Topic progress lines.
-  - If nothing in the curriculum matches, the Idea falls back to a short written label, and the Practitioner writes its own retests.
-  - **Open:** how the matching works (for example, a lexical search over curriculum propositions, then the model picks).
-- **Numeric answers are checked by code** in every Practice session, not only in the finance problem types. Numeric bank questions store their answers as data. The AI explains misses.
-- **Free for all:** Practice across all Topics, mixed like an interview. It draws from our Question Bank across every Topic. Its Recap groups Learn next items by Topic, with one **Learn these** button per Topic.
+Practice is a deck of cards with a tutor behind it. It replaces the open problem stream decided on 2026-11-24. The student sees one card at a time and answers by typing, speaking or skipping. The deck always serves the card that will help them most. Cards they miss come back until they stick. Every answer fills in their knowledge graph page, and Learn is one tap away from any flipped card.
 
-#### Curriculum Graph (decided 2026-11-24)
+- The Practitioner is still the tutor. It grades each answer against the bank's model answer and rubric, writes the feedback line and the hints, and answers chat on a flipped card.
+- Code picks every card, records every answer and decides what comes back. None of that uses a model call.
+- A card never shows an Idea. Students see Topics and Subtopics (see Curriculum Graph).
 
-- Students mostly learn the same material, so every Knowledge Graph starts from one pre-built **Curriculum Graph**. We build it once, offline, with the import pipeline.
-- It is never bundled in the source code. The content server delivers it per account.
+##### The card
+
+- A card shows the question and two tags:
+  - its Level: Easy, Medium or Hard.
+  - why it is here: "From the bank · Accounting", "You missed this on Tue", "You used a hint on Tue", "You skipped this", "Your question" or "Mixed review".
+- "You missed this on Tue" names the weekday for a miss in the last six days. An older miss shows the date, such as "Nov 3".
+- "You used a hint on Tue" is new wording for a card that is back after a right answer that needed a hint. The owner's tag list has no tag for that case.
+- A card that is back always says why. Its returning, skipped or Your question tag replaces "From the bank" and "Mixed review".
+- Below the question are three choices: **Type**, **Speak** and **Skip**. Speak fills the answer by dictation, with the session's key terms.
+- A thin progress bar shows the count for the deck, such as "142 / 380 cards" in a Topic. Mixed review counts the whole bank. A Level counts that Level's cards in the Topic. Practice this counts the chosen Subtopics' cards.
+- The deck never runs out. **Done for now** ends the session whenever the student wants.
+
+##### After an answer, the card flips
+
+- **Right.** A check mark, one line on why it is right, then **Next**.
+- **Partly right or wrong on the first try.** One line on what is missing, a hint, and one more try on the same card.
+- **Wrong again.** The model answer. If the answer is a common mistake, the card also names the misconception.
+- On any flipped card, the student can chat freely with the tutor. **Learn this** is the big, obvious button. It opens Learn on that card's Ideas. When the student comes back, they land on the same card.
+- Hints get more specific each time:
+  1. A nudge.
+  2. The first step.
+  3. A worked example with different numbers.
+- The first hint comes with the first-try flip. The retry side offers **Another hint** for the second and the third, and the student can also ask in the chat. The front of the card keeps the owner's three choices.
+- Using hints quietly counts for less. A right answer that needed a hint brings its Ideas back, as a miss does. The student never sees a score.
+- The tutor grades through a structured tool, not free text. The tool takes the verdict (right, partly right or wrong), the feedback line, the hint rung, the misconception when there is one, the doctrine's miss class, and which of the card's Ideas the miss was on. Code turns the verdict and the try count into the flip.
+
+##### Skips
+
+A skipped card comes back in the next session, tagged "You skipped this". A skip doesn't count as wrong. It doesn't count toward progress, and it doesn't change any Idea.
+
+##### Ways into Practice
+
+All of these open the same card screen:
+
+- **Practice** on a Topic card opens the Topic's deck. **Easy**, **Medium** or **Hard** on the card narrows the deck to one Level.
+- **Mixed review** on Home covers all Topics together, starting with the student's weakest Ideas. It replaces Free for all (2026-11-24), which mixed every Topic without that order.
+- **Practice this** on the knowledge graph page practices one Subtopic, or several selected together. It replaces the **Pick ideas** step (2026-11-24), whose chain picker showed Ideas.
+- **Paste your own question** on Home turns the pasted text into a card tagged "Your question". The card joins the student's deck and comes back like any other card.
+
+##### Which card comes next
+
+The deck puts these first, in this order:
+
+1. Ideas due back.
+2. Cards the student skipped in an earlier session.
+3. Ideas just taught in Learn and not yet practiced.
+4. The student's weakest Ideas.
+5. Cards they haven't seen yet.
+
+- Group 2 is the root's placement. The owner's list has four groups and says skipped cards wait until the next session. Placing them second makes a skipped card really come back in that session.
+- Within each group, easier cards come first while the student is doing well. Working rule: each session starts at Easy. Two right answers in a row with no hints move it up one Level, and a miss moves it down one Level.
+- Skipped cards wait until the next session.
+- Two cards on the same Idea never come back to back. The doctrine's interleaving rule survives here.
+- For an Idea due back, the deck serves a different bank question on the same Idea when one exists, otherwise the same card (owner follow-up 4).
+
+##### When cards come back
+
+- After a miss, or a right answer that needed hints, that Idea comes back every day (owner answer 1).
+- It stops once the student gets it right with no hints on two days in a row. Working rule: two returns in a row, on two different days, each right with no hints. A day without Practice doesn't break the run.
+- A later miss brings it back again.
+- A right answer with no hints, the first time an Idea comes up, starts no returns.
+- An Idea that has been answered and is not coming back is **clear**.
+- The card's tag always says why it is back.
+- A card can carry several Ideas. A miss counts for the Ideas the grading tool names. When the tool names none, the miss counts for all of the card's Ideas.
+- Every miss counts the same. Each answer still records the doctrine's miss class (cue, discrimination, execution, careless or structural), and a structural miss becomes the card's misconception line. Nothing is routed by class, which replaces the Careless slip and Execution slip routing of 2026-11-24.
+- These rules replace the 1, 3, 7 and 21-day ladder and its "solid twice in a row" rule. They also settle the ladder conflict that R1 reported.
+
+##### The bank in the deck
+
+- Every bank question can appear in decks, taught or not. Practice before Learn stays allowed.
+- A question can belong to more than one Idea.
+- The deck hands the card's model answer, rubric and common wrong answers to the tutor with the student's answer. The whole bank is never put in the prompt.
+- Once code picks the cards, P1a's `bank_questions` draw retires (BUILD-PLAN D2).
+
+##### Numeric answers (decided 2026-11-27, owner answer 5)
+
+- The model reads what the student meant, and code grades the number.
+- For each numeric value, the grading tool quotes the student's final answer from the student's own message. Code checks that the quote is in that message, parses the one number in it, and grades it against the item's `numeric` values within tolerance.
+- A missing quote, or a quote with no number or with several numbers, is `unclear`, and the tutor asks again.
+- This replaces the free-text checker that P1 tried in three rounds (PR #10). P1 is split, and the bank tool lands first, without the checker.
+- Numeric bank questions store their answers as data. The AI explains misses.
+
+##### Your question
+
+- The student pastes a question from anywhere. It becomes a card tagged "Your question" in their deck. It is never added to the Question Bank.
+- A plugin tool matches the question to the Curriculum Graph Ideas it tests, and gives it a Level by the rubric. The card's Topic is the Topic of its first matched Idea. The matching method is an implementation call, settled with a prototype on 50 real questions (BUILD-PLAN D4). This replaces M1.
+- When nothing matches, the Idea falls back to a short written label, the tutor picks the Topic, and the card returns as itself.
+- No model answer exists, so the tutor solves the question before grading it, as the doctrine's outside-problem path requires.
+
+#### Curriculum Graph (decided 2026-11-24, rebuilt 2026-11-27)
+
+- Students mostly learn the same material, so every Knowledge Graph starts from one pre-built **Curriculum Graph**. We build it once, offline, from the Question Bank.
+- **Ideas come from the bank** (owner follow-up 1). An Idea is an idea that several bank questions share. The graph stays small, nowhere near one Idea per question. Each Idea is specific enough that a question's Ideas list the exact steps a student must master to answer it.
+- **Topics hold Subtopics, and Subtopics hold Ideas.** Each Topic has a handful of **Subtopics**, such as "Accounting · Working capital". Each Idea belongs to one Subtopic, and each Subtopic to one Topic. A question can carry Ideas from another Topic's Subtopics, for example a DCF question that needs the depreciation tax shield.
+- **Students never see an Idea** (owner follow-up 1). Ideas tag questions, drive the deck and the returns, and attach to Learn. Students see the coarser Subtopics on the graph page and in the round summary, and they choose Subtopics for Practice this and Learn this. The term Subtopic is the root's call, for the owner to confirm.
+- **Prerequisite edges** link Ideas, where one Idea needs another. The graph page draws Subtopic edges from them.
+- Each Idea is one proposition in the Knowledge Graph, with a permanent ID. The Subtopics and the edges live in the curriculum file, and the IB plugin reads them there.
+- **Where it lives.** The content repo holds it, next to the bank. It is never bundled in the source code. In development, the server loads it from `LH_CONTENT_DIR` into the student's Knowledge Graph. Later, the content server delivers it per account (ROADMAP step 21).
+- **One source id.** The curriculum always enters the graph under the fixed source id `src_curriculum`, the constant that the taught-only filter checks (`src/core/session-clusters.ts`). The import pipeline names sources `src_` plus a hash of the file path, so a graph built with the pipeline is delivered under the fixed id instead. The loader and the filter share one constant, so they match by construction. That settles the G1 flag from the 2026-11-26 trail audit.
 - **Taught** is separate from "in the graph." A proposition is taught only when one of the student's own sessions is in its provenance. The Prober's tools filter on this, so it never assumes the student learned something they didn't.
-- The graph view shows only taught propositions at launch. A grayed-out "whole curriculum" progress view belongs to the readiness dashboard (second wave).
-- **Curriculum updates** (decided 2026-11-24): every curriculum proposition has a permanent ID that is never reused. Revisions ship as numbered changelogs (added, reworded, retired, split or merged). Each student's server applies them in order at startup, with plain code and no model calls, so taught marks survive. A change in meaning gets a new ID; a rewording keeps its ID. Batch revisions, for example once a season.
+- **The graph page** (decided 2026-11-27, owner answer 2, replacing "taught propositions only at launch"):
+  - It has its own page, and the card screen stays clean.
+  - The whole curriculum shows, by Subtopic. Subtopics the student hasn't been taught or practiced are faint gray. Each one lights up as the student shows they understand it.
+  - Tapping a Subtopic shows its label, a short history such as "3 right, 1 missed · 2 days ago", **Practice this** and **Learn this**.
+  - Several Subtopics can be selected together for Practice this.
+  - The gray is only a view. The agents still read only taught propositions (ADR 0002).
+  - Home no longer draws the proposition canvas behind the Topic cards, because its nodes are Ideas.
+- **Subtopic labels** (working rules, owner to confirm):
+  - **Taught.** Learn taught at least one of its Ideas, and no card on it has been answered.
+  - **Shaky.** At least one of its Ideas is coming back.
+  - **Holding.** Cards on it have been answered and none of its Ideas is coming back, but it is not yet Solid.
+  - **Solid.** Every one of its Ideas has been answered right with no hints on two different days, and none is coming back.
+  - A Subtopic with nothing taught and nothing answered has no label and shows gray.
+- **Curriculum updates** (decided 2026-11-24): every curriculum proposition has a permanent ID that is never reused. Revisions ship as numbered changelogs (added, reworded, retired, split or merged). Each student's server applies them in order at startup, with plain code and no model calls, so taught marks survive. A change in meaning gets a new ID; a rewording keeps its ID. Batch revisions, for example once a season. Subtopics follow the same rules.
 - See [ADR 0002](../adr/0002-curriculum-graph-never-counts-as-taught.md).
 
-#### Recap and Learn these
+#### Round summary and Learn this (decided 2026-11-27, replacing the Recap and Learn these)
 
-- After the final retests, or when the student says they are done, the Practitioner calls a plugin tool, something like `write_recap`. The tool shows the Recap:
-  - **Solid:** what held up.
-  - **Learn next:** structural misses (misconceptions), discrimination errors (the wrong idea won), and cue misses (nothing came to mind) that happened more than once.
-  - **Careless:** a slip made once, with no lesson.
-  - Execution slips (right idea, run wrong) and single cue misses are not listed for Learn. They go into the Practice Record and come back in later Practice.
-  - **Solid** is never inflated: only what the session actually demonstrated.
-- The Recap tool is the only writer of the Practice Record, so the record is always structured.
-- A **Learn these** button opens a Learn session in the same Topic with the Learn next Ideas attached, so the probe starts at the gaps. This needs a small core change: today only Practice sessions can start with attached propositions (`graphContext` in `components/new-session.tsx`).
+- **Done for now** ends a Practice session and shows a short round summary:
+  - the Subtopics that improved.
+  - the Subtopics to revisit, each with a **Learn this** link.
+- Working rules. **Improved** means at least one card on the Subtopic was right with no hints this session, and none of its cards was missed or needed a hint. **To revisit** means at least one of its Ideas is coming back after this session.
+- An idle session gets the same summary on its own. A session left open gets its round summary the next time the student opens Home or starts a session (owner follow-up 3). There is no idle timer (owner answer 4).
+- Code writes the summary from the session's answers, which are already in the Practice Record. It costs no model call. It replaces the `write_recap` tool, the Recap's Solid, Learn next and Careless sections, and the model call that the automatic Recap made.
+- The summary lists only what this session's answers showed, so it never inflates progress.
+- **Learn this** opens a Learn session in the card's Topic, or the Subtopic's Topic, with the Ideas attached, so the probe starts at the gaps. L1's core change, which lets a Learn session start with attached propositions, carries it. The new-session box names the Subtopic, not the Ideas.
+- The Learn session that Learn this opens shows a **Back to your card** link. The link reopens the Practice session on the same card, still flipped.
 
-#### Practice Record and returning Ideas
+#### Practice Record and returning Ideas (decided 2026-11-24, reshaped 2026-11-27)
 
-- The **Practice Record** is each student's history of how each Idea went in Practice: solid, missed, or careless, with Topic and date. It lives in the IB plugin's own storage, not in the core store. See [ADR 0001](../adr/0001-practice-record-in-plugin-storage.md).
-- **An Idea** is the Knowledge Graph proposition when one matches. Question Bank questions are tagged with their curriculum propositions, so they always match. Pasted questions are matched to curriculum propositions too. Only when nothing matches is the Idea a short written label.
-- **Missed Ideas come back** in the next Practice session for that Topic, or in Free for all, once at least a day has passed. Each comes back as a new question on the same Idea, not the same wording. Each time it holds up, the next return is further away (1, 3, 7, then 21 days) until it is solid twice in a row.
-- **Cost:** the Practice Record and the scheduling make no model calls.
+- The **Practice Record** is each student's history of every card answer. Each row holds the card, its Ideas, its Topic, the session, the day, the result (right, right with hints, missed or skipped), the hints used and the miss class. The record also holds the student's own pasted cards and each session's round summary.
+- It lives in the IB plugin's own storage, not in the core store. See [ADR 0001](../adr/0001-practice-record-in-plugin-storage.md) and [ADR 0004](../adr/0004-practice-record-stores-card-answers.md).
+- The grading tool and the Skip control are its only writers. Each writes one row when the card flips, so leaving a session never loses an answer.
+- Code derives everything else from the rows: each Idea's state, the next card, the Subtopic labels, the progress line and the round summary.
+- **An Idea** is a Curriculum Graph Idea when one matches. Bank questions always carry theirs, and pasted questions are matched to them. Only when nothing matches is the Idea a short written label.
+- The record from before 2026-11-27, one Recap per session, converts once into rows (BUILD-PLAN D1).
+- **Cost:** the Practice Record and the deck make no model calls.
 - **Web:** the record lives in each student's data folder, so per-student servers need no change.
 
 #### Thinking fields and confidence (decided 2026-11-24)
 
 - Keep LearnHarness's **thinking fields** (raw, unfiltered reasoning on nearly every answer, plus "thinking while reading" in teaching) and the **confidence slider**. They are the agents' main evidence: the probe brackets from them and the Practitioner diagnoses hints from the thinking, not the final answer.
 - The thinking field stays optional, and the interface encourages using it.
+- In Practice, the card's Type box takes the answer and any working in one field, as the Practice dock does today. Speak fills the same box.
 - Dictation works in both the answer box and the thinking field. A spoken "walk me through" answer counts as both answer and thinking, so the student never explains twice.
-- **Key terms for dictation** (decided 2026-11-24): each Topic has a short list of finance terms (for example D&A, PP&E, WACC, NOPAT, IRR, MOIC), and dictation sends it to Deepgram Nova-3's keyterm prompting, which accepts up to about 100 terms per request. Free for all sends a combined list. Keep each list focused, since long lists may raise errors. Draft the lists from the Question Bank. No speech-to-text service specialized for finance technicals was found, so this is the accuracy lever. Check term accuracy in the alpha.
+- **Key terms for dictation** (decided 2026-11-24): each Topic has a short list of finance terms (for example D&A, PP&E, WACC, NOPAT, IRR, MOIC), and dictation sends it to Deepgram Nova-3's keyterm prompting, which accepts up to about 100 terms per request. Mixed review sends a combined list. Keep each list focused, since long lists may raise errors. Draft the lists from the Question Bank. No speech-to-text service specialized for finance technicals was found, so this is the accuracy lever. Check term accuracy in the alpha.
 
 #### Research and demos (decided 2026-11-24)
 
@@ -134,27 +257,39 @@ Principle: keep LearnHarness's learning flow and agents. Topics only organize an
   - Demos are illustrations. Their numbers are model-written, not code-verified, so they are never used for grading, and three-statement flows always use the Statement Flow (ADR 0003), not a demo.
   - Security: demo code is model-written and runs in the student's browser, so it must run in an isolated, cross-origin sandbox with no access to the session, cookies, or the app. LearnHarness also checks demos with a server-side browser helper; that must be confined on the per-student server, and its cost counted.
 
-#### Guards that keep LearnHarness's method (decided 2026-11-24)
+#### Guards that keep LearnHarness's method (decided 2026-11-24, rechecked for cards 2026-11-27)
 
-Checked against `docs/teaching-methodology.md`, the probe doctrine, and the practice doctrine. Each guard stops an Acumen change from quietly breaking a doctrine rule.
+Checked against `docs/teaching-methodology.md`, the probe doctrine, and the practice doctrine (`src/agent/prompts/practice/10-doctrine.md`). Each guard stops an Acumen change from quietly breaking a doctrine rule. Each one was rechecked for the card format on 2026-11-27.
 
-1. **A Topic limits the goal, not the lesson tree.** The theory says never build on anything not yet held (§5–6). If DCF needs accounting the student doesn't hold, the Teacher teaches it, even though it's another Topic.
-2. **The Practice Record picks targets, never what counts as demonstrated.** It decides which Ideas come up (due misses, least-recently-active first). Within a session, every Idea still starts undemonstrated, as the practice doctrine requires ("what the session has not shown, assume undemonstrated").
-3. **Bank questions are starting points, not scripts.** The bank supplies the target, model answer, and common wrong answers. The Practitioner may use a bank question's wording once. Retests and returning Ideas always get a fresh surface ("never re-ask in the same surface"). A problem never announces its target, and the Practitioner still solves and shortcut-checks every problem before posing it, even with a bank model answer.
-4. **Practice before Learn uses the outside-problem path.** Untaught bank material is handled the way the doctrine handles a problem from outside: solve it, map the propositions it needs, then hints, verdict, and retest. Misconceptions get only surgical nudges, never a re-teach, and go to **Learn these**. The Practitioner never teaches a Topic because the graph is empty.
-5. **The Recap follows the doctrine's miss types, and the Statement Flow keeps the step rhythm.** The Recap routes each miss type as listed above, and Solid is never inflated. In Learn, the Statement Flow shows one Accounting Event per reasoning step, with a check after each, never a whole Scenario followed by one check (§10.3).
-6. **The Practitioner also sees only taught propositions.** The Curriculum Graph filter applies to Practice's graph reads as well as the Prober's. Untaught curriculum propositions enter Practice only through the bank, the pasted-question match, and guard 4.
+1. **A Topic limits the goal, not the lesson tree.** The theory says never build on anything not yet held (§5–6). If DCF needs accounting the student doesn't hold, the Teacher teaches it, even though it's another Topic. For cards, Learn this opens Learn in the card's Topic, and the Teacher still teaches prerequisites from other Topics.
+2. **The Practice Record picks cards, never what counts as demonstrated.** The deck decides which cards come up. The tutor grades each answer on that answer alone. A returning card starts undemonstrated, as the practice doctrine requires ("what the session has not shown, assume undemonstrated"), and a Subtopic's label never changes a verdict.
+3. **A bank question is the card's surface, and returns get a fresh one.** The card shows the bank question as written. A returning Idea gets a different bank question on the same Idea when one exists (owner follow-up 4). An Idea with only one question repeats it, a day or more later, when the question is no longer active in the student's mind. The one retry right after a hint is the owner's deliberate exception to "never re-ask in the same surface". The tutor still solves and shortcut-checks every card before grading it, even with a bank model answer, because bank answers carry CHECK notes. No card announces its target, because no card shows its Ideas.
+4. **Practice before Learn uses the outside-problem path.** Every bank question can appear in a deck, taught or not. The tutor grades the answer, gives hints and names a misconception in one line. Chat on a flipped card stays surgical and points to Learn this for a re-teach. The tutor never teaches a Topic because the graph is empty.
+5. **Every answer records its miss class, and the Statement Flow keeps the step rhythm.** The structural misses become the card's misconception line. Returns treat every miss alike (owner's spec), and the round summary lists only what the session's answers showed. In Learn, the Statement Flow shows one Accounting Event per reasoning step, with a check after each, never a whole Scenario followed by one check (§10.3). In Practice, it appears only on a flipped card.
+6. **The Practitioner also sees only taught propositions.** The Curriculum Graph filter applies to Practice's graph reads as well as the Prober's. A card's Ideas reach the tutor with the card, as the bank path did. Untaught curriculum propositions enter Practice only through cards and guard 4.
 
-#### End session (launch, decided 2026-11-24)
+**Doctrine rules the card format changes** (owner's spec, 2026-11-27). They are listed so that the Practitioner's instructions change on purpose:
 
-- Every Learn and Practice session has an **End session** button. In Practice, it makes the Practitioner run any remaining retests the student agrees to, then write the Recap. In Learn, it ends the session cleanly.
-- Why at launch: the Recap tool is the only writer of the Practice Record. A Practice session that ends without a Recap leaves no record, so its misses never come back.
-- **Auto-Recap** (decided 2026-11-24): a Practice session that is left or goes idle without End session still gets a Recap, written in the background with no retests. Misses that were never retested are recorded as missed, so they come back in later Practice. The per-student server must write any pending Recap before it stops for idleness. It costs one extra model call per abandoned session.
-- **Open:** how long a Practice session must be idle before the auto-Recap runs.
+- **The reveal.** The doctrine never reveals the correction after a failed attempt. A card shows the model answer after the second wrong try.
+- **The same surface.** A card allows one retry, right after a hint (guard 3).
+- **Closing retests.** The doctrine retests every miss before the session ends. Done for now can end a session at any time, and the daily returns are the retests.
+- **The hint ladder.** The doctrine's rungs R0 to R5, one per request, become three hints. The nudge covers R0 to R2. The first step covers R3 and R4. The worked example covers R5 on a problem with different numbers, so the card's own answer is still the student's to produce.
+- **Progression.** The doctrine stays on a problem while it still yields. A card ends when it is right, or after the second wrong try.
+- **What stays.** Interleaving: two cards on the same Idea never come back to back. Honest verdicts: a hint never turns a wrong answer right, and the tutor never softens a verdict.
+- The card-mode instructions are prompt text that shapes what the tutor says to students, so BUILD-PLAN D2 quotes them in its PR for owner review.
+
+#### End session and Done for now (decided 2026-11-24, revised 2026-11-27)
+
+- Every Learn session keeps its **End session** button, which ends the session cleanly.
+- In Practice, **Done for now** is the end button (owner answer 4 keeps it). It ends the session in code and shows the round summary.
+- Done for now waits for no model call, because every answer is already in the Practice Record. A repeated click, or the IB plugin being off, can't leave a session half ended. This is owner answer 3 ("Changing the recap"), and it resolves R1's End session flag from the trail audit.
+- With the IB plugin off there is no deck. End session then ends LearnHarness's Practice session at once, with no summary.
+- A session left open gets its round summary on the next Home open or session start (owner follow-up 3). There is no idle timer and no server stop hook. A2 removes A1's.
+- Removing the stop hook also removes the shutdown gap, the risk that Electron's SIGKILL 3 s after SIGTERM cuts off a Recap, and the hosted-mode concern about the hook.
 
 ### Second wave
 
-Readiness dashboard, interview-date study plan, and a "show my mistake" view (student answer beside the correct one). The dashboard and mistake view read the Practice Record.
+Readiness dashboard, interview-date study plan, and a "show my mistake" view (student answer beside the correct one). The dashboard and mistake view read the Practice Record. The whole-curriculum view moved to launch as the graph page (2026-11-27).
 
 ### Keep from LearnHarness
 
@@ -172,12 +307,28 @@ Done 2026-11-24 (ROADMAP step 5). Hiding uses hosted mode (`LH_HOSTED=1`): the U
 - Free-form "learn anything" sessions.
 - Notes import into the Knowledge Graph for students (decided 2026-11-24). We still use the import pipeline offline to build the Curriculum Graph.
 - Study Set uploads (decided 2026-11-24). With no uploads, the PDF reading tools (which read paths on the server) are cut too.
-- The Flashcards core plugin and spaced-review decks (decided 2026-11-24). Practice and the Practice Record replace them.
+- The Flashcards core plugin and spaced-review decks (decided 2026-11-24). Practice and the Practice Record replace them. Practice became a deck of cards of its own on 2026-11-27, and the old plugin stays deleted.
 - Drawing pad (unless it proves useful for three-statement sketches).
 
 ### Open
 
-- None. Dictation uses Deepgram, a paid service: the server holds the key and gives the browser a short-lived token. Add speech-to-text to the cost model.
+Practice as cards (2026-11-27). The build goes ahead on the working rules above. The owner confirms or changes each one:
+
+- The term **Subtopic**, and that students see Subtopics and never Ideas (root's call).
+- **Easy**, **Medium** and **Hard** on each Topic card as a way to narrow the deck (root's reading of answer 7).
+- The Subtopic label rules for Taught, Shaky, Holding and Solid.
+- The Level step that reads "easier ones come first while they're doing well".
+- Skipped cards as the second group in the deck order.
+- The tag "You used a hint on Tue", for a card that is back after a right answer that needed a hint.
+- **Another hint** on the retry side of a card, for the second and third hints.
+- The round summary's rules for Improved and To revisit.
+- The **Back to your card** link in a Learn session that Learn this opened.
+- Whether Home also shows the round summary of a session left open. Until decided, only that session shows it.
+- Whether a missed Idea also comes back later in the same session, as the doctrine's closing retests did. Until decided, it comes back the next day only, as the owner's spec says.
+
+How the Practitioner grades stale-risk items in Market knowledge and Technology banking is still open (see Topics).
+
+Dictation uses Deepgram, a paid service: the server holds the key and gives the browser a short-lived token. Add speech-to-text to the cost model.
 
 ## Inference
 
@@ -185,7 +336,7 @@ Done 2026-11-24 (ROADMAP step 5). Hiding uses hosted mode (`LH_HOSTED=1`): the U
 - **Live sessions:** a cheap model. Shortlist: Claude Haiku 5.5, DeepSeek V4.1 Flash, MiniMax M3.1 Flash or Xiaomi MiMo v2.6 Flash. Choose with the question-bank test (below), not by price alone.
 - **No mock-interview feature** (decided 2026-11-16). No live traffic needs a Sonnet- or Opus-class model.
 - **Content generation:** one-time run with Opus 5.5 or Sonnet 5.5 through the Batch API (about $10–20 for 1,000 questions). Generate an explanation, a grading rubric, the common wrong answers, and follow-up questions for each question. A banker reviews the result.
-- **Numeric grading:** deterministic code, not a model.
+- **Numeric grading:** deterministic code, not a model. The model only quotes the student's final number, and code checks and grades the quote (2026-11-27).
 - **Classification cascade (JEV or similar):** not at launch. Test it on mistake classification after there are real student answers.
 
 ### Cost model (modeled, not measured)
@@ -213,7 +364,7 @@ Do not use copied content from BIWS, WSO, Vault, or M&I. The bank's starting tex
 
 - **Source:** the IB Vine flashcard export (2,143 cards with Question, Tags and Answer). Each card has exactly one category tag, which maps to one Topic; 1,877 cards fall in the nine Topics, and 266 are left out.
 - **Where it lives:** a separate private content repo, `chriscjun-prog/acumen-content` (on GitHub since 2026-11-24; local checkout at `Acumen AI/content`). It is never bundled in this app's source. The content server (ROADMAP step 21) serves it later.
-- **Item format:** one JSON object per question, one JSONL file per Topic (`bank/<topic>.jsonl`). Fields: `id` (permanent, Topic prefix plus number, for example `acc-0003`), `topic`, `level` (basic or advanced), `kind` (conceptual, numeric or walkthrough), `question`, `modelAnswer`, `rubric` (points, each required or optional), `commonWrongAnswers` (answer and why), `numeric` (labeled values with unit and tolerance, so code can check them; null for non-numeric items), `ideas` (Curriculum Graph proposition IDs; an empty placeholder until the graph exists), `source` (guide card number, fundamentals flag, firms that reportedly asked it, interview round) and `review` (status draft, approved or needs-fix; the fields a model drafted; reviewer; notes). The content repo's README has the full shape.
+- **Item format:** one JSON object per question, one JSONL file per Topic (`bank/<topic>.jsonl`). Fields: `id` (permanent, Topic prefix plus number, for example `acc-0003`), `topic`, `level` (easy, medium or hard since 2026-11-27; see Levels), `kind` (conceptual, numeric or walkthrough), `question`, `modelAnswer`, `rubric` (points, each required or optional), `commonWrongAnswers` (answer and why), `numeric` (labeled values with unit and tolerance, so code can check them; null for non-numeric items), `ideas` (one or more Curriculum Graph Idea IDs, filled in by the curriculum pass below), `source` (guide card number, fundamentals flag, firms that reportedly asked it, interview round) and `review` (status draft, approved or needs-fix; the fields a model drafted; reviewer; notes). The content repo's README has the full shape.
 - **Conversion:**
   1. A script converts the guide mechanically: question and answer copied as-is, Topic from the category tag, level from Basic/Advanced, source from the interview tags. Rerunning it keeps existing items untouched.
   2. A model pass drafts only the missing fields (kind, rubric, common wrong answers, numeric answers), records them in `review.drafted`, re-derives the numbers, and writes a note when the guide's answer looks wrong (`CHECK`) or depends on current data (`STALE RISK`).
@@ -221,6 +372,7 @@ Do not use copied content from BIWS, WSO, Vault, or M&I. The bank's starting tex
   4. A reviewer with banking experience checks every item before it is approved.
 - **First batch** (2026-11-24): 45 items, 5 per Topic, drafted in a Claude Code session. Status: the owner looked it over and approved the approach on 2026-11-24; banker review of each item is still needed.
 - **Full drafting pass** (2026-11-24): the other 1,832 items were drafted in a Claude Code session rather than through the Batch API (the owner chose this; no API key needed). The same rules and examples were used, and every chunk passed the format checker. All 1,877 items now have drafted fields: 1,299 conceptual, 223 walkthrough, 355 numeric. 493 items have a CHECK note and 106 a STALE RISK note, listed in the content repo's `bank/review-flags.md`. `scripts/draft_batch.py` (Batch API) stays available for future reruns. Banker review of every item is still needed.
+- **Curriculum pass** (2026-11-27, BUILD-PLAN CG1): builds the Ideas, Subtopics and prerequisite edges from the bank, tags every item with its Ideas, and re-levels every item by the Easy, Medium and Hard rubric. Banker review covers the new tags and Levels with the rest of each item.
 
 ## Pricing: **Open**, starting points to test
 

@@ -1,0 +1,16 @@
+{
+  "taxRate": 0.25,
+  "events": [
+    { "event": "depreciation", "amount": 10, "year": 1 },
+    { "event": "interest-expense", "amount": 10, "year": 1 },
+    { "event": "stock-based-compensation", "amount": 10, "year": 1 },
+    { "event": "revenue-on-credit", "amount": 10, "year": 1 },
+    { "event": "receivable-collected", "amount": 10, "year": 1 },
+    { "event": "inventory-purchased", "amount": 10, "year": 1 },
+    { "event": "capex", "amount": 10, "year": 1 },
+    { "event": "debt-issued", "amount": 10, "year": 1 },
+    { "event": "debt-repaid", "amount": 10, "year": 1 },
+    { "event": "equity-issued", "amount": 10, "year": 1 },
+    { "event": "dividends-paid", "amount": 10, "year": 1 }
+  ]
+}

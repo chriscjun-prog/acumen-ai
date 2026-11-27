@@ -1,0 +1,1 @@
+{ "taxRate": 0.25, "events": [{ "event": "depreciation", "amount": 10, "year": 1 }] }

@@ -130,9 +130,11 @@ export function ChainTableBody({
 	keyboardActive = true,
 	sourceInventoryPending = false,
 	pickerChrome = false,
+	hideEmptySources = false,
 }: {
 	sourceInventoryPending?: boolean;
 	pickerChrome?: boolean;
+	hideEmptySources?: boolean;
 	keyboardActive?: boolean;
 	directory?: SourceDirectory;
 	onOrganizationChange?: OrganizationChange;
@@ -238,7 +240,7 @@ export function ChainTableBody({
 		// Session kinds must arrive before provenance-only source rows can render.
 		if (sourceInventoryPending) return [];
 		const map = new Map<string, ClusterGroup>();
-		for (const source of directory?.sources ?? []) {
+		for (const source of hideEmptySources ? [] : directory?.sources ?? []) {
 			if (searching && !matchesSource(source.id)) continue;
 			map.set(source.id, { key: source.id, birth: source.id, label: source.label,
 				kind: source.kind === "missing" ? null : source.kind, chains: [], nodeIds: [], newestCreatedAt: "" });
@@ -294,7 +296,7 @@ export function ChainTableBody({
 			);
 		}
 		return list;
-	}, [visibleChains, byId, sessions, fileSources, sort, directory, sourceRecords, searching, matchesSource, sourceInventoryPending]);
+	}, [visibleChains, byId, sessions, fileSources, sort, directory, sourceRecords, searching, matchesSource, sourceInventoryPending, hideEmptySources]);
 
 	// The derived shape under the floating bar (the agents' ACTUAL input).
 	const derived = useMemo(() => {
@@ -684,8 +686,10 @@ export function ChainTableOverlay({
 	keyboardActive = true,
 	registerInteraction = true,
 	pickerChrome = false,
+	hideEmptySources = false,
 }: {
 	open: boolean;
+	hideEmptySources?: boolean;
 	/** Host knowledge picker has clearance, but no sidebar-reopen action. */
 	pickerChrome?: boolean;
 	/** A host knowledge picker registers once through its pane or modal shell. */
@@ -823,6 +827,7 @@ export function ChainTableOverlay({
 				{directoryFailure && <p role="alert" className="px-3 py-1 text-xs text-error">{directoryFailure}</p>}
 				<ChainTableBody
 					pickerChrome={pickerChrome}
+					hideEmptySources={hideEmptySources}
 					keyboardActive={keyboardActive && !deleteOpen}
 					directory={directory}
 					onOrganizationChange={directory ? changeOrganization : undefined}
