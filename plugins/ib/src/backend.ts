@@ -25,6 +25,8 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 		// With a bank, Practice is a deck of cards: code poses each card and the Practitioner grades.
 		ctx.registerProblemType(cardProblemType);
 		ctx.registerPracticeDeck(cardDeck(deck, bank));
+		// Read the whole record once now, so the day's first card pays only for what was appended since.
+		setTimeout(() => { try { record.read(); } catch (error) { console.warn("[ib] Practice Record:", error); } }, 0).unref();
 		ctx.registerInstructions({ agents: ["practice"], text: CARD_INSTRUCTIONS });
 		const grading = { record, learning: ctx.learning, pluginId: ctx.manifest.id };
 		ctx.registerTools({ agents: ["practice"], create: context => {
