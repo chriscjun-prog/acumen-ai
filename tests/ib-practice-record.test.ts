@@ -17,7 +17,7 @@ after(() => { for (const dir of scratchDirs) fs.rmSync(dir, { recursive: true, f
 
 const right = (id: string, card: string, day = "2026-11-27"): AnswerRow =>
 	({ id, session: "chat_a", card: card as CardId, ideas: ["n_a" as IdeaId], topic: accounting, day: day as IsoDate, result: "right", hints: 0 });
-const missed = (id: string, card: string): AnswerRow =>
+const missed = (id: string, card: string): Extract<AnswerRow, { result: "missed" }> =>
 	({ id, session: "chat_a", card: card as CardId, ideas: ["n_a" as IdeaId], topic: accounting, day: "2026-11-27" as IsoDate, result: "missed", hints: 1, missClass: "execution", missedIdeas: [] });
 const ownCard = (id: string, question: string): OwnCard =>
 	({ id: id as CardId, session: "chat_a", day: "2026-11-27" as IsoDate, topic: accounting, level: "basic" as LevelId, question, ideas: [labelIdea(question)] });

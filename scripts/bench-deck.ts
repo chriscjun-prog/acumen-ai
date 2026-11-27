@@ -48,7 +48,6 @@ for (let n = 0; n < 10; n++) {
 const taught = new Map(Array.from({ length: 150 }, () => [`n_${Math.floor(random() * IDEAS)}` as IdeaId, addDays(start, Math.floor(random() * DAYS))]));
 const base: Omit<DeckInput, "scope"> = { cards, answers, curriculum: { subtopics: [], ideas: [] }, levels, taught, session: "chat_today", today };
 
-// CPU time beside wall time: on a loaded machine the gap is time spent waiting for a core, not work.
 const time = (run: () => unknown, n = calls) => Array.from({ length: n }, () => {
 	const cpu = process.cpuUsage(), wall = performance.now();
 	run();

@@ -14,7 +14,6 @@ const topics = JSON.parse(fs.readFileSync(path.resolve(here, "../../../../conten
 export const EARLIER_SESSION = "chat_deck_earlier";
 const [taxShield, accrual, , , freeCashFlow] = UNTAUGHT.map((p) => p.id);
 const workingCapital = TAUGHT[2].id;
-// File order is the reverse of the order deck-next must serve them in.
 export const CARDS = [
 	{ id: "acc-9004", ideas: [freeCashFlow], role: "unseen" },
 	{ id: "acc-9003", ideas: [workingCapital], role: "taught in Learn, never practiced" },
@@ -29,7 +28,6 @@ export const localDay = (offset = 0) => {
 	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-/** One Practice Record line, in the record's format (plugins/ib/src/practice-record.ts). */
 export const answerLine = (id, session, card, result, day) => {
 	const fields = { id, session, card: card.id, ideas: card.ideas, topic: "accounting", day };
 	const answer = result === "missed" ? { ...fields, result, hints: 1, missClass: "execution", missedIdeas: [] } : { ...fields, result, hints: 0 };

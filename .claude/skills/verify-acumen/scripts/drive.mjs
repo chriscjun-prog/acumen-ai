@@ -1394,9 +1394,6 @@ const features = {
 		t.ok(true, "Mod+G from a session returns to the graph at /");
 	},
 
-	// deck-next on a --seed deck instance. No card screen or answer writer exists
-	// yet (BUILD-PLAN D2), so after each call the drive appends the answer row
-	// itself, in the record's line format, as D2's grading tool will.
 	async "deck-next"(ctx, t) {
 		const { page, dataDir } = ctx;
 		const record = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
@@ -1417,6 +1414,7 @@ const features = {
 			["acc-9004", { group: "unseen" }, "then an unseen card"],
 		];
 		const session = "chat_deck_live";
+		const writeRowAsTheGradingToolWill = (index, served) => fs.appendFileSync(record, answerLine(`${session}:${index + 1}`, session, served, "right", localDay(0)));
 		const log = [];
 		for (const [index, [id, reason, what]] of expected.entries()) {
 			const res = await call({ session, scope: { kind: "topic", topic: "accounting" } });
@@ -1424,7 +1422,7 @@ const features = {
 			log.push(res);
 			t.ok(res.status === 200 && next?.card.id === id && isDeepStrictEqual(next.reason, reason), `${what}: ${JSON.stringify(res.body)}`);
 			if (!next) break;
-			fs.appendFileSync(record, answerLine(`${session}:${index + 1}`, session, next.card, "right", localDay(0)));
+			writeRowAsTheGradingToolWill(index, next.card);
 		}
 		const refused = await call({ session, scope: { kind: "topic", topic: "poetry" } });
 		log.push(refused);

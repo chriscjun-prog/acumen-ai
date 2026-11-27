@@ -6,7 +6,7 @@ The IB plugin's `deck-next` call returns the next card for a Practice session in
 
 `launch.sh --seed deck` runs the curriculum seed, then `scripts/seed-deck.mjs` on the instance:
 
-- `content/bank/` in the instance holds five synthetic Accounting cards (never real bank text), and `LH_CONTENT_DIR` points there. The file lists them in the reverse of the order they must be served.
+- `content/bank/` in the instance holds five synthetic Accounting cards (never real bank text), and `LH_CONTENT_DIR` points there. The file lists the four served cards in reverse order, so deck order alone would serve them wrong, and puts the missed `acc-9001` before its other question `acc-9005`.
 - `data/core-plugin-data/ib/practice-record.jsonl` holds two rows from yesterday in `chat_deck_earlier`: `acc-9001` missed on the tax shield Idea, and `acc-9002` skipped.
 - `acc-9003` carries Working capital, which the golden teach session taught (`seed-curriculum.mjs`), and no row. `acc-9005` is a second question on the tax shield Idea. `acc-9004` is unseen.
 

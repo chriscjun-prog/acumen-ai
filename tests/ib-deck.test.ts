@@ -75,7 +75,6 @@ describe("when an Idea comes back", () => {
 });
 
 describe("which card comes next", () => {
-	// One card per group: each case drops the cards of the groups before it.
 	const groups = {
 		due: card("c-due", ["n_due"]),
 		skipped: card("c-skip", ["n_skip"]),
@@ -95,8 +94,8 @@ describe("which card comes next", () => {
 	const order = Object.keys(groups) as Array<keyof typeof groups>;
 	order.forEach((group, index) => {
 		it(`${index + 1}. ${group}`, () => {
-			const cards = order.slice(index).map(g => groups[g]);
-			assert.deepEqual(next(input(cards, history, { taught })), { card: groups[group].id, group });
+			const fromThisGroupOn = order.slice(index).map(g => groups[g]);
+			assert.deepEqual(next(input(fromThisGroupOn, history, { taught })), { card: groups[group].id, group });
 		});
 	});
 

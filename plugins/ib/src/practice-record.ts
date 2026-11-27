@@ -167,10 +167,6 @@ export function answersFromRecaps(recaps: readonly Recap[]): AnswerRow[] {
 	}));
 }
 
-// Version 1: one Recap per session, written by `write_recap` until the round
-// summary replaces it (BUILD-PLAN D3b). The deck reads it only through
-// `readRecord`'s conversion.
-
 export type RecapIdeaRef =
 	| { readonly kind: "proposition"; readonly id: string }
 	| { readonly kind: "label"; readonly text: string };

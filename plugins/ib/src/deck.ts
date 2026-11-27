@@ -5,13 +5,11 @@ import type { LevelId, TopicId } from "./topics.ts";
 /** A Subtopic's permanent ID in the Curriculum Graph. */
 export type SubtopicId = string & { readonly __brand: "SubtopicId" };
 
-/** What the deck reads from the Curriculum Graph. CG2 parses the content repo's curriculum file into this shape. */
 export interface Curriculum {
 	/** In display order. */
 	readonly subtopics: readonly { readonly id: SubtopicId }[];
 	readonly ideas: readonly { readonly id: IdeaId; readonly subtopic: SubtopicId }[];
 }
-/** Until CG2 loads the Curriculum Graph. */
 export const NO_CURRICULUM: Curriculum = { subtopics: [], ideas: [] };
 
 export interface DeckCard {
@@ -60,7 +58,6 @@ export const stateOf = (states: IdeaStates, idea: IdeaId): IdeaState => states.g
 type MissRow = Extract<AnswerRow, { result: "missed" | "hinted" }>;
 const NONE: readonly IdeaId[] = [];
 
-/** The Ideas a row brings back: the ones the miss was on, or all of the card's when the tutor named none. */
 function missedOn(row: AnswerRow): readonly IdeaId[] {
 	if (row.result !== "missed" && row.result !== "hinted") return NONE;
 	return row.missedIdeas.length ? row.missedIdeas : row.ideas;
@@ -153,7 +150,6 @@ function inScope(scope: DeckScope, curriculum: Curriculum): (card: DeckCard) => 
 	}
 }
 
-/** The session's Level, as an index into the Levels: it starts at the easiest, two right answers with no hints in a row move it up, and a miss moves it down. */
 function sessionLevel(rows: readonly AnswerRow[], top: number): number {
 	let level = 0, streak = 0;
 	for (const row of rows) {
@@ -169,8 +165,7 @@ function sessionLevel(rows: readonly AnswerRow[], top: number): number {
 
 interface CardFacts {
 	last: AnswerRow;
-	/** The last day it was answered, not skipped. */
-	answered: IsoDate | null;
+	lastAnswered: IsoDate | null;
 	inSession: AnswerRow | null;
 }
 
@@ -181,15 +176,14 @@ function cardFacts(answers: readonly AnswerRow[], session: string): { facts: Map
 		if (here) sessionRows.push(row);
 		if (!row.card) continue;
 		let fact = facts.get(row.card);
-		if (!fact) facts.set(row.card, fact = { last: row, answered: null, inSession: null });
+		if (!fact) facts.set(row.card, fact = { last: row, lastAnswered: null, inSession: null });
 		fact.last = row;
-		if (row.result !== "skipped") fact.answered = row.day;
+		if (row.result !== "skipped") fact.lastAnswered = row.day;
 		if (here) fact.inSession = row;
 	}
 	return { facts, sessionRows };
 }
 
-/** Orders days as numbers: 2026-11-27 is 20261127. */
 const dayKey = (day: IsoDate) => Number(day.slice(0, 4) + day.slice(5, 7) + day.slice(8, 10));
 interface Picked { readonly reason: CardReason; readonly rank: readonly number[] }
 type Group = (card: DeckCard) => Picked | null;
@@ -248,9 +242,9 @@ export function nextCard(input: DeckInput): NextCard | null {
 		if (state.kind === "clear" && state.misses > state.clean && state.lastDay < today) weakest.set(idea, { reason: { group: "weakest", idea }, rank: [state.clean - state.misses, dayKey(state.lastDay)] });
 	}
 
+	const isMissedCardWithAnotherOnItsIdea = (card: DeckCard, pick: { cause: ReturnCause; carriers: number }) => pick.cause.card === card.id && pick.carriers > 1;
 	const groups: readonly Group[] = [
-		// A different question on a due Idea when one exists, otherwise the same card.
-		card => bestIdea(card, due, pick => pick.cause.card === card.id && pick.carriers > 1),
+		card => bestIdea(card, due, pick => isMissedCardWithAnotherOnItsIdea(card, pick)),
 		card => {
 			const last = facts.get(card.id)?.last;
 			return last?.result === "skipped" && last.session !== session ? { reason: { group: "skipped", day: last.day }, rank: [dayKey(last.day)] } : null;
@@ -261,8 +255,8 @@ export function nextCard(input: DeckInput): NextCard | null {
 		card => {
 			let weakness = 0;
 			for (const idea of card.ideas) { const state = states.get(idea); if (state) weakness = Math.max(weakness, state.misses - state.clean); }
-			const answered = facts.get(card.id)?.answered;
-			return { reason: { group: "review" }, rank: [-weakness, answered ? dayKey(answered) : 0] };
+			const lastAnswered = facts.get(card.id)?.lastAnswered;
+			return { reason: { group: "review" }, rank: [-weakness, lastAnswered ? dayKey(lastAnswered) : 0] };
 		},
 	];
 	const choose = (eligible: readonly DeckCard[]): NextCard | null => {
@@ -281,9 +275,10 @@ export function nextCard(input: DeckInput): NextCard | null {
 		return null;
 	};
 	const notPrevious = (card: DeckCard) => card.id !== previous?.card;
-	const notSkippedHere = (card: DeckCard) => facts.get(card.id)?.inSession?.result !== "skipped" && notPrevious(card);
-	// When nothing fresh is left, give up the rules one at a time: no repeats, then interleaving, then skips waiting.
-	const fallbacks = [(card: DeckCard) => notSkippedHere(card) && !sameIdea(card), notSkippedHere, notPrevious, () => true];
+	const repeatsAllowed = (card: DeckCard) => facts.get(card.id)?.inSession?.result !== "skipped" && notPrevious(card) && !sameIdea(card);
+	const interleavingDropped = (card: DeckCard) => facts.get(card.id)?.inSession?.result !== "skipped" && notPrevious(card);
+	const skipsNoLongerWait = notPrevious;
+	const fallbacks = [repeatsAllowed, interleavingDropped, skipsNoLongerWait, () => true];
 	return choose(fresh) ?? fallbacks.reduce<NextCard | null>((found, eligible) => found ?? choose(cards.filter(eligible)), null);
 }
 
@@ -346,7 +341,7 @@ export function roundSummary(session: string, answers: readonly AnswerRow[], cur
 	return { improved, revisit: order.filter(id => returning.has(id) && !improved.includes(id)) };
 }
 
-/** Ideas Learn taught: propositions whose provenance names a Learn session, each with that session's last day. */
+/** Ideas Learn taught: propositions whose provenance names a Learn session, each with the last day a Learn session taught it. */
 export function taughtIdeas(
 	propositions: readonly { readonly id: string; readonly provenance: readonly { readonly chatId: string }[] }[],
 	learnDays: ReadonlyMap<string, IsoDate>,
