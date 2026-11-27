@@ -1,15 +1,18 @@
 import type { PluginBackendModule } from "learnharness-plugin-api";
 import { createAutoRecap } from "./auto-recap.ts";
 import { EMPTY_BANK, loadBank, type Bank } from "./bank.ts";
+import { BANK_INSTRUCTIONS, bankTools } from "./bank-tools.ts";
 import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
 import { RECAP_INSTRUCTIONS, recapTool } from "./recap.ts";
 
 export const activate: PluginBackendModule["activate"] = ctx => {
-	readBank(process.env.LH_CONTENT_DIR);
+	const bank = readBank(process.env.LH_CONTENT_DIR);
+	const hasBank = bank.items.length > 0;
 	ctx.registerInstructions({ agents: ["prober"], text: OFF_TOPIC_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["prober"], create: ({ chatId }) => [topicSwitchTool(ctx.learning, chatId)] });
 	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS });
-	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context)] });
+	if (hasBank) ctx.registerInstructions({ agents: ["practice"], text: BANK_INSTRUCTIONS });
+	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context), ...(hasBank ? bankTools(ctx, bank, context) : [])] });
 	const autoRecap = createAutoRecap(ctx);
 	ctx.events.on(event => autoRecap.observe(event));
 	ctx.cleanup(() => autoRecap.dispose());

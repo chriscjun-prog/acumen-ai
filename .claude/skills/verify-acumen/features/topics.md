@@ -4,7 +4,7 @@ Home shows one card per Topic from `content/topics.json`, in that file's order, 
 
 ## Sub-features
 
-- `topics-cards`: nine cards in `content/topics.json` order with its labels, each with Learn and Practice. Free for all has Practice only.
+- `topics-cards`: nine cards in `content/topics.json` order with its labels, each with Learn, Practice and Pick ideas. Free for all has Practice only.
 - `topics-keyboard`: Tab walks the card controls in order (Learn, then Practice, per card), and Enter activates the focused one.
 - `topics-narrow`: at 700px wide with the sidebar open, each card becomes a row and no card clips its buttons. The layout follows the dock's width, not the viewport's.
 - `topics-practice`: Practice on the Accounting card opens a Practice session. The script's problem renders. The chat file has `"topic": "accounting"`, `"kind": "practice"` and the title `Accounting`. The sidebar shows the row under **Accounting**, and the seeded sessions under **Other sessions** below it.
