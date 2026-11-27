@@ -115,6 +115,17 @@ test("native backend path/require, fresh activations, reverse cleanup, stale cal
 	old.events.emit("late-again"); assert.equal(f.notifications.length, 1);
 });
 
+test("an operation that throws an error with status 400 answers 400, and any other throw stays a server error", async t => {
+	const f = fixture(t);
+	f.plugin("example", {}, `exports.activate = ctx => {
+		ctx.handle('bad', () => { throw Object.assign(new Error('scope.topic: unknown topic'), { status: 400 }); });
+		ctx.handle('broken', () => { throw Object.assign(new Error('disk full'), { status: 503 }); });
+	};`);
+	await f.host.initialize(); await f.host.setEnabled("example", true);
+	await assert.rejects(f.host.call("example", "bad"), e => status(400)(e) && (e as Error).message === "scope.topic: unknown topic");
+	await assert.rejects(f.host.call("example", "broken"), e => !isPluginHostError(e) && (e as Error).message === "disk full");
+});
+
 test("activation failure tears down registered resources and exposes a diagnostic", async t => {
 	const f = fixture(t);
 	f.plugin("example", {}, `exports.activate = ctx => {

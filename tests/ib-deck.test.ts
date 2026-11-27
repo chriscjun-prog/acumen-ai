@@ -122,6 +122,15 @@ describe("which card comes next", () => {
 		assert.deepEqual(next(input([card("c-1", ["n_a"])], rows)), { card: "c-1", group: "due" });
 	});
 
+	it("serves a due Idea on another bank question before the student's own card, even one nearer the Level", () => {
+		const own = { ...card("own-1", ["n_a"]), own: true };
+		const missedOnBank = [answer("c-1", ["n_a"], day(-1), "missed")];
+		assert.deepEqual(next(input([card("c-1", ["n_a"]), own, card("c-2", ["n_a"], "medium")], missedOnBank)), { card: "c-2", group: "due" });
+		const missedOnOwn = [answer("own-1", ["n_a"], day(-1), "missed")];
+		assert.deepEqual(next(input([own, card("c-2", ["n_a"], "medium")], missedOnOwn)), { card: "c-2", group: "due" });
+		assert.deepEqual(next(input([card("c-1", ["n_a"], "medium"), own], missedOnBank)), { card: "c-1", group: "due" });
+	});
+
 	it("never serves two cards on the same Idea back to back", () => {
 		const rows = [answer("c-1", ["n_a", "n_b"], TODAY, "right", { session: "chat_now" })];
 		assert.equal(next(input([card("c-1", ["n_a", "n_b"]), card("c-2", ["n_b"]), card("c-3", ["n_c"])], rows))?.card, "c-3");
@@ -316,6 +325,7 @@ describe("the deck-next call", () => {
 		[{ session: "chat_now", scope: { kind: "subtopics", subtopics: [] } }, /scope\.subtopics/],
 	];
 	for (const [request, message] of bad) {
-		it(`refuses ${JSON.stringify(request)}`, () => assert.throws(() => deckNext(host, bank, request), message));
+		it(`refuses ${JSON.stringify(request)} as a bad request`, () =>
+			assert.throws(() => deckNext(host, bank, request), (e: Error & { status?: number }) => message.test(e.message) && e.status === 400));
 	}
 });

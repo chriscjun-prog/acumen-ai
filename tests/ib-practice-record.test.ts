@@ -56,6 +56,14 @@ describe("the Practice Record file", () => {
 		assert.deepEqual(readRecord(dir).answers.map(r => r.id), ["chat_a:1", "chat_a:3"]);
 	});
 
+	it("starts a new line after a torn last line, so the next answer is kept", () => {
+		const dir = scratch();
+		appendRecord(dir, { answer: right("chat_a:1", "acc-0001") });
+		fs.appendFileSync(path.join(dir, RECORD_LOG_FILE), '{"answer":{"id":"chat_a:2"');
+		appendRecord(dir, { answer: right("chat_a:3", "acc-0003") });
+		assert.deepEqual(readRecord(dir).answers.map(r => r.id), ["chat_a:1", "chat_a:3"]);
+	});
+
 	it("throws on a line that is JSON but not an entry, naming the line", () => {
 		const dir = scratch();
 		appendRecord(dir, { answer: right("chat_a:1", "acc-0001") });
