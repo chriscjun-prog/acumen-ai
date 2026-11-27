@@ -355,7 +355,7 @@ function quotesFrom(modelAnswer: string): string[] {
 
 const MODEL_ANSWER_NEVER_STATES = [
 	"acc-0064", "eve-0044", "eve-0130", "lbo-0039", "lbo-0061", "mrg-0057", "mrg-0097", "mrg-0139", "mrg-0149", "mrg-0169",
-	"mrg-0177", "mrg-0178", "mrg-0194", "mrg-0226", "mrg-0237", "rst-0042", "rst-0044", "val-0232", "val-0265", "val-0329",
+	"mrg-0177", "mrg-0178", "mrg-0193", "mrg-0194", "mrg-0226", "mrg-0237", "rst-0042", "rst-0044", "val-0232", "val-0265", "val-0329",
 ];
 
 describe("the Question Bank", { skip: process.env.LH_CONTENT_DIR ? false : "set LH_CONTENT_DIR to the content checkout" }, () => {

@@ -107,7 +107,11 @@ const DOWN = String.raw`down|decreas(?:e|es|ed|ing)|declin(?:e|es|ed|ing)|fall(?
 const UP = String.raw`up|increas(?:e|es|ed|ing)|ris(?:e|es|ing)|rose|grow(?:s|ing)?|grew|higher|rais(?:e|es|ed|ing)|positive|plus|gains?\s+of|inflow\s+of|accretive|accretion\s+of`;
 const DIRECTION_BEFORE = new RegExp(String.raw`\b(?:(${DOWN})|(${UP}))(?:\s+(?:by|of))?(?:\s+(?!to\b|from\b)[a-z&'.-]+){0,3}?(?:\s+by)?\s*[~≈]?\s*$`);
 const DIRECTION_AFTER = /^\s*(?:(lower|less|smaller|(?:pre-?tax\s+)?loss(?:es)?|dilutive|decrease|decline|drop|fall|reduction)|(higher|more|greater|accretive|increase|rise|gain))\b(?!\s+(?:to|from)\b)/;
+const NEGATES_OR_BOUNDS_WHAT_FOLLOWS = /(?:\b(?:not|no|never|nor|under|over|below|above|beyond|exceeds?|than|least|most)|n't)\s+$/;
+const ASKED = /^\s*\?/;
 const NOT_AN_ANSWER = /n't\b|\?|\b(?:not|no|never|nor|cannot|wrong|incorrect|but|except|instead|rather|if|unless|under|over|below|above|exceed(?:s|ed|ing)?|beyond|too|at (?:least|most)|(?:less|more|greater|fewer|lower|higher|smaller|bigger|larger) than|or (?:more|less|higher|lower|above|below|greater|fewer))\b/;
+
+export const followsGuide = (answers: NumericAnswers) => answers.some(a => /\bper guide\b/i.test(a.label));
 
 export function labelScale(label: string): number | null {
 	for (const group of label.matchAll(/\(([^)]*)\)/g)) {
@@ -168,6 +172,7 @@ function quoted(flatMessage: string, numbers: readonly Written[], quote: string)
 		const number = inside[0]!;
 		const before = flatMessage.slice(s, number.at), after = flatMessage.slice(number.end, e);
 		if (NOT_AN_ANSWER.test(`${before} ${after}`)) return "not an answer";
+		if (NEGATES_OR_BOUNDS_WHAT_FOLLOWS.test(flatMessage.slice(0, s)) || ASKED.test(flatMessage.slice(e))) return "not an answer";
 		if (number.signed) return number;
 		const direction = DIRECTION_AFTER.exec(after) ?? DIRECTION_BEFORE.exec(before);
 		if (!direction) return number;
