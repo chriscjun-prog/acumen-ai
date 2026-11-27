@@ -1,0 +1,281 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+	NO_CURRICULUM, deckCards, ideaStates, nextCard, progress, roundSummary, stateOf, subtopicLabels, taughtIdeas,
+	type Curriculum, type DeckCard, type DeckInput, type DeckScope, type SubtopicId,
+} from "../plugins/ib/src/deck.ts";
+import type { AnswerRow, CardId, IdeaId, IsoDate } from "../plugins/ib/src/practice-record.ts";
+import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
+
+const accounting = "accounting" as TopicId, dcf = "dcf" as TopicId;
+const LEVELS = ["easy", "medium", "hard"] as LevelId[];
+const TODAY = "2026-11-27" as IsoDate;
+const day = (offset: number) => new Date(Date.parse(`${TODAY}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10) as IsoDate;
+
+type Result = AnswerRow["result"];
+let rowCount = 0;
+function answer(card: string | null, ideas: string[], on: IsoDate, result: Result, { session = "chat_old", missed = [] as string[], hints }: { session?: string; missed?: string[]; hints?: 0 | 1 | 2 | 3 } = {}): AnswerRow {
+	const fields = { id: `row-${rowCount++}`, session, card: card as CardId | null, ideas: ideas as IdeaId[], topic: accounting, day: on };
+	if (result === "right" || result === "skipped") return { ...fields, result, hints: 0 };
+	if (result === "hinted") return { ...fields, result, hints: hints === 2 || hints === 3 ? hints : 1, missClass: null, missedIdeas: missed as IdeaId[] };
+	return { ...fields, result, hints: hints ?? 1, missClass: "execution", missedIdeas: missed as IdeaId[] };
+}
+const card = (id: string, ideas: string[], level = "easy", topic = accounting): DeckCard =>
+	({ id: id as CardId, topic, level: level as LevelId, ideas: ideas as IdeaId[], own: false });
+const input = (cards: DeckCard[], answers: AnswerRow[], more: Partial<DeckInput> = {}): DeckInput => ({
+	scope: { kind: "topic", topic: accounting }, cards, answers, curriculum: NO_CURRICULUM, levels: LEVELS,
+	taught: new Map(), session: "chat_now", today: TODAY, ...more,
+});
+const next = (deck: DeckInput) => {
+	const chosen = nextCard(deck);
+	return chosen && { card: chosen.card.id as string, group: chosen.reason.group };
+};
+
+describe("when an Idea comes back", () => {
+	type Step = [offset: number, result: Result];
+	const cases: Array<[rule: string, steps: Step[], kind: "unseen" | "returning" | "clear", dueFrom?: number]> = [
+		["a miss brings it back from the next day", [[-1, "missed"]], "returning", 0],
+		["one right answer on a later day keeps it coming back each day", [[-2, "missed"], [-1, "right"]], "returning", 0],
+		["right with no hints on two later days clears it", [[-3, "missed"], [-2, "right"], [-1, "right"]], "clear"],
+		["a day without Practice keeps the run", [[-9, "missed"], [-8, "right"], [-2, "right"]], "clear"],
+		["a later miss starts it again", [[-4, "missed"], [-3, "right"], [-2, "right"], [-1, "missed"]], "returning", 0],
+		["a hinted right answer brings it back", [[-1, "hinted"]], "returning", 0],
+		["a hinted right answer breaks the run", [[-3, "missed"], [-2, "right"], [-1, "hinted"]], "returning", 0],
+		["a right answer the day of the miss is not a return", [[-1, "missed"], [-1, "right"], [0, "right"]], "returning", 1],
+		["two right answers on one day count as one day", [[-2, "missed"], [-1, "right"], [-1, "right"]], "returning", 0],
+		["a right answer the first time starts no returns", [[-1, "right"]], "clear"],
+		["a skip changes nothing", [[-1, "skipped"]], "unseen"],
+		["a skip neither breaks nor extends the run", [[-4, "missed"], [-3, "right"], [-2, "skipped"], [-1, "right"]], "clear"],
+	];
+	for (const [rule, steps, kind, dueFrom] of cases) {
+		it(rule, () => {
+			const state = stateOf(ideaStates(steps.map(([offset, result]) => answer("acc-1", ["n_x"], day(offset), result))), "n_x" as IdeaId);
+			assert.equal(state.kind, kind);
+			if (dueFrom !== undefined) assert.equal(state.kind === "returning" && state.dueFrom, day(dueFrom));
+		});
+	}
+
+	const multi: Array<[rule: string, row: AnswerRow, returning: string[]]> = [
+		["a miss counts for the Ideas the tutor names", answer("acc-1", ["n_x", "n_y"], day(-1), "missed", { missed: ["n_x"] }), ["n_x"]],
+		["a miss naming no Idea counts for all of the card's", answer("acc-1", ["n_x", "n_y"], day(-1), "missed"), ["n_x", "n_y"]],
+		["a hinted answer brings back the Ideas the hint was on", answer("acc-1", ["n_x", "n_y"], day(-1), "hinted", { missed: ["n_y"] }), ["n_y"]],
+	];
+	for (const [rule, row, returning] of multi) {
+		it(rule, () => {
+			const states = ideaStates([row]);
+			assert.deepEqual(["n_x", "n_y"].filter(i => stateOf(states, i as IdeaId).kind === "returning"), returning);
+			assert.deepEqual(["n_x", "n_y"].filter(i => stateOf(states, i as IdeaId).kind === "clear"), ["n_x", "n_y"].filter(i => !returning.includes(i)));
+		});
+	}
+});
+
+describe("which card comes next", () => {
+	// One card per group: each case drops the cards of the groups before it.
+	const groups = {
+		due: card("c-due", ["n_due"]),
+		skipped: card("c-skip", ["n_skip"]),
+		taught: card("c-taught", ["n_taught"]),
+		weakest: card("c-weak", ["n_weak"]),
+		unseen: card("c-unseen", ["n_unseen"]),
+		review: card("c-review", ["n_review"]),
+	};
+	const history = [
+		...[-10, -9, -8].map(d => answer("c-weak", ["n_weak"], day(d), "missed")),
+		answer("c-weak", ["n_weak"], day(-7), "right"), answer("c-weak", ["n_weak"], day(-6), "right"),
+		answer("c-review", ["n_review"], day(-5), "right"),
+		answer("c-due", ["n_due"], day(-1), "missed"),
+		answer("c-skip", ["n_skip"], day(-1), "skipped"),
+	];
+	const taught = new Map([["n_taught" as IdeaId, day(-1)]]);
+	const order = Object.keys(groups) as Array<keyof typeof groups>;
+	order.forEach((group, index) => {
+		it(`${index + 1}. ${group}`, () => {
+			const cards = order.slice(index).map(g => groups[g]);
+			assert.deepEqual(next(input(cards, history, { taught })), { card: groups[group].id, group });
+		});
+	});
+
+	it("an Idea taught again after it was practiced counts as just taught", () => {
+		const rows = [answer("c-taught", ["n_taught"], day(-3), "right")];
+		assert.equal(next(input([groups.taught], rows, { taught: new Map([["n_taught" as IdeaId, day(-1)]]) }))?.group, "taught");
+		assert.equal(next(input([groups.taught], rows, { taught: new Map([["n_taught" as IdeaId, day(-3)]]) }))?.group, "review");
+	});
+
+	it("a skipped card waits until the next session", () => {
+		const skip = answer("c-skip", ["n_skip"], TODAY, "skipped", { session: "chat_now" });
+		assert.equal(next(input([groups.skipped, groups.unseen], [skip]))?.card, "c-unseen");
+		assert.deepEqual(next(input([groups.skipped, groups.unseen], [skip], { session: "chat_next" })), { card: "c-skip", group: "skipped" });
+	});
+
+	it("an Idea answered today is not due again today", () => {
+		const rows = [answer("c-due", ["n_due"], day(-2), "missed"), answer("c-due", ["n_due"], TODAY, "right", { session: "chat_earlier" })];
+		assert.equal(next(input([groups.due, groups.unseen], rows))?.card, "c-unseen");
+	});
+
+	it("serves a different question on a due Idea when one exists, otherwise the same card", () => {
+		const rows = [answer("c-1", ["n_a"], day(-1), "missed")];
+		assert.deepEqual(next(input([card("c-1", ["n_a"]), card("c-2", ["n_a"])], rows)), { card: "c-2", group: "due" });
+		assert.deepEqual(next(input([card("c-1", ["n_a"])], rows)), { card: "c-1", group: "due" });
+	});
+
+	it("never serves two cards on the same Idea back to back", () => {
+		const rows = [answer("c-1", ["n_a", "n_b"], TODAY, "right", { session: "chat_now" })];
+		assert.equal(next(input([card("c-1", ["n_a", "n_b"]), card("c-2", ["n_b"]), card("c-3", ["n_c"])], rows))?.card, "c-3");
+	});
+
+	it("passes over a due card that shares an Idea with the card before it", () => {
+		const rows = [answer("c-1", ["n_a"], day(-1), "missed"), answer("c-2", ["n_a", "n_b"], TODAY, "missed", { session: "chat_now", missed: ["n_b"] })];
+		assert.deepEqual(next(input([card("c-1", ["n_a"]), card("c-2", ["n_a", "n_b"]), card("c-3", ["n_c"])], rows)), { card: "c-3", group: "unseen" });
+	});
+
+	it("never runs out: with every card served, it serves one again, but not the one just answered", () => {
+		const cards = [card("c-1", ["n_a"]), card("c-2", ["n_a"])];
+		const rows = [answer("c-1", ["n_a"], TODAY, "right", { session: "chat_now" }), answer("c-2", ["n_a"], TODAY, "right", { session: "chat_now" })];
+		assert.deepEqual(next(input(cards, rows)), { card: "c-1", group: "review" });
+		assert.deepEqual(next(input([card("c-1", ["n_a"])], rows.slice(0, 1))), { card: "c-1", group: "review" });
+	});
+
+	it("would rather break interleaving than serve again a card skipped this session", () => {
+		const rows = [answer("c-1", ["n_a"], TODAY, "skipped", { session: "chat_now" }), answer("c-3", ["n_b"], TODAY, "right", { session: "chat_now" })];
+		assert.deepEqual(next(input([card("c-1", ["n_a"]), card("c-2", ["n_b"]), card("c-3", ["n_b"])], rows)), { card: "c-2", group: "unseen" });
+	});
+
+	it("returns nothing when the scope holds no cards", () => {
+		assert.equal(nextCard(input([card("c-1", ["n_a"], "easy", dcf)], [])), null);
+	});
+});
+
+describe("the Level step", () => {
+	const unseen = [card("c-hard", ["n_1"], "hard"), card("c-medium", ["n_2"], "medium"), card("c-easy", ["n_3"], "easy")];
+	const played = (results: Result[]) => results.map((result, i) => answer(`p-${i}`, [`n_p${i}`], TODAY, result, { session: "chat_now" }));
+	const cases: Array<[rule: string, results: Result[], expected: string]> = [
+		["a session starts at Easy", [], "c-easy"],
+		["two right answers with no hints in a row move it up", ["right", "right"], "c-medium"],
+		["four move it up twice", ["right", "right", "right", "right"], "c-hard"],
+		["a miss moves it down", ["right", "right", "missed"], "c-easy"],
+		["a hinted answer breaks the streak", ["right", "hinted", "right"], "c-easy"],
+		["a skip does not break the streak", ["right", "skipped", "right"], "c-medium"],
+	];
+	for (const [rule, results, expected] of cases) {
+		it(rule, () => assert.equal(next(input(unseen, played(results)))?.card, expected));
+	}
+
+	it("at a Level with no card, the easier neighbour comes first", () => {
+		const cards = [card("c-hard", ["n_1"], "hard"), card("c-easy", ["n_3"], "easy")];
+		assert.equal(next(input(cards, played(["right", "right"])))?.card, "c-easy");
+	});
+
+	it("orders cards within a group, never across groups", () => {
+		const rows = [answer("c-hard", ["n_1"], day(-1), "missed")];
+		assert.deepEqual(next(input(unseen, rows)), { card: "c-hard", group: "due" });
+	});
+});
+
+describe("the deck's scope", () => {
+	const curriculum: Curriculum = {
+		subtopics: [{ id: "st_wc" as SubtopicId }, { id: "st_da" as SubtopicId }],
+		ideas: [{ id: "n_wc" as IdeaId, subtopic: "st_wc" as SubtopicId }, { id: "n_da" as IdeaId, subtopic: "st_da" as SubtopicId }],
+	};
+	const cards = [card("acc-easy", ["n_wc"], "easy"), card("acc-hard", ["n_da"], "hard"), card("dcf-1", ["n_da"], "easy", dcf)];
+	const cases: Array<[DeckScope, string[]]> = [
+		[{ kind: "topic", topic: accounting }, ["acc-easy", "acc-hard"]],
+		[{ kind: "level", topic: accounting, level: "hard" as LevelId }, ["acc-hard"]],
+		[{ kind: "subtopics", subtopics: ["st_da" as SubtopicId] }, ["acc-hard", "dcf-1"]],
+		[{ kind: "mixed" }, ["acc-easy", "acc-hard", "dcf-1"]],
+	];
+	for (const [scope, expected] of cases) {
+		it(`${scope.kind} holds ${expected.join(", ")}`, () => {
+			const served: string[] = [];
+			const rows: AnswerRow[] = [];
+			for (let i = 0; i < expected.length; i++) {
+				const chosen = nextCard(input(cards, rows, { scope, curriculum }))!;
+				served.push(chosen.card.id);
+				rows.push(answer(chosen.card.id, [...chosen.card.ideas], TODAY, "skipped", { session: "chat_now" }));
+			}
+			assert.deepEqual(served.toSorted(), expected);
+			assert.equal(progress({ scope, cards, answers: [], curriculum }).total, expected.length);
+		});
+	}
+});
+
+describe("the progress counts", () => {
+	const cards = [card("c-1", ["n_a"]), card("c-2", ["n_a"]), card("c-3", ["n_b"])];
+	const count = (rows: AnswerRow[]) => progress({ scope: { kind: "topic", topic: accounting }, cards, answers: rows, curriculum: NO_CURRICULUM });
+	const cases: Array<[rule: string, rows: AnswerRow[], expected: { answered: number; total: number; revisit: number }]> = [
+		["a Topic never practiced", [], { answered: 0, total: 3, revisit: 0 }],
+		["a skip adds nothing", [answer("c-1", ["n_a"], TODAY, "skipped")], { answered: 0, total: 3, revisit: 0 }],
+		["each card answered counts once", [answer("c-1", ["n_a"], day(-1), "right"), answer("c-1", ["n_a"], TODAY, "right"), answer("c-3", ["n_b"], TODAY, "right")], { answered: 2, total: 3, revisit: 0 }],
+		["to revisit counts returning Ideas, not cards", [answer("c-1", ["n_a"], TODAY, "missed"), answer("c-3", ["n_b"], TODAY, "right")], { answered: 2, total: 3, revisit: 1 }],
+		["a converted row with no card counts toward no card", [answer(null, ["n_a"], day(-3), "missed")], { answered: 0, total: 3, revisit: 1 }],
+	];
+	for (const [rule, rows, expected] of cases) it(rule, () => assert.deepEqual(count(rows), expected));
+
+	it("own cards count in their Topic", () => {
+		const own = { id: "own-1" as CardId, session: "chat_a", day: TODAY, topic: accounting, level: "easy" as LevelId, question: "Q?", ideas: ["n_a" as IdeaId] as [IdeaId] };
+		const deck = deckCards([{ id: "acc-1", topic: accounting, level: "easy" as LevelId, ideas: ["n_a"] }], [own]);
+		assert.deepEqual(deck.map(c => [c.id, c.own]), [["acc-1", false], ["own-1", true]]);
+		assert.equal(progress({ scope: { kind: "topic", topic: accounting }, cards: deck, answers: [], curriculum: NO_CURRICULUM }).total, 2);
+	});
+});
+
+describe("Subtopic labels", () => {
+	const curriculum: Curriculum = {
+		subtopics: [{ id: "st_1" as SubtopicId }],
+		ideas: [{ id: "n_1" as IdeaId, subtopic: "st_1" as SubtopicId }, { id: "n_2" as IdeaId, subtopic: "st_1" as SubtopicId }],
+	};
+	const both = (offset: number, result: Result) => answer("c", ["n_1", "n_2"], day(offset), result);
+	const cases: Array<[label: string, rows: AnswerRow[], taught: string[], expected: string | undefined]> = [
+		["gray: nothing taught or answered", [], [], undefined],
+		["gray: only skipped", [both(-1, "skipped")], [], undefined],
+		["Taught: Learn taught an Idea and no card is answered", [], ["n_1"], "taught"],
+		["Shaky: an Idea is coming back", [answer("c", ["n_1"], day(-1), "missed")], ["n_1"], "shaky"],
+		["Holding: answered, nothing coming back, not yet Solid", [both(-1, "right")], [], "holding"],
+		["Holding: one Idea never answered", [...[-2, -1].map(d => answer("c", ["n_1"], day(d), "right"))], [], "holding"],
+		["Solid: every Idea right on two different days, none coming back", [both(-2, "right"), both(-1, "right")], [], "solid"],
+		["Solid after a miss clears", [both(-4, "right"), both(-3, "missed"), both(-2, "right"), both(-1, "right")], [], "solid"],
+	];
+	for (const [label, rows, taught, expected] of cases) {
+		it(label, () => {
+			const taughtDays = new Map(taught.map(i => [i as IdeaId, day(-5)]));
+			assert.equal(subtopicLabels(curriculum, rows, taughtDays).get("st_1" as SubtopicId), expected);
+		});
+	}
+});
+
+describe("the round summary's lists", () => {
+	const S = (id: string) => id as SubtopicId;
+	const curriculum: Curriculum = {
+		subtopics: ["st_1", "st_2", "st_3"].map(id => ({ id: S(id) })),
+		ideas: [["n_1", "st_1"], ["n_2", "st_2"], ["n_3", "st_3"]].map(([id, subtopic]) => ({ id: id as IdeaId, subtopic: S(subtopic!) })),
+	};
+	const now = (cardId: string, ideas: string[], result: Result, missed: string[] = []) => answer(cardId, ideas, TODAY, result, { session: "chat_now", missed });
+	const cases: Array<[rule: string, rows: AnswerRow[], improved: string[], revisit: string[]]> = [
+		["one right card and one missed card on two Subtopics", [now("c-1", ["n_1"], "right"), now("c-2", ["n_2"], "missed")], ["st_1"], ["st_2"]],
+		["a hinted card on a Subtopic keeps it from improving", [now("c-1", ["n_1"], "right"), now("c-2", ["n_1"], "hinted")], [], ["st_1"]],
+		["only what this session answered", [answer("c-3", ["n_3"], day(-1), "missed"), now("c-1", ["n_1"], "right")], ["st_1"], []],
+		["a returning Idea answered right improved, and is not also to revisit", [answer("c-1", ["n_1"], day(-1), "missed"), now("c-2", ["n_1"], "right")], ["st_1"], []],
+		["a miss on one of a card's Ideas leaves its other Subtopic improving", [now("c-1", ["n_1", "n_2"], "missed", ["n_2"]), now("c-3", ["n_1"], "right")], ["st_1"], ["st_2"]],
+		["skips show nothing", [now("c-1", ["n_1"], "skipped")], [], []],
+	];
+	for (const [rule, rows, improved, revisit] of cases) {
+		it(rule, () => assert.deepEqual(roundSummary("chat_now", rows, curriculum), { improved, revisit }));
+	}
+
+	it("is as of the session's last answer, not later sessions", () => {
+		const rows = [now("c-1", ["n_1"], "missed"), answer("c-1", ["n_1"], day(1), "right", { session: "chat_later" }), answer("c-1", ["n_1"], day(2), "right", { session: "chat_later" })];
+		assert.deepEqual(roundSummary("chat_now", rows, curriculum), { improved: [], revisit: ["st_1"] });
+	});
+});
+
+describe("Ideas taught in Learn", () => {
+	it("counts provenance from Learn sessions only, with the last such day", () => {
+		const learn = new Map([["chat_learn1", day(-3)], ["chat_learn2", day(-1)]]);
+		const taught = taughtIdeas([
+			{ id: "n_1", provenance: [{ chatId: "src_curriculum" }, { chatId: "chat_learn1" }, { chatId: "chat_learn2" }] },
+			{ id: "n_2", provenance: [{ chatId: "src_curriculum" }] },
+			{ id: "n_3", provenance: [{ chatId: "chat_practice" }] },
+		], learn);
+		assert.deepEqual([...taught], [["n_1", day(-1)]]);
+	});
+});
+
