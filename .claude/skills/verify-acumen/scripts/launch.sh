@@ -10,8 +10,8 @@
 # --seed curriculum: golden plus a Curriculum Graph source (scripts/seed-curriculum.mjs).
 # --seed bank: golden plus a synthetic Question Bank (LH_CONTENT_DIR), a Practice Record
 #   with a due Idea, and two propositions taught in Accounting (scripts/seed-bank.mjs).
-# --seed deck: curriculum plus a synthetic bank (LH_CONTENT_DIR) and a Practice Record
-#   with a missed and a skipped card (scripts/seed-deck.mjs).
+# --seed deck: golden plus a synthetic curriculum and bank (LH_CONTENT_DIR), its Ideas delivered with one
+#   taught, and a Practice Record with a missed and a skipped card (scripts/seed-deck.mjs).
 # --seed content: golden, served with the content checkout in LH_CONTENT_DIR (which must be set),
 #   so server start loads its Curriculum Graph into the golden graph and the IB plugin loads its bank.
 set -euo pipefail

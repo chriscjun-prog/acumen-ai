@@ -2,7 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as z from "zod";
 import "./zod-messages.ts";
-import type { Curriculum, IdeaId } from "./curriculum.ts";
+import type { Curriculum } from "./curriculum.ts";
+import type { IdeaId } from "./practice-record.ts";
 import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
 export type NumericUnit = "$" | "%" | "x" | "years" | "none";

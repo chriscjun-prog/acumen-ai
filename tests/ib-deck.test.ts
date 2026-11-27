@@ -6,9 +6,10 @@ import { after, describe, it } from "node:test";
 import { deckNext, type DeckHost } from "../plugins/ib/src/backend.ts";
 import type { BankItem } from "../plugins/ib/src/bank.ts";
 import {
-	NO_CURRICULUM, deckCards, ideaStates, nextCard, progress, roundSummary, stateOf, subtopicLabels, taughtIdeas,
-	type Curriculum, type DeckCard, type DeckInput, type DeckScope, type SubtopicId,
+	deckCards, ideaStates, nextCard, progress, roundSummary, stateOf, subtopicLabels, taughtIdeas,
+	type DeckCard, type DeckCurriculum, type DeckInput, type DeckScope,
 } from "../plugins/ib/src/deck.ts";
+import { EMPTY_CURRICULUM, loadCurriculum, type SubtopicId } from "../plugins/ib/src/curriculum.ts";
 import { appendRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 
@@ -28,7 +29,7 @@ function answer(card: string | null, ideas: string[], on: IsoDate, result: Resul
 const card = (id: string, ideas: string[], level = "easy", topic = accounting): DeckCard =>
 	({ id: id as CardId, topic, level: level as LevelId, ideas: ideas as IdeaId[], own: false });
 const input = (cards: DeckCard[], answers: AnswerRow[], more: Partial<DeckInput> = {}): DeckInput => ({
-	scope: { kind: "topic", topic: accounting }, cards, answers, curriculum: NO_CURRICULUM, levels: LEVELS,
+	scope: { kind: "topic", topic: accounting }, cards, answers, curriculum: EMPTY_CURRICULUM, levels: LEVELS,
 	taught: new Map(), session: "chat_now", today: TODAY, ...more,
 });
 const next = (deck: DeckInput) => {
@@ -176,7 +177,7 @@ describe("the Level step", () => {
 });
 
 describe("the deck's scope", () => {
-	const curriculum: Curriculum = {
+	const curriculum: DeckCurriculum = {
 		subtopics: [{ id: "st_wc" as SubtopicId }, { id: "st_da" as SubtopicId }],
 		ideas: [{ id: "n_wc" as IdeaId, subtopic: "st_wc" as SubtopicId }, { id: "n_da" as IdeaId, subtopic: "st_da" as SubtopicId }],
 	};
@@ -204,7 +205,7 @@ describe("the deck's scope", () => {
 
 describe("the progress counts", () => {
 	const cards = [card("c-1", ["n_a"]), card("c-2", ["n_a"]), card("c-3", ["n_b"])];
-	const count = (rows: AnswerRow[]) => progress({ scope: { kind: "topic", topic: accounting }, cards, answers: rows, curriculum: NO_CURRICULUM });
+	const count = (rows: AnswerRow[]) => progress({ scope: { kind: "topic", topic: accounting }, cards, answers: rows, curriculum: EMPTY_CURRICULUM });
 	const cases: Array<[rule: string, rows: AnswerRow[], expected: { answered: number; total: number; revisit: number }]> = [
 		["a Topic never practiced", [], { answered: 0, total: 3, revisit: 0 }],
 		["a skip adds nothing", [answer("c-1", ["n_a"], TODAY, "skipped")], { answered: 0, total: 3, revisit: 0 }],
@@ -218,12 +219,12 @@ describe("the progress counts", () => {
 		const own = { id: "own-1" as CardId, session: "chat_a", day: TODAY, topic: accounting, level: "easy" as LevelId, question: "Q?", ideas: ["n_a" as IdeaId] as [IdeaId] };
 		const deck = deckCards([{ id: "acc-1", topic: accounting, level: "easy" as LevelId, ideas: ["n_a" as IdeaId] as [IdeaId] }], [own]);
 		assert.deepEqual(deck.map(c => [c.id, c.own]), [["acc-1", false], ["own-1", true]]);
-		assert.equal(progress({ scope: { kind: "topic", topic: accounting }, cards: deck, answers: [], curriculum: NO_CURRICULUM }).total, 2);
+		assert.equal(progress({ scope: { kind: "topic", topic: accounting }, cards: deck, answers: [], curriculum: EMPTY_CURRICULUM }).total, 2);
 	});
 });
 
 describe("Subtopic labels", () => {
-	const curriculum: Curriculum = {
+	const curriculum: DeckCurriculum = {
 		subtopics: [{ id: "st_1" as SubtopicId }],
 		ideas: [{ id: "n_1" as IdeaId, subtopic: "st_1" as SubtopicId }, { id: "n_2" as IdeaId, subtopic: "st_1" as SubtopicId }],
 	};
@@ -248,7 +249,7 @@ describe("Subtopic labels", () => {
 
 describe("the round summary's lists", () => {
 	const S = (id: string) => id as SubtopicId;
-	const curriculum: Curriculum = {
+	const curriculum: DeckCurriculum = {
 		subtopics: ["st_1", "st_2", "st_3"].map(id => ({ id: S(id) })),
 		ideas: [["n_1", "st_1"], ["n_2", "st_2"], ["n_3", "st_3"]].map(([id, subtopic]) => ({ id: id as IdeaId, subtopic: S(subtopic!) })),
 	};
@@ -286,7 +287,7 @@ describe("Ideas taught in Learn", () => {
 describe("the deck-next call", () => {
 	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ib-deck-next-"));
 	after(() => fs.rmSync(scratch, { recursive: true, force: true }));
-	const item = (id: string, ideas: string[]) => ({ id, topic: accounting, level: "basic", ideas }) as unknown as BankItem;
+	const item = (id: string, ideas: string[]) => ({ id, topic: accounting, level: "easy", ideas }) as unknown as BankItem;
 	const bank = { items: [item("acc-2", ["n_practiced"]), item("acc-1", ["n_learned"]), item("acc-3", ["n_other"])], rejects: [] };
 	const host: DeckHost = {
 		dataDirectory: scratch,
@@ -305,8 +306,16 @@ describe("the deck-next call", () => {
 	appendRecord(scratch, { answer: answer("acc-3", ["n_other"], "2026-11-20" as IsoDate, "right") });
 
 	it("serves a card on an Idea a Learn session taught, not one a Practice session added", () => {
-		const next = deckNext(host, bank, { session: "chat_now", scope: { kind: "topic", topic: "accounting" } });
+		const next = deckNext(host, { curriculum: EMPTY_CURRICULUM, bank }, { session: "chat_now", scope: { kind: "topic", topic: "accounting" } });
 		assert.deepEqual([next?.card.id, next?.reason], ["acc-1", { group: "taught", idea: "n_learned" }]);
+	});
+
+	it("narrows a Subtopic deck by the parsed Curriculum Graph", () => {
+		const curriculum = loadCurriculum(path.join(import.meta.dirname, "fixtures", "ib-content"));
+		const tagged = { items: [item("acc-4", ["fx-three-statements"]), item("dcf-4", ["fx-unlevered-fcf"])], rejects: [] };
+		const request = { session: "chat_now", scope: { kind: "subtopics", subtopics: ["dcf.fixture-free-cash-flow"] } };
+		assert.equal(deckNext(host, { curriculum, bank: tagged }, request)?.card.id, "dcf-4");
+		assert.equal(deckNext(host, { curriculum: EMPTY_CURRICULUM, bank: tagged }, request), null, "with no curriculum, no card is in any Subtopic");
 	});
 
 	const bad: Array<[unknown, RegExp]> = [
@@ -316,6 +325,6 @@ describe("the deck-next call", () => {
 		[{ session: "chat_now", scope: { kind: "subtopics", subtopics: [] } }, /scope\.subtopics/],
 	];
 	for (const [request, message] of bad) {
-		it(`refuses ${JSON.stringify(request)}`, () => assert.throws(() => deckNext(host, bank, request), message));
+		it(`refuses ${JSON.stringify(request)}`, () => assert.throws(() => deckNext(host, { curriculum: EMPTY_CURRICULUM, bank }, request), message));
 	}
 });

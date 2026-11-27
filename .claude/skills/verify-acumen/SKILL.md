@@ -22,7 +22,7 @@ All paths are relative to the repo root (`/Users/chrisjun/Acumen AI/app`). Helpe
 .claude/skills/verify-acumen/scripts/launch.sh --port 3010          # seeded with golden fixtures (default)
 .claude/skills/verify-acumen/scripts/launch.sh --port 3010 --seed none   # empty data dir
 .claude/skills/verify-acumen/scripts/launch.sh --port 3010 --seed curriculum   # golden plus a Curriculum Graph source (scripts/seed-curriculum.mjs)
-.claude/skills/verify-acumen/scripts/launch.sh --port 3010 --seed deck   # curriculum plus a synthetic bank and a Practice Record, for the deck-next feature (scripts/seed-deck.mjs)
+.claude/skills/verify-acumen/scripts/launch.sh --port 3010 --seed deck   # golden plus a synthetic curriculum, bank and Practice Record, for the deck-next feature (scripts/seed-deck.mjs)
 LH_CONTENT_DIR=/path/to/content .claude/skills/verify-acumen/scripts/launch.sh --port 3011 --seed content --script .claude/skills/verify-acumen/scripts/model-scripts/taught-graph.json   # golden served with a content checkout, for the taught-graph feature
 .claude/skills/verify-acumen/scripts/launch.sh --port 3011 --hosted      # LH_HOSTED=1 (Acumen hosted mode)
 .claude/skills/verify-acumen/scripts/launch.sh --port 3011 --script .claude/skills/verify-acumen/scripts/model-scripts/practice-basic.json   # LH_SCRIPTED_MODEL

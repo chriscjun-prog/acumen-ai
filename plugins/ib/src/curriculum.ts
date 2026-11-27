@@ -2,12 +2,11 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as z from "zod";
 import "./zod-messages.ts";
+import type { IdeaId } from "./practice-record.ts";
 import { TOPICS, type TopicId } from "./topics.ts";
 
 /** A Subtopic's permanent ID, `<topic>.<slug>`, such as `accounting.working-capital`. */
 export type SubtopicId = string & { readonly __brand: "SubtopicId" };
-/** A Curriculum Graph Idea's permanent ID, such as `wc-cash-direction`. It is also the Idea's proposition ID in the Knowledge Graph. */
-export type IdeaId = string & { readonly __brand: "IdeaId" };
 
 export interface Subtopic {
 	readonly id: SubtopicId;
@@ -16,6 +15,7 @@ export interface Subtopic {
 	readonly label: string;
 }
 export interface Idea {
+	/** Permanent, kebab-case, such as `wc-cash-direction`. Also the Idea's proposition ID in the Knowledge Graph. */
 	readonly id: IdeaId;
 	readonly subtopic: SubtopicId;
 	/** A short label for authors. Students never see Ideas. */
