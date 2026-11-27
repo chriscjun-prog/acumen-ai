@@ -62,9 +62,9 @@ const GLUED = /[\p{L}\p{N}_]/u;
 const LETTER = /[\p{L}_]/u;
 const JOINER = /[-+]/;
 const times = (text: string, at: number) => /[x×]/.test(text[at] ?? "") && /\d/.test(text[at - 1] ?? "") && /\d/.test(text[at + 1] ?? "");
-const insideWord = (text: string, at: number, end: number) =>
-	(text[at] !== "$" && LETTER.test(text[at - 1] ?? "") && !times(text, at - 1)) || (GLUED.test(text[end] ?? "") && !times(text, end));
 const glued = (text: string, at: number) => GLUED.test(text[at] ?? "");
+const insideWord = (text: string, at: number, end: number) =>
+	(text[at] !== "$" && LETTER.test(text[at - 1] ?? "") && !times(text, at - 1)) || (glued(text, end) && !times(text, end));
 
 function cutsWord(text: string, at: number): boolean {
 	if (glued(text, at - 1)) return glued(text, at) || (JOINER.test(text[at] ?? "") && glued(text, at + 1));

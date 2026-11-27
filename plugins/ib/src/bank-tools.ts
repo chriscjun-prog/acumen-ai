@@ -97,7 +97,7 @@ function savedChecks(session: ChatRecord): CheckDetails[] {
 	});
 }
 
-const graded = (checks: readonly CheckDetails[], item: string, message: string) =>
+const gradedLabels = (checks: readonly CheckDetails[], item: string, message: string) =>
 	new Set(checks.filter(c => c.item === item && c.message === message).flatMap(c => c.results.flatMap(r => "why" in r && r.why === "no quote" ? [] : [r.label])));
 
 type EntriesOrProblem = { entries: (QuoteEntry | null)[] } | { problem: string };
@@ -219,7 +219,7 @@ export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext
 			if (!session) return refuse("This session no longer exists.");
 			const message = latestAnswer(session);
 			if (message === null) return refuse("The learner has not answered yet.");
-			const done = graded([...savedChecks(session), ...checkedThisTurn], item.id, message.id);
+			const done = gradedLabels([...savedChecks(session), ...checkedThisTurn], item.id, message.id);
 			const again = item.numeric.flatMap((answer, i) => entries[i] && done.has(answer.label) ? [answer.label] : []);
 			if (again.length) return refuse(alreadyGraded(again));
 			const grades = gradeQuotes(item.numeric, entries, message.text);
