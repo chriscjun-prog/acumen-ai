@@ -45,7 +45,6 @@ describe("the quote", () => {
 	});
 
 	it("is unclear when it starts or ends inside a number or a word", () => {
-		assert.equal(gradeOf(netIncome, "-7", "-", "7"), "cut");
 		assert.equal(gradeOf(answer("LFCF ($M)", 75), "$75k", "+", "$75"), "cut");
 		assert.equal(gradeOf(answer("LFCF ($M)", 75), "$75 million", "+", "$75"), "cut");
 		assert.equal(gradeOf(margin, "20%", "+", "20"), "cut");
@@ -56,10 +55,19 @@ describe("the quote", () => {
 		assert.equal(gradeOf(ebitda, "EBITDAs are 400", "+", "EBITDA"), "cut");
 	});
 
+	it("cuts a number joined to another by a hyphen or an x, but not a minus or plus that only leads it", () => {
+		const dilution = answer("Dilution", -6.7, "%", 0.1);
+		for (const quote of ["7% dilutive", "-7% dilutive"]) assert.equal(gradeOf(dilution, "it's 6-7% dilutive", "-", quote), "cut", quote);
+		assert.equal(gradeOf(answer("EBITDA", 6), "2x3=6", "+", "3=6"), "cut");
+		for (const [message, quote] of [["-7", "7"], ["NI -7", "7"], ["cash +$7", "$7"]]) assert.equal(gradeOf(netIncome, message, "-", quote), "right", message);
+	});
+
 	it("must hold exactly one number", () => {
 		assert.equal(gradeOf(ebitda, "Subtract costs from revenue.", "+"), "no number");
 		assert.equal(gradeOf(ebitda, "1000 - 600 = 400", "+"), "several numbers");
 		assert.equal(gradeOf(ebitda, "between 380-420", "+"), "several numbers");
+		assert.equal(gradeOf(answer("EBITDA", 6), "2x3=6", "+"), "several numbers");
+		assert.equal(gradeOf(answer("EBITDA", 6), "2×3 = 6", "+"), "several numbers");
 		assert.equal(gradeOf(ebitda, "I get 400", "+", "  "), "no quote");
 		assert.deepEqual(gradeQuotes([ebitda], [null], "I get 400"), [{ status: "unclear", why: "no quote" }]);
 	});
@@ -142,6 +150,21 @@ describe("units", () => {
 		assert.equal(gradeOf(answer("Gain ($K)", 250), "$250,000", "+"), "right");
 	});
 
+	it("reads no scale from a b or m that starts a word such as b/c or M&A", () => {
+		const eps = answer("Pro forma EPS", 0.93);
+		assert.equal(gradeOf(eps, "PF EPS is $0.93 b/c of new shares", "+", "$0.93"), "right");
+		assert.equal(gradeOf(answer("Deals", 5, "none"), "we did 5 M&A deals", "+", "5"), "right");
+		assert.equal(gradeOf(answer("LFCF ($M)", 75), "LFCF is $75M/yr", "+", "$75M/yr"), "right");
+	});
+
+	it("reads digits grouped by a space or a narrow space as one number", () => {
+		for (const message of ["EBITDA is 1 400", "EBITDA is 1 400", "EBITDA is 1 400"]) {
+			assert.equal(gradeOf(ebitda, message, "+", "400"), "cut", message);
+			assert.equal(gradeOf(answer("EBITDA", 1400), message, "+", message.slice(-5)), "right", message);
+		}
+		assert.equal(gradeOf(ebitda, "EBITDA 2024 400", "+", "400"), "right");
+	});
+
 	it("reads a written scale in plain units when the label names none", () => {
 		const price = answer("Implied share price", 5);
 		assert.equal(gradeOf(price, "$5", "+"), "right");
@@ -176,14 +199,30 @@ describe("signs", () => {
 		assert.equal(gradeOf(impairment, "an impairment loss of $250", "-"), "wrong");
 	});
 
-	it("takes a minus or a plus against the number as the learner's sign, and is unclear when the Practitioner's disagrees", () => {
-		for (const text of ["-$7", "$-7", "-7"]) {
+	it("reads no sign from the learner's text, so a minus or plus they typed leaves the Practitioner's sign to stand", () => {
+		for (const text of ["-$7", "$-7", "-7", "+7"]) {
 			assert.equal(gradeOf(netIncome, text, "-"), "right", text);
-			assert.equal(gradeOf(netIncome, text, "+"), "sign differs", text);
+			assert.equal(gradeOf(netIncome, text, "+"), "wrong", text);
 		}
-		assert.equal(gradeOf(netIncome, "+7", "+"), "wrong");
-		assert.equal(gradeOf(netIncome, "+7", "-"), "sign differs");
-		assert.equal(gradeOf(cash, "cash +2.5", "-", "+2.5"), "sign differs");
+		const burn = answer("Annual cash burn ($M)", 5);
+		assert.deepEqual(gradeQuotes([burn], [{ quote: "+$5M", negative: true }], "Cash flow is +$5M a year."), [{ status: "wrong", given: -5 }]);
+		assert.equal(gradeOf(answer("Impairment loss", 250), "Impairment loss: -250", "+", "-250"), "right");
+	});
+
+	it("grades a quote with the sign it is given, so a sign misread against the label is the Practitioner's miss and code cannot catch it", () => {
+		const literal: ReadonlyArray<readonly [NumericAnswer, string, string]> = [
+			[answer("Implied undervaluation (%)", 5, "%"), "it's overvalued by 5%", "overvalued by 5%"],
+			[answer("Annual cash burn ($M)", 5), "so it generates $5M a year", "generates $5M"],
+			[answer("Annual cash burn ($M)", 5), "cash flow is +$5M a year", "+$5M"],
+			[answer("Control premium", 16.7, "%", 0.1), "that's a 16.7% discount", "16.7% discount"],
+			[answer("Premium paid", 33.3, "%", 0.1), "a 33.3% discount", "33.3% discount"],
+			[answer("Shortfall ($K)", 150), "a $150K cushion", "$150K cushion"],
+			[answer("Change in interest expense ($M)", 40), "interest expense falls $40M", "falls $40M"],
+		];
+		for (const [value, message, quote] of literal) {
+			assert.equal(gradeOf(value, message, "+", quote), "right", message);
+			assert.equal(gradeOf(value, message, "-", quote), "wrong", message);
+		}
 	});
 
 	it("leaves parentheses to the Practitioner, since the bank writes both accounting negatives and asides in them", () => {
@@ -230,6 +269,20 @@ const PROBED = {
 	"eve-0068": [answer("Enterprise value ($M)", 700), answer("Equity value ($M)", 500), answer("Implied share price", 5)],
 	"mrg-0139": [answer("Pro forma EPS ($)", 1.25), answer("Accretion", 25, "%")],
 	"mrg-0226": [answer("Pro forma EPS ($)", 5.5), answer("Accretion per share ($)", 0.5), answer("Accretion", 10, "%")],
+	"acc-0209": [answer("Book value before write-down", 375), answer("Impairment loss", 250), answer("Change in net income", -200), answer("Net change in cash", 50)],
+	"acc-0239": [answer("Write-off change in net income ($k)", -120), answer("Write-off change in cash ($k)", 30), answer("Combined change in cash for the year ($k)", -270), answer("Combined change in inventory ($k)", 150)],
+	"acc-0250": [answer("Pre-tax loss ($)", -20), answer("Change in net income ($)", -12), answer("Net change in cash ($)", 88)],
+	"acc-0277": [answer("Year 1 change in net income ($)", -7.5), answer("Year 1 net change in cash ($)", 2.5), answer("Loss on sale ($)", -30), answer("Net change in cash at sale ($)", 57.5)],
+	"dcf-0177": [answer("FCF change from $10 CapEx decrease", 10), answer("FCF change from $10 revenue increase", 6), answer("FCF change from $10 depreciation decrease", -4)],
+	"eve-0160": [answer("Implied equity value", 700), answer("Control premium", 16.7, "%", 0.1)],
+	"eve-0193": [answer("Excess cash: change in equity value", -50), answer("Excess cash: change in EV", 0), answer("Operating cash: change in equity value", -50), answer("Operating cash: change in EV", -50)],
+	"lbo-0110": [answer("Annual cash burn ($M)", 5)],
+	"lbo-0166": [answer("Change in interest expense ($M)", 40)],
+	"mrg-0141": [answer("Premium paid", 33.3, "%", 0.1), answer("Pro forma EPS", 0.45, "$", 0.01), answer("Dilution", -10.7, "%", 0.7)],
+	"mrg-0150": [answer("Purchase price", 2500), answer("Target pro forma ownership", 20, "%"), answer("Pro forma EPS", 8.8), answer("Accretion / (dilution)", -12, "%"), answer("Break-even pre-tax cost synergies", 250)],
+	"mrg-0178": [answer("Company A net income ($)", 1000000), answer("Company B net income ($)", 400000), answer("Pro forma EPS", 0.93, "$", 0.01), answer("Dilution", -6.7, "%", 0.1)],
+	"rst-0042": [answer("Debt ($K)", 400), answer("Recovery on foreclosure ($K)", 250), answer("Recovery rate", 62.5, "%"), answer("Shortfall ($K)", 150), answer("Purchase price at 70 ($K)", 280), answer("Gain or loss if foreclosed at $250K ($K)", -30)],
+	"val-0265": [answer("DCF enterprise value ($M)", 2100), answer("Implied undervaluation (%)", 5, "%"), answer("Implied value per share", 21)],
 } satisfies Record<string, NumericAnswers>;
 
 type Shape = readonly [item: keyof typeof PROBED, message: string, entries: Readonly<Record<number, readonly [entry: Entry | null, expected: Verdict]>>];
@@ -389,7 +442,7 @@ const ADVERSARIAL: ReadonlyArray<readonly [NumericAnswer, string, Entry | null, 
 	[V.ebitda, "EBITDA is 4000", ["400", "+"], "cut"],
 	[V.ebitda, "EBITDA is 1400", ["400", "+"], "cut"],
 	[V.ebitda, "EBITDA is 400k", ["400", "+"], "cut"],
-	[V.ebitda, "EBITDA is -400", ["400", "+"], "cut"],
+	[V.ebitda, "EBITDA is -400", ["-400", "-"], "wrong"],
 	[V.ebitda, "somewhere 400-500", null, "no quote"],
 	[V.ebitda, "EBITDA is 400ish", ["400ish", "+"], "no number"],
 	[V.margin, "20", ["20", "+"], "right"],
@@ -487,6 +540,145 @@ describe("the adversarial review of P1b (comment 7219579736), with a faithful Pr
 			const values = PROBED[item];
 			const i = values.findIndex(value => value.label === label);
 			assert.deepEqual(practitionerGrades(values, message, { [i]: entry }), [verdict]);
+		});
+	}
+});
+
+const valueOf = (item: keyof typeof PROBED, label: string): NumericAnswer => PROBED[item].find(value => value.label === label)!;
+const W = {
+	ev: answer("Enterprise value ($M)", 1100),
+	shortfall: answer("Shortfall ($K)", 150),
+	shares: answer("Diluted shares (M)", 230, "none"),
+	margin,
+	costOfDebt: answer("Cost of debt", 5, "%"),
+	spread: answer("Spread change", 0.5, "%"),
+	moic: answer("MOIC", 2, "x"),
+	payback: answer("Payback (years)", 1.5, "years"),
+	payback5: answer("Payback (years)", 5, "years"),
+	eps: answer("Change in EPS ($)", 0.5),
+	accretion: answer("Accretion", 5, "%"),
+	bond: answer("Bond price (% of par)", 98, "%"),
+	pfEps: answer("Pro forma EPS", 0.93),
+	leverage: answer("Leverage", 6.25, "x"),
+	interest: answer("Interest expense ($M)", 16),
+	dilution: answer("Dilution", -6.7, "%", 0.1),
+	ebitda,
+	six: answer("EBITDA", 6),
+	recovery: answer("Recovery rate", 62.5, "%"),
+	evChange: answer("Change in EV", 0),
+	cash: answer("Net change in cash", 2.5),
+	ni: answer("Change in net income", -7.5),
+};
+
+const REVIEW_D90: ReadonlyArray<readonly [NumericAnswer, string, Entry | null, Verdict]> = [
+	[W.ev, "EV is 1,100 thousand", ["1,100 thousand", "+"], "wrong"],
+	[W.ev, "EV is $1.1 trillion", ["$1.1 trillion", "+"], "wrong"],
+	[W.ev, "EV is 1.1B", ["1.1B", "+"], "right"],
+	[W.ev, "EV is $1,100,000,000", ["$1,100,000,000", "+"], "right"],
+	[W.shortfall, "shortfall is $150M", ["$150M", "+"], "wrong"],
+	[W.shortfall, "shortfall is 150 thousand", ["150 thousand", "+"], "right"],
+	[W.shares, "230 thousand shares", ["230 thousand", "+"], "wrong"],
+	[W.shares, "230 bps", ["230 bps", "+"], "wrong unit"],
+	[W.margin, "margin is 20 bps", ["20 bps", "+"], "wrong"],
+	[W.margin, "margin is 0.20", ["0.20", "+"], "right"],
+	[W.margin, "margin is 0.2%", ["0.2%", "+"], "wrong"],
+	[W.costOfDebt, "cost of debt 0.5", ["0.5", "+"], "wrong"],
+	[W.spread, "spread widens 50%", ["widens 50%", "+"], "wrong"],
+	[W.spread, "spread widens 50", ["widens 50", "+"], "wrong"],
+	[W.spread, "spread widens 5 bps", ["widens 5 bps", "+"], "wrong"],
+	[W.moic, "MOIC is 2.0x", ["2.0x", "+"], "right"],
+	[W.moic, "a 2% return", ["2%", "+"], "wrong unit"],
+	[W.moic, "$2 back per dollar", ["$2", "+"], "wrong unit"],
+	[W.payback, "about 18 months", ["18 months", "+"], "right"],
+	[W.payback, "payback 18m", ["18m", "+"], "wrong"],
+	[W.payback5, "5 mos", ["5 mos", "+"], "wrong"],
+	[W.eps, "EPS up 50 cents", ["up 50 cents", "+"], "right"],
+	[W.eps, "EPS up 50¢", ["up 50¢", "+"], "right"],
+	[W.eps, "EPS up 50%", ["up 50%", "+"], "wrong unit"],
+	[W.accretion, "EPS up 5 cents", ["up 5 cents", "+"], "wrong unit"],
+	[W.bond, "it trades at par", ["at par", "+"], "wrong"],
+	[W.bond, "it trades at 98 cents", ["98 cents", "+"], "right"],
+	[W.pfEps, "PF EPS is $0.93 b/c of new shares", ["$0.93", "+"], "right"],
+	[W.leverage, "leverage is 625%", ["625%", "+"], "wrong unit"],
+	[W.interest, "interest is 16 years", ["16 years", "+"], "wrong unit"],
+	[W.dilution, "it's 6-7% dilutive", ["6-7% dilutive", "-"], "several numbers"],
+	[W.dilution, "it's 6-7% dilutive", ["7% dilutive", "-"], "cut"],
+	[W.dilution, "between 6.7 and 8% dilutive", ["8% dilutive", "-"], "wrong"],
+	[W.ebitda, "FY2024 EBITDA is 400", ["FY2024 EBITDA is 400", "+"], "right"],
+	[W.ebitda, "2024 EBITDA is 400", ["2024 EBITDA is 400", "+"], "several numbers"],
+	[W.ebitda, "1000 - 600 = 400", ["1000 - 600 = 400", "+"], "several numbers"],
+	[W.six, "2x3=6", ["2x3=6", "+"], "several numbers"],
+	[W.recovery, "recovery is 62½%", ["62½%", "+"], "several numbers"],
+	[W.evChange, "zero-coupon so EV rises 5", ["zero-coupon so EV rises 5", "+"], "several numbers"],
+	[W.evChange, "EV unchanged, equity falls 50", ["EV unchanged", "+"], "right"],
+	[W.evChange, "EV doesn't change much, maybe up 5", ["up 5", "+"], "wrong"],
+	[W.ebitda, "EBITDA is ４００", ["400", "+"], "right"],
+	[W.ebitda, "EBITDA IS 400", ["ebitda is 400", "+"], "right"],
+	[W.ebitda, "EBITDA is 4​00", ["400", "+"], "not in message"],
+	[W.ebitda, "EBITDA is ٤٠٠", ["٤٠٠", "+"], "no number"],
+	[W.ebitda, "it’s 200", ["it's 200", "+"], "wrong"],
+	[W.ebitda, "EBITDA is 1 400", ["400", "+"], "cut"],
+	[W.ebitda, "EBITDA is 1 400", ["400", "+"], "cut"],
+	[W.ebitda, "EBITDA is 400", ["EBITDA  is\t400", "+"], "right"],
+	[W.ebitda, "EBITDA is 400", ["EBITDA is 400.0", "+"], "not in message"],
+	[W.cash, "cash -2.5? no wait, cash rises 2.5", ["2.5", "+"], "right"],
+	[W.cash, "cash rises 2.5. Hmm, actually -2.5", ["2.5", "-"], "wrong"],
+	[W.ebitda, "1,400 is EBITDA before D&A; after it's 400", ["400", "+"], "right"],
+	[W.ev, "EV 1.1bn, so 1.1 per share", ["1.1", "+"], "wrong"],
+	[W.accretion, "5% accretive, not -5%", ["5%", "+"], "right"],
+	[W.dilution, "+6.7%", ["+6.7%", "+"], "wrong"],
+	[W.dilution, "+6.7% dilutive", ["+6.7% dilutive", "-"], "right"],
+	[W.ni, "NI +7.5", ["+7.5", "+"], "wrong"],
+	[W.ni, "NI + 7.5", ["+ 7.5", "+"], "wrong"],
+	[W.ni, "NI +$7.5", ["+$7.5", "+"], "wrong"],
+	[W.ni, "NI $+7.5", ["$+7.5", "+"], "wrong"],
+	[W.ni, "NI -(7.5)", ["-(7.5)", "-"], "right"],
+	[valueOf("acc-0277", "Loss on sale ($)"), "a $30 loss on sale", ["$30 loss", "-"], "right"],
+	[valueOf("acc-0277", "Loss on sale ($)"), "a $30 gain on sale", ["$30 gain", "+"], "wrong"],
+	[valueOf("acc-0277", "Year 1 change in net income ($)"), "NI (7.5), cash +2.5", ["NI (7.5)", "-"], "right"],
+	[valueOf("acc-0277", "Year 1 net change in cash ($)"), "NI (7.5), cash (2.5)", ["cash (2.5)", "-"], "wrong"],
+	[valueOf("acc-0250", "Pre-tax loss ($)"), "pre-tax income of $20", ["$20", "+"], "wrong"],
+	[valueOf("acc-0239", "Combined change in cash for the year ($k)"), "cash +$270k", ["+$270k", "+"], "wrong"],
+	[valueOf("acc-0239", "Combined change in cash for the year ($k)"), "cash -$270k", ["-$270k", "-"], "right"],
+	[valueOf("acc-0239", "Combined change in cash for the year ($k)"), "cash goes down $270,000", ["down $270,000", "-"], "right"],
+	[valueOf("mrg-0150", "Accretion / (dilution)"), "12% accretive", ["12% accretive", "+"], "wrong"],
+	[valueOf("mrg-0150", "Accretion / (dilution)"), "(12%)", ["(12%)", "-"], "right"],
+	[valueOf("mrg-0178", "Dilution"), "~6.7% accretive", ["6.7% accretive", "+"], "wrong"],
+	[valueOf("eve-0193", "Operating cash: change in EV"), "EV goes up 50", ["up 50", "+"], "wrong"],
+	[valueOf("dcf-0177", "FCF change from $10 depreciation decrease"), "FCF rises $4", ["rises $4", "+"], "wrong"],
+	[valueOf("rst-0042", "Gain or loss if foreclosed at $250K ($K)"), "a $30K profit", ["$30K profit", "+"], "wrong"],
+	[valueOf("val-0265", "Implied undervaluation (%)"), "DCF is $2.1B vs a $2B market cap, so it's overvalued by 5%", ["overvalued by 5%", "-"], "wrong"],
+	[valueOf("lbo-0110", "Annual cash burn ($M)"), "50 - 15 - 10 - 20 = 5, so it generates $5M a year", ["generates $5M", "-"], "wrong"],
+	[valueOf("lbo-0110", "Annual cash burn ($M)"), "cash flow is +$5M a year", ["+$5M", "-"], "wrong"],
+	[valueOf("eve-0160", "Control premium"), "that's a 16.7% discount", ["16.7% discount", "-"], "wrong"],
+	[valueOf("mrg-0141", "Premium paid"), "a 33.3% discount", ["33.3% discount", "-"], "wrong"],
+	[valueOf("rst-0042", "Shortfall ($K)"), "a $150K cushion", ["$150K cushion", "-"], "wrong"],
+	[valueOf("lbo-0166", "Change in interest expense ($M)"), "interest expense falls $40M", ["falls $40M", "-"], "wrong"],
+	[valueOf("lbo-0166", "Change in interest expense ($M)"), "interest expense rises $40M", ["rises $40M", "+"], "right"],
+	[valueOf("acc-0209", "Impairment loss"), "Impairment loss: -250", ["-250", "+"], "right"],
+	[valueOf("acc-0209", "Impairment loss"), "a $250 gain on the write-down", ["$250 gain", "-"], "wrong"],
+];
+
+const ROLE_PLAYED: ReadonlyArray<readonly [keyof typeof PROBED, message: string, entries: Readonly<Record<number, readonly [Entry, Verdict]>>]> = [
+	["val-0265", "DCF value is $2.1B against a $2B market cap, so the stock looks overvalued by 5%. Per share it is worth $21.", { 0: [["$2.1B", "+"], "right"], 1: [["overvalued by 5%", "-"], "wrong"], 2: [["$21", "+"], "right"] }],
+	["lbo-0110", "EBITDA 50 less interest 15, taxes 10 and capex 20 leaves 5. So it generates $5M a year of cash.", { 0: [["generates $5M", "-"], "wrong"] }],
+	["lbo-0110", "Cash flow is +$5M a year.", { 0: [["+$5M", "-"], "wrong"] }],
+	["lbo-0110", "It burns $5M a year.", { 0: [["burns $5M", "+"], "right"] }],
+	["lbo-0166", "Interest expense falls by $40M.", { 0: [["falls by $40M", "-"], "wrong"] }],
+	["eve-0160", "Equity value is $700, and that is a 16.7% discount to the current market value.", { 0: [["$700", "+"], "right"], 1: [["16.7% discount", "-"], "wrong"] }],
+	["rst-0042", "Debt is $400K, recovery $250K, so 62.5%. There is a $150K cushion. If foreclosed the investor makes $30K.", { 0: [["$400K", "+"], "right"], 1: [["$250K", "+"], "right"], 2: [["62.5%", "+"], "right"], 3: [["$150K cushion", "-"], "wrong"], 5: [["makes $30K", "+"], "wrong"] }],
+];
+
+describe("the adversarial review at d90dcb0 (comment 7229254376), each entry signed against its label", () => {
+	REVIEW_D90.forEach(([expected, message, entry, verdict], n) => {
+		it(`${n + 1}. ${expected.label} = ${expected.value}: ${JSON.stringify(message)}, ${described(entry)}: ${verdict}`, () => {
+			assert.deepEqual(practitionerGrades([expected], message, { 0: entry }), [verdict]);
+		});
+	});
+	for (const [item, message, entries] of ROLE_PLAYED) {
+		it(`the role-played Practitioners' first call on ${item} ${JSON.stringify(message)}`, () => {
+			const only = Object.fromEntries(Object.entries(entries).map(([i, [entry]]) => [i, entry]));
+			assert.deepEqual(practitionerGrades(PROBED[item], message, only), Object.values(entries).map(([, verdict]) => verdict));
 		});
 	}
 });

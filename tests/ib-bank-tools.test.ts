@@ -223,29 +223,68 @@ const thinking = (text: string, at = 2) => ({ id: `m_think_${at}`, role: "custom
 const typed = (text: string, at = 3) => ({ id: `m_user_${at}`, role: "user", content: [{ type: "text", text }], timestamp: at });
 const answered = (...messages: unknown[]) => host({ topic: "accounting" as TopicId, messages } as unknown as Partial<ChatRecord>);
 const perGuide = numeric("acc-0130", [{ label: "New enterprise value per guide ($M)", value: 600, unit: "$", tolerance: 0 }]);
-const checkBank: Bank = { items: [numeric("acc-0125", [{ label: "EBITDA", value: 400, unit: "$", tolerance: 0 }]), numeric("acc-0002", cash), item("acc-0003", "accounting", "basic"), perGuide], rejects: [] };
+const burn = "Annual cash burn ($M)";
+const timing = numeric("val-0265", [{ label: "DCF enterprise value ($M)", value: 2100, unit: "$", tolerance: 0 }, { label: "Implied undervaluation (%)", value: 5, unit: "%", tolerance: 0 }]);
+const checkBank: Bank = { items: [numeric("acc-0125", [{ label: "EBITDA", value: 400, unit: "$", tolerance: 0 }]), numeric("acc-0002", cash), numeric("lbo-0110", [{ label: burn, value: 5, unit: "$", tolerance: 0 }]), item("acc-0003", "accounting", "basic"), perGuide, timing], rejects: [] };
+const ALREADY = (label: string) => `${JSON.stringify(label)} already graded; ask the learner instead.`;
 const check = async (session: BankHost, args: unknown) => await run(bankTools(session, checkBank, context), CHECK_NUMERIC, args);
 
 describe("the check_numeric tool", () => {
 	it("grades a quoted 200 wrong for an answer of 400, and a quote that is not in the learner's message unclear", async () => {
-		const session = answered(thinking("EBITDA is 200, not 400"));
-		const wrong = await check(session, { item: "acc-0125", answers: [{ label: "EBITDA", quote: "EBITDA is 200", sign: "positive" }] });
-		assert.deepEqual(wrong.details, { item: "acc-0125", results: [{ label: "EBITDA", status: "wrong", given: 200 }] });
-		assert.equal(wrong.content[0].text, "Code graded your quotes of the learner's latest message against acc-0125: 0 of 1 right.\n- EBITDA: wrong. \"EBITDA is 200\" reads as 200.");
-		const unclear = await check(session, { item: "acc-0125", answers: [{ label: "EBITDA", quote: "EBITDA is 400", sign: "positive" }] });
+		const wrong = await check(answered(thinking("EBITDA is 200, not 400")), { item: "acc-0125", answers: [{ label: "EBITDA", quote: "EBITDA is 200", sign: "positive" }] });
+		assert.deepEqual(wrong.details, { item: "acc-0125", message: "m_think_2", results: [{ label: "EBITDA", status: "wrong", given: 200 }] });
+		assert.equal(wrong.content[0].text, "Code graded your quotes of the learner's latest message against acc-0125: 0 of 1 right. Each graded value is final for this message: ask the learner about a wrong or unclear one, and check their next message.\n- EBITDA: wrong. \"EBITDA is 200\" reads as 200.");
+		const unclear = await check(answered(thinking("EBITDA is 200, not 400")), { item: "acc-0125", answers: [{ label: "EBITDA", quote: "EBITDA is 400", sign: "positive" }] });
 		assert.deepEqual(unclear.details.results, [{ label: "EBITDA", status: "unclear", why: "not in message" }]);
-		assert.match(unclear.content[0].text, /- EBITDA: unclear\. "EBITDA is 400" is not in their latest message word for word\. Copy their exact words\./);
+		assert.match(unclear.content[0].text, /- EBITDA: unclear\. "EBITDA is 400" is not in their latest message word for word\.$/);
 	});
 
-	it("grades the sign the Practitioner reads, and is unclear when the learner's minus or plus disagrees with it", async () => {
+	it("grades the sign the Practitioner reads against the label, whatever minus or plus the learner typed", async () => {
 		const session = answered(thinking("NI -7.5, cash (2.5), debt +10"));
 		const entries = [{ label: "Net change in cash ($)", quote: "cash (2.5)", sign: "negative" }, { label: "Change in net income ($)", quote: "NI -7.5", sign: "positive" }];
 		const result = await check(session, { item: "acc-0002", answers: entries });
 		assert.deepEqual(result.details.results, [
-			{ label: "Change in net income ($)", status: "unclear", why: "sign differs" },
+			{ label: "Change in net income ($)", status: "wrong", given: 7.5 },
 			{ label: "Net change in cash ($)", status: "wrong", given: -2.5 },
 		]);
-		assert.match(result.content[0].text, /- Change in net income \(\$\): unclear\. "NI -7\.5" has a minus or plus against the number that disagrees with your sign\. Pass the sign they wrote\./);
+	});
+
+	it("grades a value once per learner message, so the lbo-0110 retry asks the learner and never flips a grade to right", async () => {
+		const tools = bankTools(answered(thinking("Cash flow is +$5M a year.")), checkBank, context);
+		const call = async (quote: string, sign: string) => await run(tools, CHECK_NUMERIC, { item: "lbo-0110", answers: [{ label: burn, quote, sign }] });
+		assert.deepEqual((await call("+$5M", "negative")).details.results, [{ label: burn, status: "wrong", given: -5 }]);
+		for (const [quote, sign] of [["+$5M", "positive"], ["$5M", "positive"], ["+$5M", "negative"]] as const) {
+			const again = await call(quote, sign);
+			assert.equal(again.isError, true, `${quote} ${sign}`);
+			assert.equal(again.content[0].text, ALREADY(burn));
+		}
+		const misquoted = bankTools(answered(thinking("Cash flow is +$5M a year.")), checkBank, context);
+		const first = await run(misquoted, CHECK_NUMERIC, { item: "lbo-0110", answers: [{ label: burn, quote: "+$5 M", sign: "negative" }] });
+		assert.deepEqual(first.details.results, [{ label: burn, status: "unclear", why: "not in message" }]);
+		const retry = await run(misquoted, CHECK_NUMERIC, { item: "lbo-0110", answers: [{ label: burn, quote: "+$5M", sign: "positive" }] });
+		assert.equal(retry.content[0].text, ALREADY(burn));
+	});
+
+	it("keeps a value graded on a message across a server restart, and grades the learner's next message", async () => {
+		const said = thinking("Cash flow is +$5M a year.", 2);
+		const graded = await check(answered(said), { item: "lbo-0110", answers: [{ label: burn, quote: "+$5M", sign: "negative" }] });
+		const restarted = await check(answered(said, toolResult(CHECK_NUMERIC, graded.details)), { item: "lbo-0110", answers: [{ label: burn, quote: "+$5M", sign: "positive" }] });
+		assert.equal(restarted.isError, true);
+		assert.equal(restarted.content[0].text, ALREADY(burn));
+		const next = await check(answered(said, toolResult(CHECK_NUMERIC, graded.details), thinking("Sorry, it burns $5M a year.", 4)), { item: "lbo-0110", answers: [{ label: burn, quote: "burns $5M", sign: "positive" }] });
+		assert.deepEqual(next.details, { item: "lbo-0110", message: "m_think_4", results: [{ label: burn, status: "right", given: 5 }] });
+	});
+
+	it("refuses a call that repeats a graded value, and grades a value the earlier call left out", async () => {
+		const tools = bankTools(answered(thinking("Net income falls by $7.50 and cash goes up $3")), checkBank, context);
+		const ni = { label: "Change in net income ($)", quote: "falls by $7.50", sign: "negative" };
+		const netCash = { label: "Net change in cash ($)", quote: "goes up $3", sign: "positive" };
+		assert.deepEqual(((await run(tools, CHECK_NUMERIC, { item: "acc-0002", answers: [ni] })).details.results as { status: string }[]).map(r => r.status), ["right", "unclear"]);
+		assert.equal((await run(tools, CHECK_NUMERIC, { item: "acc-0002", answers: [netCash, ni] })).content[0].text, ALREADY("Change in net income ($)"));
+		assert.deepEqual((await run(tools, CHECK_NUMERIC, { item: "acc-0002", answers: [netCash] })).details.results, [
+			{ label: "Change in net income ($)", status: "unclear", why: "no quote" },
+			{ label: "Net change in cash ($)", status: "wrong", given: 3 },
+		]);
 	});
 
 	it("checks the quote against the learner's latest answer, from Your thinking or a typed message", async () => {
@@ -270,13 +309,21 @@ describe("the check_numeric tool", () => {
 		assert.equal(result.content[0].text, "acc-0130's numeric answers follow the guide where the bank disputes it, so code does not grade it. Grade it against its rubric.");
 	});
 
-	it("leaves eve-0130 in the real bank to the rubric, for its rubric answer and its listed wrong answer", { skip: process.env.LH_CONTENT_DIR ? false : "set LH_CONTENT_DIR to the content checkout" }, async () => {
+	it("leaves val-0265 to the rubric, since its keys hold for one timing of its cash flow and another fair timing changes them", async () => {
+		const result = await check(answered(thinking("EV is $2,000M, so it is fairly valued")), { item: "val-0265", answers: [{ label: "DCF enterprise value ($M)", quote: "$2,000M", sign: "positive" }] });
+		assert.equal(result.isError, true);
+		assert.equal(result.content[0].text, "val-0265's numeric answers assume one timing of its cash flow where another fair reading gives other numbers, so code does not grade it. Grade it against its rubric.");
+	});
+
+	it("leaves eve-0130, for its rubric answer and its listed wrong answer, and val-0265 in the real bank to the rubric", { skip: process.env.LH_CONTENT_DIR ? false : "set LH_CONTENT_DIR to the content checkout" }, async () => {
 		const bank = loadBank(process.env.LH_CONTENT_DIR!, loadCurriculum(process.env.LH_CONTENT_DIR!));
 		const label = bank.items.find(i => i.id === "eve-0130")!.numeric![0].label;
 		for (const quote of ["$700M", "$600m"]) {
 			const result = await run(bankTools(answered(thinking(`New EV is ${quote}`)), bank, context), CHECK_NUMERIC, { item: "eve-0130", answers: [{ label, quote, sign: "positive" }] });
 			assert.equal(result.isError, true, quote);
 		}
+		const valuation = await run(bankTools(answered(thinking("EV is $2,100M")), bank, context), CHECK_NUMERIC, { item: "val-0265", answers: [{ label: "DCF enterprise value ($M)", quote: "$2,100M", sign: "positive" }] });
+		assert.equal(valuation.isError, true);
 	});
 
 	it("refuses an unknown or conceptual item, an unknown or repeated label, an entry with no sign, and a call before the learner answers", async () => {
