@@ -22,7 +22,6 @@ export function ComposerActions({ picker, setup }: { picker?: ReactNode; setup?:
  * These are node counts, even when a whole chain supplied the selection. */
 export function NodePickerControl({ count, onOpen, onClear, disabled, triggerRef, label }: {
 	count: number;
-	/** Replaces the default "Pick nodes" and count wording. */
 	label?: string;
 	onOpen?: () => void;
 	onClear?: () => void;

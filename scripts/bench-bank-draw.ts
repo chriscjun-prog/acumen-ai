@@ -1,9 +1,4 @@
 /**
- * Time one Question Bank draw: the Practitioner's bank_questions tool on the
- * whole bank, with a heavy Practice Record (200 Recaps of 5 Ideas). Opt-in:
- * CI has no content repo, so tests/ib-bank-tools.test.ts bounds the same draw
- * on a generated bank of the same size.
- *
  *   LH_CONTENT_DIR="/path/to/content" npx tsx scripts/bench-bank-draw.ts [--calls N]
  *
  * Prints the time of each part per call and exits 1 when any whole call takes
@@ -20,6 +15,9 @@ import { addDays, readRecaps, writeRecap, type IsoDate } from "../plugins/ib/src
 import { TOPICS } from "../plugins/ib/src/topics.ts";
 
 const DRAW_BUDGET_MS = 50;
+const RECAPS = 200;
+const IDEAS_PER_RECAP = 5;
+const DISTINCT_IDEAS = 400;
 const at = process.argv.indexOf("--calls");
 const calls = at < 0 ? 200 : Number(process.argv[at + 1]);
 const directory = process.env.LH_CONTENT_DIR;
@@ -31,9 +29,9 @@ if (!directory) {
 const bank = loadBank(directory);
 const record = fs.mkdtempSync(path.join(os.tmpdir(), "bench-draw-"));
 const start = "2026-05-01" as IsoDate;
-for (let s = 0; s < 200; s++) {
-	const ideas = Array.from({ length: 5 }, (_, i) => ({
-		idea: { kind: "label" as const, text: `Idea ${(s * 5 + i) % 400}` }, name: `Idea ${i}`,
+for (let s = 0; s < RECAPS; s++) {
+	const ideas = Array.from({ length: IDEAS_PER_RECAP }, (_, i) => ({
+		idea: { kind: "label" as const, text: `Idea ${(s * IDEAS_PER_RECAP + i) % DISTINCT_IDEAS}` }, name: `Idea ${i}`,
 		topic: TOPICS.topics[s % TOPICS.topics.length]!.id, misses: i % 2 ? ["execution" as const] : [],
 	}));
 	writeRecap(record, `chat_${s}`, ideas, addDays(start, s));

@@ -1,9 +1,6 @@
 #!/usr/bin/env node
 // Seed a golden-seed instance for the bank-practice feature:
 //   node .claude/skills/verify-acumen/scripts/seed-bank.mjs <instance dir>
-// Writes <instance>/content/bank/ (a small synthetic Question Bank, never real bank text),
-// a Practice Record with one Idea due today and one solid Idea not due yet, and makes
-// two golden propositions taught in an Accounting session, so Pick ideas has a chain.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

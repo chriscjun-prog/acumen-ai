@@ -202,7 +202,6 @@ describe("the bank_questions tool", () => {
 });
 
 describe("a tool row the learner opens", () => {
-	/** The text of the transcript row for this call once the learner expands it. */
 	function openedRow(name: string, args: unknown, result: ToolResult): string {
 		const call = { id: "m_a", role: "assistant", content: [{ type: "toolCall", id: "call_1", name, arguments: args }], stopReason: "toolUse", timestamp: 1 } as unknown as LhMessage;
 		const done = { id: "m_r", role: "toolResult", toolCallId: "call_1", toolName: name, content: result.content, details: result.details, isError: result.isError ?? false, timestamp: 2 } as unknown as LhMessage;

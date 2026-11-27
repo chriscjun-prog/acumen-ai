@@ -134,7 +134,6 @@ export function ChainTableBody({
 }: {
 	sourceInventoryPending?: boolean;
 	pickerChrome?: boolean;
-	/** List only sources with a chain to pick, not the whole source inventory. */
 	hideEmptySources?: boolean;
 	keyboardActive?: boolean;
 	directory?: SourceDirectory;
@@ -690,7 +689,6 @@ export function ChainTableOverlay({
 	hideEmptySources = false,
 }: {
 	open: boolean;
-	/** List only sources with a chain to pick. */
 	hideEmptySources?: boolean;
 	/** Host knowledge picker has clearance, but no sidebar-reopen action. */
 	pickerChrome?: boolean;

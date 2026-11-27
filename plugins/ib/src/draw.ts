@@ -2,22 +2,16 @@ import type { BankItem } from "./bank.ts";
 import { ideaKey, type IsoDate, type Recap, type RecapEntry } from "./practice-record.ts";
 import type { LevelId, TopicId } from "./topics.ts";
 
-/** Questions per draw: due returns first, then new questions. */
 export const DRAW_SIZE = 3;
 
-/** An Idea the Practice Record says is due back, with a bank question on it when one is tagged. */
 export interface DueReturn { readonly entry: RecapEntry; readonly item: BankItem | null }
 export interface Draw { readonly returns: readonly DueReturn[]; readonly items: readonly BankItem[] }
 
 export interface DrawRequest {
-	/** Null in Free for all, which draws from every Topic. */
 	readonly topic: TopicId | null;
-	/** Null draws both levels. */
 	readonly level: LevelId | null;
 	readonly today: IsoDate;
-	/** Item IDs already drawn in this session. */
 	readonly drawn: ReadonlySet<string>;
-	/** A number in [0, 1), as from Math.random. */
 	readonly random: () => number;
 }
 
@@ -26,6 +20,8 @@ function latestByIdea(recaps: readonly Recap[]): Map<string, RecapEntry> {
 	for (const recap of recaps) for (const entry of recap.entries) latest.set(ideaKey(entry.idea), entry);
 	return latest;
 }
+
+const leastRecentFirst = (a: RecapEntry, b: RecapEntry) => a.at.localeCompare(b.at) || a.nextReturn!.localeCompare(b.nextReturn!);
 
 function shuffled<T>(list: readonly T[], random: () => number): T[] {
 	const out = [...list];
@@ -36,12 +32,6 @@ function shuffled<T>(list: readonly T[], random: () => number): T[] {
 	return out;
 }
 
-/**
- * Draw up to DRAW_SIZE questions. Due returns come first, least recently
- * practiced first, each with an undrawn bank question tagged with its Idea
- * when there is one. New questions fill the rest, in random order, leaving
- * out questions whose every Idea is in the record and not due yet.
- */
 export function drawFromBank(bank: readonly BankItem[], recaps: readonly Recap[], request: DrawRequest): Draw {
 	const { topic, level, today, drawn } = request;
 	const isDue = (entry: RecapEntry) => entry.nextReturn !== null && entry.nextReturn <= today;
@@ -57,7 +47,7 @@ export function drawFromBank(bank: readonly BankItem[], recaps: readonly Recap[]
 
 	const due = [...latest.values()]
 		.filter(entry => (topic === null || entry.topic === topic) && isDue(entry))
-		.sort((a, b) => a.at.localeCompare(b.at) || a.nextReturn!.localeCompare(b.nextReturn!))
+		.sort(leastRecentFirst)
 		.slice(0, DRAW_SIZE);
 	const returns = due.map((entry): DueReturn => {
 		const { idea } = entry;
