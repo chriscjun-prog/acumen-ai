@@ -1,7 +1,6 @@
 import type { NumericAnswer, NumericAnswers, NumericUnit } from "./bank.ts";
 
-/** The Practitioner's entry for one value: the learner's final answer copied from their latest message, and the signed number it reads there in the value's unit and scale. */
-export interface Quoted {
+export interface QuoteEntry {
 	readonly quote: string;
 	readonly value: number;
 }
@@ -34,9 +33,9 @@ interface Written {
 
 export function normalize(text: string): string {
 	return text.normalize("NFKC")
-		.replace(/[‐-–−﹣－]/g, "-")
-		.replace(/[‘’‛′]/g, "'")
-		.replace(/[“”‟″]/g, "\"")
+		.replace(/[\u2010-\u2013\u2212\uFE63\uFF0D]/g, "-")
+		.replace(/[\u2018\u2019\u201B\u2032]/g, "'")
+		.replace(/[\u201C\u201D\u201F\u2033]/g, "\"")
 		.replace(/\s+/g, run => run.includes("\n") ? "\n" : " ")
 		.trim()
 		.toLowerCase();
@@ -166,7 +165,7 @@ function quoted(flatMessage: string, numbers: readonly Written[], quote: string)
 	return cut ? "cut" : "not in message";
 }
 
-export function gradeQuotes(answers: NumericAnswers, entries: readonly (Quoted | null)[], message: string): Grade[] {
+export function gradeQuotes(answers: NumericAnswers, entries: readonly (QuoteEntry | null)[], message: string): Grade[] {
 	const text = normalize(message);
 	const numbers = readNumbers(text), flatMessage = flat(text);
 	return answers.map((answer, i): Grade => {

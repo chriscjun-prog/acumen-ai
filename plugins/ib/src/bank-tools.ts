@@ -1,7 +1,7 @@
 import type { ChatRecord, PluginBackendContext, PluginToolContext } from "learnharness-plugin-api";
 import type { Bank, BankItem, NumericAnswer, NumericAnswers } from "./bank.ts";
 import { DRAW_SIZE, drawFromBank, type DueReturn } from "./draw.ts";
-import { followsGuide, gradeQuotes, normalize, type Grade, type Quoted, type Unclear } from "./numeric.ts";
+import { followsGuide, gradeQuotes, normalize, type Grade, type QuoteEntry, type Unclear } from "./numeric.ts";
 import { ideaKey, localIsoDate, readRecaps } from "./practice-record.ts";
 import { TOPICS, type LevelId } from "./topics.ts";
 
@@ -85,12 +85,12 @@ function latestAnswer(session: ChatRecord): string | null {
 	return null;
 }
 
-type EntriesOrProblem = { entries: (Quoted | null)[] } | { problem: string };
+type EntriesOrProblem = { entries: (QuoteEntry | null)[] } | { problem: string };
 
 function entriesFor(id: string, numeric: NumericAnswers, raw: unknown): EntriesOrProblem {
 	if (!Array.isArray(raw)) return { problem: "answers must be a list of { label, quote, value }." };
 	const labels = numeric.map(a => normalize(a.label));
-	const entries: (Quoted | null)[] = numeric.map(() => null);
+	const entries: (QuoteEntry | null)[] = numeric.map(() => null);
 	for (const entry of raw as unknown[]) {
 		const { label, quote, value } = (entry ?? {}) as { label?: unknown; quote?: unknown; value?: unknown };
 		if (typeof label !== "string" || typeof quote !== "string" || typeof value !== "number" || !Number.isFinite(value)) return { problem: "Each answer needs a label and a quote, both strings, and a value, a number." };
