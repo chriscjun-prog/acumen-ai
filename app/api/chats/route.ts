@@ -1,4 +1,4 @@
-import { chainsForSelection, findTopic, formatChainLine } from "@/src/core";
+import { chainsForSelection, emit, findTopic, formatChainLine } from "@/src/core";
 import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
 import { compactionInFlight, createChat, getCardHost, isTurnRunning, listChats, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
@@ -73,5 +73,6 @@ export async function POST(req: Request) {
 		try { startCardSession(await getCardHost(), chat.id); }
 		catch (error) { console.error(`[chat ${chat.id}] could not pose the first card:`, error); }
 	}
+	emit("chat-created", { chatId: chat.id });
 	return Response.json({ id: chat.id, title: chat.title });
 }

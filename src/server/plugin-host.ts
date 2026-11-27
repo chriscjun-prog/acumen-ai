@@ -59,7 +59,6 @@ export interface PluginHostDependencies {
 	onNotification?: (notification: PluginNotification) => void;
 	subscribeEvents?: (listener: (event: ServerEvent) => void) => () => void;
 	endSession?: (chatId: string) => void;
-	beforeStop?: (task: (signal: AbortSignal) => Promise<void>) => () => void;
 	/** Startup installation/recovery failures, including failures before a package directory exists. */
 	installationErrors?: Record<string, string>;
 }
@@ -270,14 +269,6 @@ export function createPluginHost(deps: PluginHostDependencies) {
 						requireLive();
 						if (!deps.endSession) throw new Error("This host cannot end sessions");
 						deps.endSession(chatId);
-					},
-					beforeStop(task) {
-						requireLive();
-						if (typeof task !== "function") throw new Error("A stop task must be a function");
-						if (!deps.beforeStop) throw new Error("This host cannot run tasks before it stops");
-						const off = deps.beforeStop(async signal => { if (live(pkg, activation)) await task(signal); });
-						cleanup(off);
-						return off;
 					},
 					createBackgroundTool(context, definition) { requireLive(); return services.createBackgroundTool(context, definition); },
 					registerInstructions(contribution: PluginInstructions) {
