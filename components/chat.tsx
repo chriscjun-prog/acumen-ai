@@ -1301,29 +1301,25 @@ export function Chat({
 	// guess so the static paint has a sane tail. The first layout effect
 	// replaces it with the measured truth before paint.
 	const [dockReserve, setDockReserve] = useState(208);
-	const syncTurns = useCallback(async () => {
+	const syncTurns = useCallback(async (adoption: "none" | "replace" = "none") => {
 		try {
-			const record = await readRecord({ adoption: "none" });
+			const record = await readRecord({ adoption });
 			if (!record) return;
 			if (Array.isArray(record.turns)) setTurns(record.turns);
 			setPricing(record.pricing);
 			if (record.endedAt) setEndedAt(record.endedAt);
+			return record;
 		} catch {
 			// transient blip: stats stay on the last known figures
 		}
 	}, [readRecord]);
-	// Browser Back and Forward restore this page from the payload of the
-	// session's last fresh visit, so the seed can be older than the record.
+	const adoptRecordOverStaleSeed = useCallback(async () => {
+		const record = await syncTurns("replace");
+		if (record?.turnInFlight === true) attachToRunningTurn();
+	}, [syncTurns, attachToRunningTurn]);
 	useEffect(() => {
-		void (async () => {
-			const record = await readRecord().catch(() => undefined);
-			if (!record) return;
-			if (Array.isArray(record.turns)) setTurns(record.turns);
-			setPricing(record.pricing);
-			if (record.endedAt) setEndedAt(record.endedAt);
-			if (record.turnInFlight === true) attachToRunningTurn();
-		})();
-	}, [readRecord, attachToRunningTurn]);
+		void adoptRecordOverStaleSeed();
+	}, [adoptRecordOverStaleSeed]);
 	// After the learner's own turn ends the log has a fresh entry — and the
 	// Post-turn settle (the SLIMMED watch — push-architecture S3,
 	// 2026-10-02): our own stream just ended. Two instant LOCAL actions

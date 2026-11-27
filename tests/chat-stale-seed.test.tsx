@@ -15,8 +15,6 @@ const posed: LhMessage[] = [
 	{ id: "ack", role: "toolResult", toolCallId: "call", toolName: "problem", content: [{ type: "text", text: "Problem posed" }], isError: false, timestamp: 2 },
 ];
 
-// Browser Back and Forward restore the page payload of the session's last
-// fresh visit, so Chat can mount on a seed older than the record.
 async function mountOnStaleSeed(record: { messages: readonly LhMessage[]; turnInFlight: boolean }) {
 	const requests: string[] = [];
 	const fixture = await mountPluginChrome({ activate() {} }, <Chat chatId="one" title="Accounting" kind="practice" initialMessages={[]} />, {

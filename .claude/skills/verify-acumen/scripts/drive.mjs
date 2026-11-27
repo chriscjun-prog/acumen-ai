@@ -271,8 +271,6 @@ const features = {
 		t.ok(JSON.stringify((await api(base, `/api/chats/${chatId}`)).messages).includes(answer), "GET /api/chats/:id holds the submitted answer");
 	},
 
-	// Browser Back restores a page from the payload of its last fresh visit.
-	// The session must still show what the saved record holds.
 	async "back-to-session"(ctx, t) {
 		const { page, base, dataDir } = ctx;
 		const scriptFile = path.join(dataDir, "..", "script.json");
