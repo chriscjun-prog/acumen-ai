@@ -1,4 +1,5 @@
 import type { ChatRecord, PluginBackendContext, PluginModelSpec } from "learnharness-plugin-api";
+import { isCardSession } from "./cards.ts";
 import { IDEA_RULES, WRITE_RECAP, recapParameters, recapTool, type RecapHost } from "./recap.ts";
 import { TOPICS } from "./topics.ts";
 
@@ -61,7 +62,8 @@ export function createAutoRecap(host: AutoRecapHost, idleMs: number) {
 			if (event.type === "turn-started") clear(event.chatId);
 			else if (event.type === "turn-settled") {
 				const session = host.learning.getSession(event.chatId);
-				if (session?.kind === "practice" && !session.endedAt) arm(event.chatId);
+				// A card session already holds every answer in the record (D3b gives it a round summary).
+				if (session?.kind === "practice" && !session.endedAt && !isCardSession(session)) arm(event.chatId);
 			}
 		},
 		async flush(stopping: AbortSignal): Promise<void> {
@@ -106,7 +108,7 @@ type Outcome = "written" | "skipped" | "failed";
 
 export async function autoRecap(host: AutoRecapHost, chatId: string, signal: AbortSignal): Promise<Outcome> {
 	const session = host.learning.getSession(chatId);
-	if (session?.kind !== "practice" || session.endedAt) return "skipped";
+	if (session?.kind !== "practice" || session.endedAt || isCardSession(session)) return "skipped";
 	const model = sessionModel(session.messages);
 	let ideas: unknown = { ideas: [] };
 	if (model) {

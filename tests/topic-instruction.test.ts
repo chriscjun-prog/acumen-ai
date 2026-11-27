@@ -79,6 +79,7 @@ describe("the IB plugin's off-topic check", () => {
 		const learning = { getSession: (id: string) => (sessions[id] ?? null) as ChatRecord | null };
 		void ib.activate({
 			learning,
+			dataDirectory: os.tmpdir(),
 			registerInstructions: (c: PluginInstructions) => { instructions.push(c); return () => {}; },
 			registerTools: (c: PluginTools) => { tools.push(c); return () => {}; },
 			handle: () => () => {},

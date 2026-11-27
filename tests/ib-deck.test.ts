@@ -3,7 +3,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
-import { deckNext, type DeckHost } from "../plugins/ib/src/backend.ts";
+import { deckNext } from "../plugins/ib/src/backend.ts";
+import type { DeckReader } from "../plugins/ib/src/cards.ts";
 import type { BankItem } from "../plugins/ib/src/bank.ts";
 import {
 	NO_CURRICULUM, deckCards, ideaStates, nextCard, progress, roundSummary, stateOf, subtopicLabels, taughtIdeas,
@@ -297,18 +298,18 @@ describe("the deck-next call", () => {
 	after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 	const item = (id: string, ideas: string[]) => ({ id, topic: accounting, level: "basic", ideas }) as unknown as BankItem;
 	const bank = { items: [item("acc-2", ["n_practiced"]), item("acc-1", ["n_learned"]), item("acc-3", ["n_other"])], rejects: [] };
-	const host: DeckHost = {
+	const host: DeckReader = {
 		record: openRecord(scratch),
 		now: () => new Date(2026, 10, 27, 9),
 		learning: {
 			listSessions: () => [
 				{ id: "chat_learn", kind: "teach", updatedAt: "2026-11-26T10:00:00Z" },
 				{ id: "chat_practice", kind: "practice", updatedAt: "2026-11-26T10:00:00Z" },
-			] as ReturnType<DeckHost["learning"]["listSessions"]>,
+			] as ReturnType<DeckReader["learning"]["listSessions"]>,
 			graph: () => ({ propositions: [
 				{ id: "n_practiced", provenance: [{ chatId: "chat_practice", messageId: "" }] },
 				{ id: "n_learned", provenance: [{ chatId: "src_curriculum", messageId: "" }, { chatId: "chat_learn", messageId: "" }] },
-			] }) as unknown as ReturnType<DeckHost["learning"]["graph"]>,
+			] }) as unknown as ReturnType<DeckReader["learning"]["graph"]>,
 		},
 	};
 	appendRecord(scratch, { answer: answer("acc-3", ["n_other"], "2026-11-20" as IsoDate, "right") });

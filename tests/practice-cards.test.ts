@@ -107,7 +107,7 @@ describe("a card session", () => {
 		assert.equal(statement(moved.messages), "Question acc-2?");
 		assert.deepEqual(record(f.chat.id), moved.messages, "the move is saved");
 		const conclusion = moved.messages.findLast(m => m.role === "assistant" && m.content.some(b => b.type === "toolCall" && b.name === "conclude"));
-		assert.deepEqual((conclusion as { content: Array<{ arguments: unknown }> }).content[0]!.arguments, { outcome: "movedOn", verdict: "Still missing the tax.", rung: null, missClass: null, retest: false });
+		assert.deepEqual((conclusion as unknown as { content: Array<{ arguments: unknown }> }).content[0]!.arguments, { outcome: "movedOn", verdict: "Still missing the tax.", rung: null, missClass: null, retest: false });
 		assert.throws(() => moveCard(f.host, f.chat.id, "next"), refused(409), "a second Next on the new card does nothing");
 		assert.deepEqual(f.served, ["acc-1", "acc-2"]);
 	});
@@ -119,7 +119,7 @@ describe("a card session", () => {
 		answerAndFlip(f.chat.id, "7.5", 1, { state: "right", line: "Right: the tax saving is in." });
 		const moved = moveCard(f.host, f.chat.id, "next");
 		const conclusion = moved.messages.findLast(m => m.role === "assistant" && m.content.some(b => b.type === "toolCall" && b.name === "conclude"));
-		assert.equal((conclusion as { content: Array<{ arguments: { outcome: string } }> }).content[0]!.arguments.outcome, "solvedWithHints");
+		assert.equal((conclusion as unknown as { content: Array<{ arguments: { outcome: string } }> }).content[0]!.arguments.outcome, "solvedWithHints");
 	});
 
 	it("Skip records the skip with the deck once and shows the next card", () => {

@@ -1,12 +1,13 @@
-import type { PluginBackendContext, PluginBackendModule } from "learnharness-plugin-api";
+import type { PluginBackendModule } from "learnharness-plugin-api";
 import * as z from "zod";
 import "./zod-messages.ts";
 import { IDLE_ENV, createAutoRecap, idleMilliseconds } from "./auto-recap.ts";
 import { EMPTY_BANK, loadBank, type Bank } from "./bank.ts";
-import { BANK_INSTRUCTIONS, bankTools } from "./bank-tools.ts";
-import { NO_CURRICULUM, deckCards, nextCard, taughtIdeas, type NextCard, type SubtopicId } from "./deck.ts";
+import { cardDeck, cardProblemType, deckInput, isCardSession, type CardDeckHost, type DeckReader } from "./cards.ts";
+import { nextCard, type NextCard, type SubtopicId } from "./deck.ts";
+import { CARD_INSTRUCTIONS, gradeCardTool } from "./grade-card.ts";
 import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
-import { localIsoDate, openRecord, type RecordStore } from "./practice-record.ts";
+import { openRecord } from "./practice-record.ts";
 import { RECAP_INSTRUCTIONS, recapTool } from "./recap.ts";
 import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
@@ -14,13 +15,23 @@ export const DECK_NEXT = "deck-next";
 
 export const activate: PluginBackendModule["activate"] = ctx => {
 	const bank = readBank(process.env.LH_CONTENT_DIR);
-	const hasBank = bank.items.length > 0;
+	const record = openRecord(ctx.dataDirectory);
+	const deck: CardDeckHost = { record, learning: ctx.learning };
 	ctx.registerInstructions({ agents: ["prober"], text: OFF_TOPIC_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["prober"], create: ({ chatId }) => [topicSwitchTool(ctx.learning, chatId)] });
 	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS });
-	if (hasBank) ctx.registerInstructions({ agents: ["practice"], text: BANK_INSTRUCTIONS });
-	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context), ...(hasBank ? bankTools(ctx, bank, context) : [])] });
-	const deck: DeckHost = { record: openRecord(ctx.dataDirectory), learning: ctx.learning };
+	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context)] });
+	if (bank.items.length) {
+		// With a bank, Practice is a deck of cards: code poses each card and the Practitioner grades.
+		ctx.registerProblemType(cardProblemType);
+		ctx.registerPracticeDeck(cardDeck(deck, bank));
+		ctx.registerInstructions({ agents: ["practice"], text: CARD_INSTRUCTIONS });
+		const grading = { record, learning: ctx.learning, pluginId: ctx.manifest.id };
+		ctx.registerTools({ agents: ["practice"], create: context => {
+			const session = ctx.learning.getSession(context.chatId);
+			return session && isCardSession(session) ? [gradeCardTool(grading, context)] : [];
+		} });
+	}
 	ctx.handle(DECK_NEXT, raw => deckNext(deck, bank, raw));
 	const idleMs = idleMilliseconds(process.env[IDLE_ENV]);
 	console.info(`[ib] A Practice session idle for ${idleMs / 1000} s gets an automatic Recap.`);
@@ -54,28 +65,12 @@ const deckRequest = z.strictObject({
 	]),
 });
 
-export interface DeckHost {
-	record: RecordStore;
-	learning: Pick<PluginBackendContext["learning"], "graph" | "listSessions">;
-	now?: () => Date;
-}
-
 /** An operation error the host answers with 400 Bad Request. */
 const badRequest = (message: string) => Object.assign(new Error(message), { status: 400 });
 
 /** The `deck-next` call: the session's next card in a scope, from the bank, the student's own cards and the Practice Record. */
-export function deckNext(host: DeckHost, bank: Bank, raw: unknown): NextCard | null {
+export function deckNext(host: DeckReader, bank: Bank, raw: unknown): NextCard | null {
 	const request = deckRequest.safeParse(raw);
 	if (!request.success) throw badRequest(`${DECK_NEXT}: ${request.error.issues.map(i => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`);
-	const record = host.record.read();
-	const learnDays = new Map(host.learning.listSessions().filter(s => s.kind === "teach").map(s => [s.id, localIsoDate(new Date(s.updatedAt))]));
-	return nextCard({
-		...request.data,
-		cards: deckCards(bank.items, record.cards),
-		answers: record.answers,
-		curriculum: NO_CURRICULUM,
-		levels: TOPICS.levels.map(level => level.id),
-		taught: taughtIdeas(host.learning.graph().propositions, learnDays),
-		today: localIsoDate(host.now?.() ?? new Date()),
-	});
+	return nextCard(deckInput(host, bank, request.data.session, request.data.scope));
 }
