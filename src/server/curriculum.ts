@@ -15,7 +15,6 @@ import type { GraphStore } from "../core/ports.ts";
 import { CURRICULUM_SOURCE_ID } from "../core/session-clusters.ts";
 
 const CURRICULUM_FILE = path.join("curriculum", "curriculum.json");
-const CURRICULUM_SOURCE_LABEL = "IB curriculum";
 
 type Proposition = Pick<GraphNode, "id" | "name" | "statement">;
 
@@ -29,8 +28,8 @@ function propositions(raw: unknown): Proposition[] {
 	const problems: string[] = [], seen = new Set<string>();
 	for (const [index, idea] of ideas.entries()) {
 		const { id, name, statement } = (idea ?? {}) as Partial<Record<keyof Proposition, unknown>>;
-		if (typeof id !== "string" || !IDEA_ID.test(id) || id.length > 40) {
-			problems.push(`idea #${index + 1}: id must be kebab-case, at most 40 characters`);
+		if (typeof id !== "string" || !IDEA_ID.test(id)) {
+			problems.push(`idea #${index + 1}: id must be kebab-case`);
 			continue;
 		}
 		if (seen.has(id)) problems.push(`idea ${id}: duplicate id`);
@@ -44,12 +43,12 @@ function propositions(raw: unknown): Proposition[] {
 type CurriculumGraph = Pick<GraphStore, "readNodes" | "appendNode" | "readSources" | "upsertSource">;
 
 /** Write every Idea in `<contentDirectory>/curriculum/curriculum.json` that the graph lacks. Throws, writing nothing, on an unreadable or invalid file. */
-export function deliverCurriculum(contentDirectory: string, graph: CurriculumGraph, now = new Date()): { ideas: number; added: number } {
+export function deliverCurriculum(contentDirectory: string, graph: CurriculumGraph): { ideas: number; added: number } {
 	const started = performance.now();
 	const ideas = propositions(JSON.parse(fs.readFileSync(path.join(contentDirectory, CURRICULUM_FILE), "utf8")));
-	const createdAt = now.toISOString();
+	const createdAt = new Date().toISOString();
 	if (!graph.readSources().some((source) => source.id === CURRICULUM_SOURCE_ID)) {
-		graph.upsertSource({ id: CURRICULUM_SOURCE_ID, filePath: CURRICULUM_SOURCE_LABEL, importedAt: createdAt });
+		graph.upsertSource({ id: CURRICULUM_SOURCE_ID, filePath: "IB curriculum", importedAt: createdAt });
 	}
 	const existing = new Set(graph.readNodes().map((node) => node.id));
 	const missing = ideas.filter((idea) => !existing.has(idea.id));
