@@ -479,7 +479,7 @@ const features = {
 		await page.click('div[aria-label="What do you want to learn?"]');
 		await page.keyboard.type("verify: debt-funded capex through the three statements");
 		await page.keyboard.press("Enter");
-		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
 		const chatId = new URL(page.url()).pathname.split("/").pop();
 		const settled = async () => {
 			for (let i = 0; i < 60 && (await api(base, `/api/chats/${chatId}`)).turnInFlight; i++) await W(500);
@@ -491,7 +491,7 @@ const features = {
 		t.ok(unused, "the script still has its steps (it is used up after one run; relaunch to replay it)");
 		if (!unused) return;
 		const after = await chatsOf(base);
-		t.ok(after.length === before.length + 1 && after.find((c) => c.id === chatId)?.kind !== "practice", `GET /api/chats lists one new Learn session (${before.length} -> ${after.length})`);
+		t.ok(after.length === before.length + 1 && after.some((c) => c.id === chatId && c.kind !== "practice"), `GET /api/chats lists one new Learn session (${before.length} -> ${after.length})`);
 		await show(0);
 		await t.shot("2-step-1-of-1");
 		let [first, second] = await flows();
