@@ -4,11 +4,11 @@ The IB plugin's `deck-next` call returns the next card for a Practice session in
 
 ## The deck seed
 
-`launch.sh --seed deck` runs the curriculum seed, then `scripts/seed-deck.mjs` on the instance:
+`launch.sh --seed deck` copies the golden seed, then runs `scripts/seed-deck.mjs` on the instance:
 
-- `content/bank/` in the instance holds five synthetic Accounting cards (never real bank text), and `LH_CONTENT_DIR` points there. The file lists the four served cards in reverse order, so deck order alone would serve them wrong, and puts the missed `acc-9001` before its other question `acc-9005`.
+- `content/` in the instance holds a synthetic four-Idea curriculum and five synthetic Accounting cards tagged with its Ideas (never real bank text), and `LH_CONTENT_DIR` points there. The graph already holds the four Ideas, delivered under `src_curriculum`, so server start adds none. The file lists the four served cards in reverse order, so deck order alone would serve them wrong, and puts the missed `acc-9001` before its other question `acc-9005`.
 - `data/core-plugin-data/ib/practice-record.jsonl` holds two rows from yesterday in `chat_deck_earlier`: `acc-9001` missed on the tax shield Idea, and `acc-9002` skipped.
-- `acc-9003` carries Working capital, which the golden teach session taught (`seed-curriculum.mjs`), and no row. `acc-9005` is a second question on the tax shield Idea. `acc-9004` is unseen.
+- `acc-9003` carries Working capital, which the golden teach session taught (a link line written by `seed-curriculum.mjs`), and no row. `acc-9005` is a second question on the tax shield Idea. `acc-9004` is unseen.
 
 ## Sub-features
 

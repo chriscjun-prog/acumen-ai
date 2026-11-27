@@ -2,9 +2,10 @@ import type { PluginBackendModule } from "learnharness-plugin-api";
 import * as z from "zod";
 import "./zod-messages.ts";
 import { IDLE_ENV, createAutoRecap, idleMilliseconds } from "./auto-recap.ts";
-import { EMPTY_BANK, loadBank, type Bank } from "./bank.ts";
-import { cardDeck, cardProblemType, deckInput, isCardSession, type CardDeckHost, type DeckReader } from "./cards.ts";
-import { nextCard, type NextCard, type SubtopicId } from "./deck.ts";
+import { EMPTY_BANK, loadBank } from "./bank.ts";
+import { cardDeck, cardProblemType, deckInput, isCardSession, type CardDeckHost, type DeckContent, type DeckReader } from "./cards.ts";
+import { EMPTY_CURRICULUM, loadCurriculum, type SubtopicId } from "./curriculum.ts";
+import { nextCard, type NextCard } from "./deck.ts";
 import { CARD_INSTRUCTIONS, gradeCardTool } from "./grade-card.ts";
 import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
 import { openRecord } from "./practice-record.ts";
@@ -14,16 +15,16 @@ import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 export const DECK_NEXT = "deck-next";
 
 export const activate: PluginBackendModule["activate"] = ctx => {
-	const bank = readBank(process.env.LH_CONTENT_DIR);
+	const content = readContent(process.env.LH_CONTENT_DIR);
 	const record = openRecord(ctx.dataDirectory);
 	const deck: CardDeckHost = { record, learning: ctx.learning };
 	ctx.registerInstructions({ agents: ["prober"], text: OFF_TOPIC_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["prober"], create: ({ chatId }) => [topicSwitchTool(ctx.learning, chatId)] });
 	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context)] });
-	if (bank.items.length) {
+	if (content.bank.items.length) {
 		ctx.registerProblemType(cardProblemType);
-		ctx.registerPracticeDeck(cardDeck(deck, bank));
+		ctx.registerPracticeDeck(cardDeck(deck, content));
 		setTimeout(() => { try { record.read(); } catch (error) { console.warn("[ib] Practice Record:", error); } }, 0).unref();
 		ctx.registerInstructions({ agents: ["practice"], text: CARD_INSTRUCTIONS });
 		const grading = { record, learning: ctx.learning, pluginId: ctx.manifest.id };
@@ -32,7 +33,7 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 			return session && isCardSession(session) ? [gradeCardTool(grading, context)] : [];
 		} });
 	}
-	ctx.handle(DECK_NEXT, raw => deckNext(deck, bank, raw));
+	ctx.handle(DECK_NEXT, raw => deckNext(deck, content, raw));
 	const idleMs = idleMilliseconds(process.env[IDLE_ENV]);
 	console.info(`[ib] A Practice session idle for ${idleMs / 1000} s gets an automatic Recap.`);
 	const autoRecap = createAutoRecap(ctx, idleMs);
@@ -41,17 +42,21 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	ctx.cleanup(() => autoRecap.dispose());
 };
 
-export function readBank(contentDirectory: string | undefined): Bank {
+export type Content = DeckContent;
+
+export function readContent(contentDirectory: string | undefined): Content {
 	if (!contentDirectory) {
-		console.info("[ib] LH_CONTENT_DIR is not set; the Question Bank is empty.");
-		return EMPTY_BANK;
+		console.info("[ib] LH_CONTENT_DIR is not set; the Curriculum Graph and the Question Bank are empty.");
+		return { curriculum: EMPTY_CURRICULUM, bank: EMPTY_BANK };
 	}
 	const started = performance.now();
-	const bank = loadBank(contentDirectory);
+	const curriculum = loadCurriculum(contentDirectory);
+	const bank = loadBank(contentDirectory, curriculum);
 	const ms = Math.round(performance.now() - started);
-	console.info(`[ib] Question Bank: ${bank.items.length} items, ${bank.rejects.length} rejected, loaded in ${ms} ms from ${contentDirectory}`);
+	console.info(`[ib] Curriculum Graph v${curriculum.version}: ${curriculum.subtopics.length} Subtopics, ${curriculum.ideas.length} Ideas, from ${contentDirectory}`);
+	console.info(`[ib] Question Bank: ${bank.items.length} items, ${bank.rejects.length} rejected. Curriculum and bank loaded in ${ms} ms.`);
 	for (const r of bank.rejects) console.warn(`[ib] rejected ${r.file}:${r.line} ${r.id ?? "(no id)"}: ${r.errors.join("; ")}`);
-	return bank;
+	return { curriculum, bank };
 }
 
 const topicId = z.custom<TopicId>(TOPICS.isTopicId, "unknown topic");
@@ -68,8 +73,8 @@ const deckRequest = z.strictObject({
 const badRequest = (message: string) => Object.assign(new Error(message), { status: 400 });
 
 /** The `deck-next` call: the session's next card in a scope, from the bank, the student's own cards and the Practice Record. */
-export function deckNext(host: DeckReader, bank: Bank, raw: unknown): NextCard | null {
+export function deckNext(host: DeckReader, content: Content, raw: unknown): NextCard | null {
 	const request = deckRequest.safeParse(raw);
 	if (!request.success) throw badRequest(`${DECK_NEXT}: ${request.error.issues.map(i => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`);
-	return nextCard(deckInput(host, bank, request.data.session, request.data.scope));
+	return nextCard(deckInput(host, content, request.data.session, request.data.scope));
 }

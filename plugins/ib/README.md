@@ -47,9 +47,8 @@ With a bank loaded, Practice is a deck of cards (BUILD-PLAN D2). The plugin regi
 the `card` problem type and a practice deck (`src/cards.ts`), and the host poses every
 card from code: a new Practice session opens on its first card, and **Next** and
 **Skip** pose the one after it, with no model call. The deck scheduler
-(`src/deck.ts`) picks each card. Its face shows the Level (until CG2 re-levels the
-bank, `basic` reads as Easy and `advanced` as Medium, through `levelLabel`), a tag
-that says why it is here ("From the bank · Accounting", "You missed this on Tue",
+(`src/deck.ts`) picks each card. Its face shows the Level's label from
+`content/topics.json`, a tag that says why it is here ("From the bank · Accounting", "You missed this on Tue",
 "You used a hint on Tue", "You skipped this", "Your question" or "Mixed review") and
 the deck's progress. The card's pose carries the bank's model answer, rubric, common
 wrong answers, numeric answers and Ideas for the tutor; the learner sees only the

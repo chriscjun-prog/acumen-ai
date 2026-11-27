@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as z from "zod";
 import "./zod-messages.ts";
-import type { SubtopicId } from "./deck.ts";
+import type { SubtopicId } from "./curriculum.ts";
 import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
 /** An ISO 8601 calendar date, `YYYY-MM-DD`. */
@@ -11,7 +11,7 @@ export type IsoDate = string & { readonly __brand: "IsoDate" };
 /**
  * An Idea the deck schedules: a Curriculum Graph Idea's permanent ID, or
  * `label:` and a written label's normalized text when a pasted question
- * matches none. Proposition IDs start with `n_`, so the two never collide.
+ * matches none. Curriculum Idea IDs are kebab-case with no colon, so the two never collide.
  */
 export type IdeaId = string & { readonly __brand: "IdeaId" };
 /** A card's permanent ID: a bank item's `id`, such as `acc-0003`, or an own card's. */

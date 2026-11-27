@@ -1,8 +1,9 @@
 import type { ChatRecord, PluginLearningData, PluginProblemInput, PracticeCardSubmission, PracticeDeck, PracticeDeckCard } from "learnharness-plugin-api";
 import type { Bank, BankItem, NumericAnswer, RubricPoint, WrongAnswer } from "./bank.ts";
-import { NO_CURRICULUM, deckCards, nextCard, progress, taughtIdeas, type DeckInput, type DeckScope, type NextCard } from "./deck.ts";
+import type { Curriculum } from "./curriculum.ts";
+import { deckCards, nextCard, progress, taughtIdeas, type DeckInput, type DeckScope, type NextCard } from "./deck.ts";
 import { localIsoDate, type CardId, type IdeaId, type IsoDate, type OwnCard, type RecordStore } from "./practice-record.ts";
-import { TOPICS, levelLabel, type LevelId, type TopicId } from "./topics.ts";
+import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
 export const CARD_TYPE = "card";
 
@@ -83,41 +84,42 @@ export function sessionScope(session: Pick<ChatRecord, "topic">): DeckScope {
 	return TOPICS.isTopicId(session.topic) ? { kind: "topic", topic: session.topic } : { kind: "mixed" };
 }
 
-export function deckInput(host: DeckReader, bank: Bank, session: string, scope: DeckScope): DeckInput & { readonly ideaName: (id: IdeaId) => string | null } {
+export interface DeckContent { readonly curriculum: Curriculum; readonly bank: Bank }
+
+export function deckInput(host: DeckReader, { curriculum, bank }: DeckContent, session: string, scope: DeckScope): DeckInput {
 	const record = host.record.read();
-	const propositions = host.learning.graph().propositions;
 	const learnDays = new Map(host.learning.listSessions().filter(s => s.kind === "teach").map(s => [s.id, localIsoDate(new Date(s.updatedAt))]));
-	let names: Map<string, string> | undefined;
 	return {
-		scope, session,
+		scope, session, curriculum,
 		cards: deckCards(bank.items, record.cards),
 		answers: record.answers,
-		curriculum: NO_CURRICULUM,
 		levels: TOPICS.levels.map(level => level.id),
-		taught: taughtIdeas(propositions, learnDays),
+		taught: taughtIdeas(host.learning.graph().propositions, learnDays),
 		today: localIsoDate(host.now?.() ?? new Date()),
-		ideaName: id => (names ??= new Map(propositions.map(p => [p.id, p.name]))).get(id) ?? null,
 	};
 }
 
 export const rowId = (session: string, problemId: string) => `${session}:${problemId}`;
 
-export function cardDeck(host: CardDeckHost, bank: Bank): PracticeDeck {
-	const items = new Map(bank.items.map(item => [item.id, item]));
+export function cardDeck(host: CardDeckHost, content: DeckContent): PracticeDeck {
+	const items = new Map(content.bank.items.map(item => [item.id, item]));
+	const names = new Map<string, string>(content.curriculum.ideas.map(idea => [idea.id, idea.name]));
+	const ideaName = (id: IdeaId) => names.get(id) ?? null;
+	const levels = new Map(TOPICS.levels.map(level => [level.id, level.label]));
 	return {
 		typeId: CARD_TYPE,
 		next({ chatId }): PracticeDeckCard | null {
 			const session = host.learning.getSession(chatId);
 			if (!session) return null;
 			const scope = sessionScope(session);
-			const input = deckInput(host, bank, chatId, scope);
+			const input = deckInput(host, content, chatId, scope);
 			const served = nextCard(input);
 			if (!served) return null;
 			const own = served.card.own ? host.record.read().cards.find(card => card.id === served.card.id) : undefined;
 			const counts = progress(input);
 			return {
-				input: cardInput(served, items.get(served.card.id), own, input.ideaName) as unknown as PluginProblemInput,
-				face: { tags: [levelLabel(served.card.level), cardTag(served, scope, input.today)], progress: { done: counts.answered, total: counts.total } },
+				input: cardInput(served, items.get(served.card.id), own, ideaName) as unknown as PluginProblemInput,
+				face: { tags: [levels.get(served.card.level)!, cardTag(served, scope, input.today)], progress: { done: counts.answered, total: counts.total } },
 			};
 		},
 		skip({ chatId, problemId, input }) {

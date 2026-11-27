@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import type { BankItem } from "../plugins/ib/src/bank.ts";
 import { cardDeck } from "../plugins/ib/src/cards.ts";
+import { EMPTY_CURRICULUM } from "../plugins/ib/src/curriculum.ts";
 import { ideaStates, nextCard, type DeckCard, type DeckInput, type DeckScope } from "../plugins/ib/src/deck.ts";
 import { RECORD_LOG_FILE, addDays, appendRecord, openRecord, readRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
 import { TOPICS, type LevelId } from "../plugins/ib/src/topics.ts";
@@ -95,7 +96,7 @@ const session = { id: "chat_today", topic: topics[0], messages: [] };
 const deck = cardDeck({
 	record: openRecord(dir), now: () => new Date(`${today}T12:00:00`),
 	learning: { getSession: () => session, graph: () => ({ propositions }), listSessions: () => [] } as never,
-}, { items, rejects: [] });
+}, { curriculum: EMPTY_CURRICULUM, bank: { items, rejects: [] } });
 console.log(`the card deck's next(), one Topic (the first call reads the whole record): ${stats(time(() => deck.next({ chatId: "chat_today" }), 50))}`);
 fs.rmSync(dir, { recursive: true, force: true });
 

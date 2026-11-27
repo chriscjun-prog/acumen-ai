@@ -2,7 +2,7 @@
 
 With a Question Bank loaded (`LH_CONTENT_DIR`), Practice is a deck of cards (see [Practice as cards](./practice-cards.md)), and the deck reads the Practice Record. This feature checks that a version 1 Recap's due Idea comes back as the first card, that the card's front never shows its answer, and that **Pick ideas** still opens a Practice draft whose chain picker is limited to ideas that Topic's own sessions taught. A Pick ideas session has picked propositions, so the Practitioner poses its problems as before.
 
-`launch.sh --seed bank` copies the golden seed and runs `scripts/seed-bank.mjs` on the scratch instance: a synthetic four-item bank in `.run/instances/<port>/content/` (never real bank text), a version 1 Practice Record with `n_465398b5356a` due today and a solid Idea not due yet, and the golden teach session tagged `accounting` with two propositions (chain `arg_fa0cac1c36bd`) linked to it.
+`launch.sh --seed bank` copies the golden seed and runs `scripts/seed-bank.mjs` on the scratch instance: a synthetic three-Idea curriculum and four-item bank in `.run/instances/<port>/content/` (never real bank text), every item tagged with a seeded Idea; a version 1 Practice Record with the Idea `seed-tax-shield` due today and a solid Idea not due yet; and the golden teach session tagged `accounting` with two propositions (chain `arg_fa0cac1c36bd`) linked to it. Server start delivers the three seeded Ideas into the graph, untaught.
 
 ## Sub-features
 

@@ -4,7 +4,7 @@ import topicsJson from "../../../content/topics.json";
 
 /** A Topic ID from `content/topics.json`, such as `accounting`. Permanent. */
 export type TopicId = string & { readonly __brand: "TopicId" };
-/** A Level ID from `content/topics.json`: `basic` or `advanced`. Permanent. */
+/** A Level ID from `content/topics.json`: `easy`, `medium` or `hard`. Permanent. */
 export type LevelId = string & { readonly __brand: "LevelId" };
 
 export interface Topic { readonly id: TopicId; readonly label: string }
@@ -40,12 +40,3 @@ export function parseTopics(raw: unknown): Topics {
 
 /** The app's Topics, bundled from `content/topics.json` at build time. */
 export const TOPICS: Topics = parseTopics(topicsJson);
-
-export type LevelLabel = "Easy" | "Medium" | "Hard";
-const LEVEL_LABELS: Readonly<Record<string, LevelLabel>> = { easy: "Easy", medium: "Medium", hard: "Hard", basic: "Easy", advanced: "Medium" };
-
-export function levelLabel(level: LevelId): LevelLabel {
-	const label = LEVEL_LABELS[level];
-	if (!label) throw new Error(`No student-facing label for Level ${level}`);
-	return label;
-}

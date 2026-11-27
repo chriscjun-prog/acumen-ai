@@ -6,11 +6,12 @@ import { after, describe, it } from "node:test";
 import type { ChatRecord, PluginBackendContext, PluginToolContext, PracticeCardFlip } from "../src/core/plugins.ts";
 import { activate } from "../plugins/ib/src/backend.ts";
 import type { Bank, BankItem } from "../plugins/ib/src/bank.ts";
+import type { Curriculum } from "../plugins/ib/src/curriculum.ts";
 import { CARD_TYPE, cardDeck, cardProblemType, cardTag, dayName, type CardDeckHost } from "../plugins/ib/src/cards.ts";
 import type { DeckCard, NextCard } from "../plugins/ib/src/deck.ts";
 import { CARD_INSTRUCTIONS, FLIPS, GRADE_CARD, gradeCardTool, type Attempt, type Verdict } from "../plugins/ib/src/grade-card.ts";
 import { openRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
-import { levelLabel, type LevelId, type TopicId } from "../plugins/ib/src/topics.ts";
+import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 import { autoRecap } from "../plugins/ib/src/auto-recap.ts";
 import { cardConclusionPair, cardPosePair, newCardSessionMessage, newMessageId, type LhMessage } from "../src/core/native-messages.ts";
 import { newPluginProblemSnapshot, preparePluginProblemType, validatePluginProblemInput } from "../src/core/plugin-problems.ts";
@@ -22,13 +23,14 @@ after(() => { for (const dir of scratchDirs) fs.rmSync(dir, { recursive: true, f
 
 const TODAY = "2026-11-27" as IsoDate;
 const now = () => new Date(2026, 10, 27, 9);
-const item = (id: string, ideas: string[], level = "basic"): BankItem => ({
+const item = (id: string, ideas: string[], level = "easy"): BankItem => ({
 	id, topic: "accounting" as TopicId, level: level as LevelId, kind: "numeric", question: `Question ${id}?`, modelAnswer: `Model answer ${id}.`,
-	rubric: [{ point: "Tax saving", required: true }], commonWrongAnswers: [{ answer: "10", why: "Forgets tax." }], ideas,
+	rubric: [{ point: "Tax saving", required: true }], commonWrongAnswers: [{ answer: "10", why: "Forgets tax." }], ideas: ideas as [IdeaId, ...IdeaId[]],
 	numeric: [{ label: "Change", value: -7.5, unit: "$", tolerance: 0.01 }],
 	source: { card: 1, fundamentals: false, reported: [], round: null }, review: { status: "draft", drafted: [], reviewer: null, notes: "" },
 });
-const bank: Bank = { items: [item("acc-0001", ["n_tax"]), item("acc-0002", ["n_wc"], "advanced")], rejects: [] };
+const bank: Bank = { items: [item("acc-0001", ["n_tax"]), item("acc-0002", ["n_wc"], "hard")], rejects: [] };
+const curriculum = { version: 1, subtopics: [], ideas: [{ id: "n_tax", subtopic: "accounting.tax", name: "Tax shield", statement: "", prereqs: [] }], isIdeaId: () => true } as unknown as Curriculum;
 const definition = preparePluginProblemType(cardProblemType);
 
 function session(messages: LhMessage[], topic: string | undefined = "accounting"): ChatRecord {
@@ -41,7 +43,7 @@ function fixture() {
 		record, now,
 		learning: { getSession: () => chat, graph: () => ({ propositions: [{ id: "n_tax", name: "Tax shield", provenance: [] }] }) as never, listSessions: () => [] },
 	};
-	const deck = cardDeck(host, bank);
+	const deck = cardDeck(host, { curriculum, bank });
 	const pose = () => {
 		const card = deck.next({ chatId: chat.id })!;
 		const accepted = validatePluginProblemInput(definition, { chatId: chat.id, input: card.input });
@@ -180,7 +182,7 @@ describe("the deck the host poses from", () => {
 		assert.deepEqual(f.rows().map(r => r.result), ["skipped", "missed"]);
 	});
 
-	const card = (own = false): DeckCard => ({ id: "acc-0001" as CardId, topic: "accounting" as TopicId, level: "basic" as LevelId, ideas: ["n_tax" as IdeaId], own });
+	const card = (own = false): DeckCard => ({ id: "acc-0001" as CardId, topic: "accounting" as TopicId, level: "easy" as LevelId, ideas: ["n_tax" as IdeaId], own });
 	const tags: Array<[string, NextCard, "topic" | "mixed", string]> = [
 		["a new bank card", { card: card(), reason: { group: "unseen" } }, "topic", "From the bank · Accounting"],
 		["Mixed review", { card: card(), reason: { group: "weakest", idea: "n_tax" as IdeaId } }, "mixed", "Mixed review"],
@@ -198,9 +200,6 @@ describe("the deck the host poses from", () => {
 		assert.deepEqual(["2026-11-26", "2026-11-21", "2026-11-20"].map(day => dayName(day as IsoDate, TODAY)), ["Thu", "Sat", "Nov 20"]);
 	});
 
-	it("shows today's Levels through one function: basic as Easy and advanced as Medium", () => {
-		assert.deepEqual(["basic", "advanced", "easy", "medium", "hard"].map(level => levelLabel(level as LevelId)), ["Easy", "Medium", "Easy", "Medium", "Hard"]);
-	});
 
 	it("takes card submissions, and a blank answer is refused", () => {
 		validatePluginSchema(cardProblemType.problemSchema);
@@ -242,8 +241,13 @@ describe("plugin activation", () => {
 	const content = () => {
 		const dir = scratch();
 		fs.mkdirSync(path.join(dir, "bank"));
+		fs.mkdirSync(path.join(dir, "curriculum"));
+		fs.writeFileSync(path.join(dir, "curriculum", "curriculum.json"), JSON.stringify({
+			version: 1, subtopics: [{ id: "accounting.tax", topic: "accounting", label: "Tax" }],
+			ideas: [{ id: "tax-shield", subtopic: "accounting.tax", name: "Tax shield", statement: "Depreciation saves tax.", prereqs: [] }],
+		}));
 		for (const topic of ["accounting", "ev-equity", "valuation", "dcf", "merger-model", "lbo", "restructuring", "market", "tech-banking"]) {
-			fs.writeFileSync(path.join(dir, "bank", `${topic}.jsonl`), topic === "accounting" ? `${JSON.stringify(item("acc-0001", ["n_tax"]))}\n` : "");
+			fs.writeFileSync(path.join(dir, "bank", `${topic}.jsonl`), topic === "accounting" ? `${JSON.stringify(item("acc-0001", ["tax-shield"]))}\n` : "");
 		}
 		return dir;
 	};

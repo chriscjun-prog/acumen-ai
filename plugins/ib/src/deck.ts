@@ -1,16 +1,14 @@
 import type { BankItem } from "./bank.ts";
+import type { Idea, Subtopic, SubtopicId } from "./curriculum.ts";
 import { addDays, type AnswerRow, type CardId, type IdeaId, type IsoDate, type OwnCard, type RoundSummary } from "./practice-record.ts";
 import type { LevelId, TopicId } from "./topics.ts";
 
-/** A Subtopic's permanent ID in the Curriculum Graph. */
-export type SubtopicId = string & { readonly __brand: "SubtopicId" };
-
-export interface Curriculum {
+/** What the deck reads from the parsed Curriculum Graph. */
+export interface DeckCurriculum {
 	/** In display order. */
-	readonly subtopics: readonly { readonly id: SubtopicId }[];
-	readonly ideas: readonly { readonly id: IdeaId; readonly subtopic: SubtopicId }[];
+	readonly subtopics: readonly Pick<Subtopic, "id">[];
+	readonly ideas: readonly Pick<Idea, "id" | "subtopic">[];
 }
-export const NO_CURRICULUM: Curriculum = { subtopics: [], ideas: [] };
 
 export interface DeckCard {
 	readonly id: CardId;
@@ -115,7 +113,7 @@ export interface DeckInput {
 	/** Bank and own cards, in deck order. */
 	readonly cards: readonly DeckCard[];
 	readonly answers: readonly AnswerRow[];
-	readonly curriculum: Curriculum;
+	readonly curriculum: DeckCurriculum;
 	/** The Levels, easiest first. */
 	readonly levels: readonly LevelId[];
 	/** Each Idea a Learn session taught, with the last day one did. */
@@ -137,7 +135,7 @@ export interface NextCard {
 	readonly reason: CardReason;
 }
 
-function inScope(scope: DeckScope, curriculum: Curriculum): (card: DeckCard) => boolean {
+function inScope(scope: DeckScope, curriculum: DeckCurriculum): (card: DeckCard) => boolean {
 	switch (scope.kind) {
 		case "topic": return card => card.topic === scope.topic;
 		case "level": return card => card.topic === scope.topic && card.level === scope.level;
@@ -303,7 +301,7 @@ export function progress(input: Pick<DeckInput, "scope" | "cards" | "answers" | 
 /** How well the student holds a Subtopic. A Subtopic with nothing taught and nothing answered has none and shows gray. */
 export type SubtopicLabel = "taught" | "shaky" | "holding" | "solid";
 
-export function subtopicLabels(curriculum: Curriculum, answers: readonly AnswerRow[], taught: ReadonlyMap<IdeaId, IsoDate>): ReadonlyMap<SubtopicId, SubtopicLabel> {
+export function subtopicLabels(curriculum: DeckCurriculum, answers: readonly AnswerRow[], taught: ReadonlyMap<IdeaId, IsoDate>): ReadonlyMap<SubtopicId, SubtopicLabel> {
 	const states = ideaStates(answers);
 	const labels = new Map<SubtopicId, SubtopicLabel>();
 	for (const { id } of curriculum.subtopics) {
@@ -322,7 +320,7 @@ export function subtopicLabels(curriculum: Curriculum, answers: readonly AnswerR
  * or needed a hint. To revisit: an Idea the session answered on it is still
  * coming back. A Subtopic that improved is not also listed to revisit.
  */
-export function roundSummary(session: string, answers: readonly AnswerRow[], curriculum: Curriculum): Pick<RoundSummary, "improved" | "revisit"> {
+export function roundSummary(session: string, answers: readonly AnswerRow[], curriculum: DeckCurriculum): Pick<RoundSummary, "improved" | "revisit"> {
 	const through = answers.slice(0, answers.findLastIndex(row => row.session === session) + 1);
 	const states = ideaStates(through);
 	const subtopicOf = new Map(curriculum.ideas.map(idea => [idea.id, idea.subtopic]));

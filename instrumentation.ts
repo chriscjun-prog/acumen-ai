@@ -11,6 +11,13 @@ export async function register() {
 		const { scriptedModel, SCRIPTED_MODEL_ENV } = await import("./src/agent/scripted-model.ts");
 		const scripted = scriptedModel();
 		if (scripted) console.info(`[scripted-model] ${SCRIPTED_MODEL_ENV}: ${scripted.steps} step(s); every agent run answers from the script`);
+		const contentDirectory = process.env.LH_CONTENT_DIR;
+		if (contentDirectory) {
+			const { deliverCurriculum } = await import("./src/server/curriculum.ts");
+			const { stores } = await import("./src/server/stores.ts");
+			try { deliverCurriculum(contentDirectory, stores.graphStore); }
+			catch (error) { console.error("[curriculum] The Curriculum Graph was not delivered:", error); }
+		}
 		try { await initializePlugins(); }
 		catch (error) { console.error("[plugins] Initialization failed; plugin management will report the error:", error); }
 	}

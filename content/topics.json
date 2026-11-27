@@ -1,8 +1,9 @@
 {
   "version": 1,
   "levels": [
-    { "id": "basic", "label": "Basic" },
-    { "id": "advanced", "label": "Advanced" }
+    { "id": "easy", "label": "Easy" },
+    { "id": "medium", "label": "Medium" },
+    { "id": "hard", "label": "Hard" }
   ],
   "topics": [
     { "id": "accounting", "label": "Accounting" },
