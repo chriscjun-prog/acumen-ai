@@ -1,0 +1,12 @@
+{
+  "taxRate": 0.25,
+  "events": [
+    { "event": "debt-issued", "amount": 100, "year": 1 },
+    { "event": "capex", "amount": 100, "year": 1 },
+    { "event": "depreciation", "amount": 10, "year": 1 },
+    { "event": "interest-expense", "amount": 5, "year": 1 },
+    { "event": "depreciation", "amount": 10, "year": 2 },
+    { "event": "interest-expense", "amount": 5, "year": 2 },
+    { "event": "debt-repaid", "amount": 50, "year": 2 }
+  ]
+}
