@@ -31,7 +31,6 @@ ${STARTING_POINTS}
 - In the Recap, a bank question's Ideas are the proposition ids it lists. When it lists none, give the Idea a short label.`;
 
 const level = { type: "string", enum: TOPICS.levels.map(l => l.id), description: "Draw only this level. Leave out to draw both." } as const;
-const SIGNS = ["positive", "negative"] as const;
 export const drawParameters = { type: "object", additionalProperties: false, properties: { level } } as const;
 export const checkParameters = {
 	type: "object",
@@ -49,7 +48,7 @@ export const checkParameters = {
 				properties: {
 					label: { type: "string", description: "The value's label, as the bank draw lists it." },
 					quote: { type: "string", description: "The learner's final answer for this value, copied word for word from their latest message: the shortest phrase with the number, its unit and scale, and any sign or direction word." },
-					sign: { type: "string", enum: SIGNS, description: "Which way the learner's number goes in this value's own terms, as its label names it: negative for a fall in a change, an outflow or hit to cash, dilution for accretion, a minus or an accounting bracket; positive otherwise, including a loss or expense the label itself names." },
+					sign: { type: "string", enum: ["positive", "negative"], description: "Which way the learner's number goes in this value's own terms, as its label names it: negative for a fall in a change, an outflow or hit to cash, dilution for accretion, a minus or an accounting bracket; positive otherwise, including a loss or expense the label itself names." },
 				},
 			},
 		},
@@ -94,7 +93,7 @@ function entriesFor(id: string, numeric: NumericAnswers, raw: unknown): EntriesO
 	const entries: (QuoteEntry | null)[] = numeric.map(() => null);
 	for (const entry of raw as unknown[]) {
 		const { label, quote, sign } = (entry ?? {}) as { label?: unknown; quote?: unknown; sign?: unknown };
-		if (typeof label !== "string" || typeof quote !== "string" || !SIGNS.includes(sign as typeof SIGNS[number])) return { problem: "Each answer needs a label and a quote, both strings, and a sign, positive or negative." };
+		if (typeof label !== "string" || typeof quote !== "string" || (sign !== "positive" && sign !== "negative")) return { problem: "Each answer needs a label and a quote, both strings, and a sign, positive or negative." };
 		const i = labels.indexOf(normalize(label));
 		if (i === -1) return { problem: `${JSON.stringify(label)} is not a value of ${id}. Its labels are ${numeric.map(a => JSON.stringify(a.label)).join(", ")}.` };
 		if (entries[i] !== null) return { problem: `${JSON.stringify(numeric[i]!.label)} has more than one quote. Pass one final answer per value.` };
