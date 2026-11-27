@@ -2,7 +2,7 @@ import type { NumericAnswer, NumericAnswers, NumericUnit } from "./bank.ts";
 
 export interface QuoteEntry {
 	readonly quote: string;
-	readonly value: number;
+	readonly negative: boolean;
 }
 
 export type Unclear =
@@ -11,7 +11,6 @@ export type Unclear =
 	| "cut"
 	| "no number"
 	| "several numbers"
-	| "value differs"
 	| "sign differs";
 
 export type Grade =
@@ -43,8 +42,8 @@ export function normalize(text: string): string {
 
 const SCALES: ReadonlyArray<readonly [RegExp, number]> = [
 	[/^(?:k|thousands?)$/i, 1e3],
-	[/^(?:m|mm|mn|millions?)$/i, 1e6],
-	[/^(?:b|bn|billions?)$/i, 1e9],
+	[/^(?:m|mm|mn|mil|millions?)$/i, 1e6],
+	[/^(?:b|bn|bil|billions?)$/i, 1e9],
 	[/^(?:t|tn|trillions?)$/i, 1e12],
 ];
 const MULTIPLE_AGAINST_NUMBER_UNLESS_A_NUMBER_TOUCHES = String.raw`[x×](?![a-z\d$(])`;
@@ -54,7 +53,7 @@ const UNIT = String.raw`${MULTIPLE_AGAINST_NUMBER_UNLESS_A_NUMBER_TOUCHES}|[^\S\
 const NUMBER = new RegExp([
 	String.raw`([-+][^\S\n]?)?(\$[^\S\n]*)?(-)?`,
 	String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)`,
-	String.raw`(?:[^\S\n]*(k|thousands?|mm|mn|m|millions?|bn|b|billions?|tn|t|trillions?)(?![a-z]))?`,
+	String.raw`(?:[^\S\n]*(k|thousands?|mm|mn|mil|m|millions?|bn|bil|b|billions?|tn|t|trillions?)(?![a-z]))?`,
 	String.raw`(${UNIT})?`,
 ].join(""), "g");
 const WORD_NUMBERS: ReadonlyArray<readonly [RegExp, number, WrittenUnit | null]> = [
@@ -134,15 +133,17 @@ function sizes(given: Written, answer: NumericAnswer): number[] {
 	return [size * given.scale / (scale ?? 1)];
 }
 
-const same = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 const within = (value: number, answer: NumericAnswer) =>
 	Math.abs(value - answer.value) <= answer.tolerance + 1e-9 * Math.max(1, Math.abs(answer.value));
 
-function grade(answer: NumericAnswer, given: Written, value: number): Grade {
+function grade(answer: NumericAnswer, given: Written, negative: boolean): Grade {
 	if (!fitsUnit(given, answer)) return { status: "wrong", why: "wrong unit" };
-	if (!sizes(given, answer).some(size => same(size, Math.abs(value)))) return { status: "unclear", why: "value differs" };
-	if (given.sign !== null && value !== 0 && Math.sign(value) !== given.sign) return { status: "unclear", why: "sign differs" };
-	return { status: within(value, answer) ? "right" : "wrong", given: value };
+	const sign = negative ? -1 : 1;
+	if (given.sign !== null && given.size !== 0 && given.sign !== sign) return { status: "unclear", why: "sign differs" };
+	const values = sizes(given, answer).map(size => sign * size);
+	const hit = values.find(value => within(value, answer));
+	if (hit !== undefined) return { status: "right", given: hit };
+	return { status: "wrong", given: values.reduce((a, b) => Math.abs(b - answer.value) < Math.abs(a - answer.value) ? b : a) };
 }
 
 const flat = (text: string) => text.replace(/\n/g, " ");
@@ -172,6 +173,6 @@ export function gradeQuotes(answers: NumericAnswers, entries: readonly (QuoteEnt
 		const entry = entries[i];
 		if (!entry) return { status: "unclear", why: "no quote" };
 		const given = quoted(flatMessage, numbers, entry.quote);
-		return typeof given === "string" ? { status: "unclear", why: given } : grade(answer, given, entry.value);
+		return typeof given === "string" ? { status: "unclear", why: given } : grade(answer, given, entry.negative);
 	});
 }

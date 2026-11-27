@@ -331,7 +331,7 @@ const features = {
 		const rows = await page.$$eval('[data-testid="tool-call-card"]', (cards) => cards.map((c) => ({ tool: c.dataset.tool, open: c.open, text: c.innerText })));
 		await t.shot("3b-tool-rows-opened");
 		t.ok(!(await page.$('[data-testid="conclude-card"]')) && ["bank_questions", "check_numeric"].every((tool) => rows.some((r) => r.tool === tool && r.open)), `with the problem still open, the learner expands every tool row (${rows.map((r) => r.tool).join(", ")})`);
-		const leaks = rows.filter((r) => /7\.5|tolerance|model answer/i.test(r.text));
+		const leaks = rows.filter((r) => /7\.5|tolerance|"value"|model answer/i.test(r.text));
 		t.ok(!leaks.length, `no expanded tool row shows the expected value, a tolerance or the model answer (${leaks.map((r) => `${r.tool}: ${r.text.replace(/\s+/g, " ").slice(0, 160)}`).join(" | ") || "none"})`);
 		const shown = (await text(page)).match(/7\.5|2\.50|tax saving|model answer/gi) ?? [];
 		t.ok(!shown.length, `nowhere on the page is the answer shown before the learner gives it (${shown.join(", ") || "none"})`);

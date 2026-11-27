@@ -16,7 +16,7 @@ export type BankHost = Pick<PluginBackendContext, "dataDirectory"> & {
 
 const STARTING_POINTS = "Bank questions are starting points, not scripts. Use a bank question's wording at most once; retests and returning Ideas always get a fresh surface. Never announce a problem's target. Solve and shortcut-check every problem yourself before you pose it, even with a bank model answer: the model answer is a reference to grade against, not your commitment.";
 
-const QUOTE_RULE = `When the learner answers a numeric bank question you posed with its own numbers, call \`${CHECK_NUMERIC}\` once with its id. For each value they gave a final answer for, pass its label, a quote and a value. The quote is their final answer copied word for word from their latest message: the shortest phrase with the number, its unit and scale, and any sign or direction word, such as "falls by $7.50" or "cash (2.5)". The value is the signed number you read there, in the value's unit and scale as the draw lists it: negative when they say it falls or is a loss, outflow, hit, dilution, minus or accounting bracket. So "falls by $7.50" is -7.5, "cash (2.5)" is -2.5, and "$1.1bn" against a value in $M is 1100. Read the sign from their words, never from the answer you expect. Leave out a value they rejected, hedged, bounded, asked about, or gave without a direction it needs. Code checks that the quote is theirs and holds your number and any minus or plus they wrote, then grades your value. A wrong grade is final: never re-quote to change it, and never re-grade a number yourself.`;
+const QUOTE_RULE = `When the learner answers a numeric bank question you posed with its own numbers, call \`${CHECK_NUMERIC}\` once with its id. For each value they gave a final answer for, pass its label, a quote and a sign. The quote is their final answer copied word for word from their latest message: the shortest phrase with the number, its unit and scale, and any sign or direction word, such as "falls by $7.50" or "cash (2.5)". The sign is which way their number goes in the value's own terms, as its label names it: negative when they say it goes the other way, such as a fall in a change, an outflow or hit to cash, dilution for accretion, a minus or an accounting bracket. So "falls by $7.50" is negative for a change in net income, "cash (2.5)" is negative for a change in cash, and "an impairment loss of $250" is positive for an impairment loss. Read the sign from their words, never from the answer you expect. Leave out a value they rejected, hedged, bounded, asked about, or gave without a direction it needs. Code checks that the quote is theirs, reads its number, unit and scale, and grades it with your sign. A wrong grade is final: never re-quote to change it, and never re-grade a number yourself.`;
 
 export const BANK_INSTRUCTIONS = `## The Question Bank
 
@@ -31,6 +31,7 @@ ${STARTING_POINTS}
 - In the Recap, a bank question's Ideas are the proposition ids it lists. When it lists none, give the Idea a short label.`;
 
 const level = { type: "string", enum: TOPICS.levels.map(l => l.id), description: "Draw only this level. Leave out to draw both." } as const;
+const SIGNS = ["positive", "negative"] as const;
 export const drawParameters = { type: "object", additionalProperties: false, properties: { level } } as const;
 export const checkParameters = {
 	type: "object",
@@ -44,11 +45,11 @@ export const checkParameters = {
 			items: {
 				type: "object",
 				additionalProperties: false,
-				required: ["label", "quote", "value"],
+				required: ["label", "quote", "sign"],
 				properties: {
 					label: { type: "string", description: "The value's label, as the bank draw lists it." },
 					quote: { type: "string", description: "The learner's final answer for this value, copied word for word from their latest message: the shortest phrase with the number, its unit and scale, and any sign or direction word." },
-					value: { type: "number", description: "The signed number you read in the quote, in this value's unit and scale as the draw lists it: negative for a fall, loss, outflow, hit, dilution, minus or accounting bracket. For example -7.5 for \"falls by $7.50\", 20 for \"2,000 bps\" against a percent, 1100 for \"$1.1bn\" against $M." },
+					sign: { type: "string", enum: SIGNS, description: "Which way the learner's number goes in this value's own terms, as its label names it: negative for a fall in a change, an outflow or hit to cash, dilution for accretion, a minus or an accounting bracket; positive otherwise, including a loss or expense the label itself names." },
 				},
 			},
 		},
@@ -88,16 +89,16 @@ function latestAnswer(session: ChatRecord): string | null {
 type EntriesOrProblem = { entries: (QuoteEntry | null)[] } | { problem: string };
 
 function entriesFor(id: string, numeric: NumericAnswers, raw: unknown): EntriesOrProblem {
-	if (!Array.isArray(raw)) return { problem: "answers must be a list of { label, quote, value }." };
+	if (!Array.isArray(raw)) return { problem: "answers must be a list of { label, quote, sign }." };
 	const labels = numeric.map(a => normalize(a.label));
 	const entries: (QuoteEntry | null)[] = numeric.map(() => null);
 	for (const entry of raw as unknown[]) {
-		const { label, quote, value } = (entry ?? {}) as { label?: unknown; quote?: unknown; value?: unknown };
-		if (typeof label !== "string" || typeof quote !== "string" || typeof value !== "number" || !Number.isFinite(value)) return { problem: "Each answer needs a label and a quote, both strings, and a value, a number." };
+		const { label, quote, sign } = (entry ?? {}) as { label?: unknown; quote?: unknown; sign?: unknown };
+		if (typeof label !== "string" || typeof quote !== "string" || !SIGNS.includes(sign as typeof SIGNS[number])) return { problem: "Each answer needs a label and a quote, both strings, and a sign, positive or negative." };
 		const i = labels.indexOf(normalize(label));
 		if (i === -1) return { problem: `${JSON.stringify(label)} is not a value of ${id}. Its labels are ${numeric.map(a => JSON.stringify(a.label)).join(", ")}.` };
 		if (entries[i] !== null) return { problem: `${JSON.stringify(numeric[i]!.label)} has more than one quote. Pass one final answer per value.` };
-		entries[i] = { quote, value };
+		entries[i] = { quote, negative: sign === "negative" };
 	}
 	return { entries };
 }
@@ -108,8 +109,7 @@ const UNCLEAR: Readonly<Record<Unclear, (quote: string) => string>> = {
 	cut: quote => `${quote} starts or ends inside a word or number they wrote. Quote the whole number with its sign, unit and scale.`,
 	"no number": quote => `${quote} holds no number.`,
 	"several numbers": quote => `${quote} holds more than one number. Quote only their final answer for this value.`,
-	"value differs": quote => `Code reads ${quote} as a different number from your value, in this value's unit and scale. Check your conversion. If they wrote the number in words or an unusual scale, ask them to restate it in figures.`,
-	"sign differs": quote => `${quote} has a minus or plus against the number that disagrees with your value's sign. Pass the sign they wrote.`,
+	"sign differs": quote => `${quote} has a minus or plus against the number that disagrees with your sign. Pass the sign they wrote.`,
 };
 
 function gradeLine(answer: NumericAnswer, raw: string | null, grade: Grade): string {

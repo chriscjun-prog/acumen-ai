@@ -22,7 +22,7 @@
 		},
 		{
 			"content": [
-				{ "type": "toolCall", "name": "check_numeric", "arguments": { "item": "acc-0001", "answers": [{ "label": "Change in net income ($)", "quote": "falls by $10", "value": -10 }] } }
+				{ "type": "toolCall", "name": "check_numeric", "arguments": { "item": "acc-0001", "answers": [{ "label": "Change in net income ($)", "quote": "falls by $10", "sign": "negative" }] } }
 			]
 		},
 		{
@@ -32,12 +32,12 @@
 		},
 		{
 			"content": [
-				{ "type": "toolCall", "name": "check_numeric", "arguments": { "item": "acc-0001", "answers": [{ "label": "Change in net income ($)", "quote": "falls by $7.50", "value": -7.5 }] } }
+				{ "type": "toolCall", "name": "check_numeric", "arguments": { "item": "acc-0001", "answers": [{ "label": "Change in net income ($)", "quote": "falls by $7.50", "sign": "negative" }] } }
 			]
 		},
 		{
 			"content": [
-				{ "type": "toolCall", "name": "check_numeric", "arguments": { "item": "acc-0001", "answers": [{ "label": "Change in net income ($)", "quote": "$7.50 lower", "value": -7.5 }] } }
+				{ "type": "toolCall", "name": "check_numeric", "arguments": { "item": "acc-0001", "answers": [{ "label": "Change in net income ($)", "quote": "$7.50 lower", "sign": "negative" }] } }
 			]
 		},
 		{
