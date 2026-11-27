@@ -27,6 +27,7 @@ The maintained source for verifying user-facing behavior of the Acumen web app i
 - [Settings](./settings.md) covers the dialog, every tab, and Esc to close.
 - [Keyboard shortcuts](./keyboard-shortcuts.md) covers the cheat sheet and sidebar toggle.
 - [Sessions sidebar](./sessions-sidebar.md) covers listing, search, kind filter, open, and rename.
+- [Cold session load](./chat-cold-load.md) covers typing `/chat/<id>` into the address bar: each seeded session answers 200 and the server log shows no render error.
 - [Knowledge graph](./knowledge-graph.md) covers the graph home, Chains table, search, and Ctrl+G.
 - [Hosted mode](./hosted-mode.md) covers `LH_HOSTED=1`: refused key/sign-in/provider/prompt routes, the unavailable notice and the trimmed Settings. Needs a `--hosted` instance; `all` skips it.
 - [Practice on the scripted model](./practice-scripted.md) covers a Practice session with no key: the scripted problem, an answer through the dock, the conclude card and recap, and the end of the script. Needs a `--script` instance; `all` skips it.

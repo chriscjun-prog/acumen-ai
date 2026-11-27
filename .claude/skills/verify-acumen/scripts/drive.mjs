@@ -1,9 +1,6 @@
 #!/usr/bin/env node
 // Drive the Acumen (learnharness) web UI in a normal Chrome via puppeteer-core.
 //   node .claude/skills/verify-acumen/scripts/drive.mjs <feature|all> [--port 3010] [--out DIR]
-// Features: home settings shortcuts sessions graph, plus hosted (--hosted instance), topics,
-// dictation-key-terms, practice-scripted, recap and auto-recap (--script instances) and taught-graph and
-// learn-these (--seed curriculum --script instances), which `all` skips.
 // Each feature screenshots the action and the resulting state, asserts an
 // observable end state (DOM text, API, and files in the scratch data dir),
 // and writes <out>/<feature>/result.json. Exit code 1 if any assertion fails.
@@ -1112,6 +1109,23 @@ const features = {
 		t.ok(apiTitles.includes(newTitle), "API lists the new title");
 		const onDisk = fs.readdirSync(path.join(dataDir, "chats")).some((f) => fs.readFileSync(path.join(dataDir, "chats", f), "utf8").includes(newTitle));
 		t.ok(onDisk, "new title was written to a chat file in the scratch data dir");
+	},
+
+	async "chat-cold-load"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const logFile = path.join(dataDir, "..", "server.log");
+		const chats = await chatsOf(base);
+		t.ok(chats.some((c) => c.kind === "practice") && chats.some((c) => c.kind !== "practice"), `the seed has a Practice and a Learn session (${chats.length} sessions)`);
+		for (const [i, chat] of chats.entries()) {
+			const from = fs.statSync(logFile).size;
+			const res = await page.goto(`${base}/chat/${chat.id}`, { waitUntil: "networkidle2", timeout: 90000 });
+			await page.waitForSelector('[data-testid="problem-card"], [data-testid="user-message"]', { timeout: 30000 });
+			await t.shot(`${i + 1}-${chat.kind ?? "teach"}-session`);
+			t.ok(res.status() === 200, `GET /chat/${chat.id} (${chat.kind ?? "teach"}) answered ${res.status()}`);
+			const errors = fs.readFileSync(logFile).subarray(from).toString("utf8").split("\n").filter((l) => l.includes("⨯") || / 500 in /.test(l));
+			t.ok(errors.length === 0, `the server log shows no render error for it${errors.length ? ` (${errors.join(" | ")})` : ""}`);
+		}
+		t.ok(ctx.consoleErrors.length === 0, `no page errors (${ctx.consoleErrors.join(" | ")})`);
 	},
 
 	// Seeded knowledge graph on Home, Chains table, search, Mod+G from a session.
