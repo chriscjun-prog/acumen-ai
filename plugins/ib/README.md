@@ -52,11 +52,13 @@ With a bank loaded, the Practitioner gets two tools and an instruction block
   due Idea from an earlier draw in the session comes back (`src/draw.ts`).
 - `check_numeric` grades a numeric question in code (`src/numeric.ts`). For each value
   the Practitioner passes a quote of the learner's final answer from their latest
-  message. Code checks that the quote is there word for word and holds one number, then
-  grades it within tolerance: right, wrong, or unclear with the reason. Code never
-  picks which number in a message is the answer. A question with a value labelled
-  "per guide", which the bank kept from the guide while disputing it, is left to the
-  rubric.
+  message and the signed value it reads there, in the value's unit and scale. Code
+  checks that the quote is there word for word and holds one number, that the number
+  converts to the value's size, and that a minus or plus against it agrees with the
+  value's sign. It then grades the value within tolerance: right, wrong, or unclear
+  with the reason. The Practitioner reads which number is the answer and which way it
+  goes; code reads no English. A question with a value labelled "per guide", which the
+  bank kept from the guide while disputing it, is left to the rubric.
 
 Time a draw on the whole bank with a heavy Practice Record. It exits 1 when a call
 takes longer than 50 ms:

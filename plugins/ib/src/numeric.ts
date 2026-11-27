@@ -1,27 +1,32 @@
 import type { NumericAnswer, NumericAnswers, NumericUnit } from "./bank.ts";
 
+/** The Practitioner's entry for one value: the learner's final answer copied from their latest message, and the signed number it reads there in the value's unit and scale. */
+export interface Quoted {
+	readonly quote: string;
+	readonly value: number;
+}
+
 export type Unclear =
 	| "no quote"
 	| "not in message"
 	| "cut"
 	| "no number"
 	| "several numbers"
-	| "not an answer"
-	| "no direction";
+	| "value differs"
+	| "sign differs";
 
 export type Grade =
-	| { readonly status: "right"; readonly given: number }
-	| { readonly status: "wrong"; readonly given: number }
+	| { readonly status: "right" | "wrong"; readonly given: number }
 	| { readonly status: "wrong"; readonly why: "wrong unit" }
 	| { readonly status: "unclear"; readonly why: Unclear };
 
-type WrittenUnit = Exclude<NumericUnit, "none"> | "bps" | "¢";
+type WrittenUnit = Exclude<NumericUnit, "none"> | "bps" | "¢" | "months";
 
 interface Written {
-	readonly value: number;
+	readonly size: number;
+	readonly sign: -1 | 1 | null;
 	readonly unit: WrittenUnit | null;
 	readonly scale: number | null;
-	readonly signed: boolean;
 	readonly decimal: boolean;
 	readonly at: number;
 	readonly end: number;
@@ -29,9 +34,9 @@ interface Written {
 
 export function normalize(text: string): string {
 	return text.normalize("NFKC")
-		.replace(/[\u2010-\u2013\u2212\uFE63\uFF0D]/g, "-")
-		.replace(/[\u2018\u2019\u201B\u2032]/g, "'")
-		.replace(/[\u201C\u201D\u201F\u2033]/g, "\"")
+		.replace(/[‐-–−﹣－]/g, "-")
+		.replace(/[‘’‛′]/g, "'")
+		.replace(/[“”‟″]/g, "\"")
 		.replace(/\s+/g, run => run.includes("\n") ? "\n" : " ")
 		.trim()
 		.toLowerCase();
@@ -45,7 +50,7 @@ const SCALES: ReadonlyArray<readonly [RegExp, number]> = [
 ];
 const MULTIPLE_AGAINST_NUMBER_UNLESS_A_NUMBER_TOUCHES = String.raw`[x×](?![a-z\d$(])`;
 const SPACED_MULTIPLE_UNLESS_A_NUMBER_FOLLOWS = String.raw`(?:[x×]|times\b)(?![a-z])(?![^\S\n]*[\d$(])`;
-const UNIT_WORD = String.raw`%|pct\b|percent(?:age points?)?\b|per cent\b|bps?\b|basis points?\b|¢|cents?\b|years?\b|yrs?\b|dollars?\b`;
+const UNIT_WORD = String.raw`%|pct\b|percent(?:age points?)?\b|per cent\b|bps?\b|basis points?\b|¢|cents?\b|years?\b|yrs?\b|months?\b|mos?\b|dollars?\b`;
 const UNIT = String.raw`${MULTIPLE_AGAINST_NUMBER_UNLESS_A_NUMBER_TOUCHES}|[^\S\n]*(?:${SPACED_MULTIPLE_UNLESS_A_NUMBER_FOLLOWS}|${UNIT_WORD})`;
 const NUMBER = new RegExp([
 	String.raw`([-+][^\S\n]?)?(\$[^\S\n]*)?(-)?`,
@@ -57,7 +62,6 @@ const WORD_NUMBERS: ReadonlyArray<readonly [RegExp, number, WrittenUnit | null]>
 	[/\b(?:no (?:net )?(?:change|impact|effect)|unchanged|(?:does ?not|doesn't|did ?not|didn't|will ?not|won't) change|(?:stays?|remains?) the same|neither accretive nor dilutive|zero)\b/g, 0, null],
 	[/\bat par\b/g, 100, "%"],
 ];
-const ACCOUNTING_NEGATIVE_BEFORE = /(?:^|[:=,;$]|\b(?:is|are|was|were|be|of|by|at))\s*\(\s*\$?\s*$/;
 const GLUED = /[\p{L}\p{N}_]/u;
 const LETTER = /[\p{L}_]/u;
 const insideWord = (text: string, at: number, end: number) =>
@@ -71,6 +75,7 @@ function unitOf(word: string | undefined, dollar: boolean): WrittenUnit | null {
 	if (word === "¢" || word.startsWith("cent")) return "¢";
 	if (word === "x" || word === "×" || word === "times") return "x";
 	if (word.startsWith("dollar")) return "$";
+	if (word.startsWith("mo")) return "months";
 	return "years";
 }
 
@@ -80,36 +85,24 @@ function readNumbers(text: string): Written[] {
 		const [whole, sign, dollar, innerSign, digits, scaleWord, unitWord] = match;
 		const end = match.index + whole.trimEnd().length;
 		if (insideWord(text, match.index, end)) continue;
-		const before = text.slice(0, match.index), after = text.slice(end);
-		const close = /^\s*\)/.exec(after);
-		const bracketed = !sign && !innerSign && close !== null && ACCOUNTING_NEGATIVE_BEFORE.test(before);
-		const dollarOutside = bracketed && /\$\s*\(\s*$/.test(before);
-		const paren = before.lastIndexOf("(");
-		const magnitude = Number(digits!.replace(/,/g, ""));
-		const maybeDash = sign !== undefined && sign.length > 1;
+		const open = /(\$\s*)?\(\s*$/.exec(text.slice(0, match.index)), close = /^\s*\)/.exec(text.slice(end));
+		const bracketed = !sign && !innerSign && open !== null && close !== null;
+		const attached = sign?.length === 1 ? sign : innerSign;
 		found.push({
-			value: (sign?.startsWith("-") || innerSign || bracketed) ? -magnitude : magnitude,
-			unit: unitOf(unitWord?.trim(), Boolean(dollar) || dollarOutside),
+			size: Number(digits!.replace(/,/g, "")),
+			sign: attached === "-" ? -1 : attached === "+" ? 1 : null,
+			unit: unitOf(unitWord?.trim(), Boolean(dollar) || (bracketed && open[1] !== undefined)),
 			scale: scaleWord ? SCALES.find(([pattern]) => pattern.test(scaleWord))![1] : null,
-			signed: Boolean((sign && !maybeDash) || innerSign || bracketed),
 			decimal: digits!.includes("."),
-			at: !bracketed ? match.index : dollarOutside ? before.lastIndexOf("$", paren) : paren,
+			at: bracketed ? open.index : match.index,
 			end: bracketed ? end + close[0].length : end,
 		});
 	}
-	for (const [pattern, value, unit] of WORD_NUMBERS) {
-		for (const match of text.matchAll(pattern)) found.push({ value, unit, scale: null, signed: true, decimal: false, at: match.index, end: match.index + match[0].length });
+	for (const [pattern, size, unit] of WORD_NUMBERS) {
+		for (const match of text.matchAll(pattern)) found.push({ size, sign: null, unit, scale: null, decimal: false, at: match.index, end: match.index + match[0].length });
 	}
 	return found.sort((a, b) => a.at - b.at);
 }
-
-const DOWN = String.raw`down|decreas(?:e|es|ed|ing)|declin(?:e|es|ed|ing)|fall(?:s|ing)?|fell|drop(?:s|ped|ping)?|lower(?:s|ed|ing)?|reduc(?:e|es|ed|ing|tion)|negative|minus|loss(?:es)?\s+of|outflow\s+of|dilutive|dilution\s+of`;
-const UP = String.raw`up|increas(?:e|es|ed|ing)|ris(?:e|es|ing)|rose|grow(?:s|ing)?|grew|higher|rais(?:e|es|ed|ing)|positive|plus|gains?\s+of|inflow\s+of|accretive|accretion\s+of`;
-const DIRECTION_BEFORE = new RegExp(String.raw`\b(?:(${DOWN})|(${UP}))(?:\s+(?:by|of))?(?:\s+(?!to\b|from\b)[a-z&'.-]+){0,3}?(?:\s+by)?\s*[~≈]?\s*$`);
-const DIRECTION_AFTER = /^\s*(?:(lower|less|smaller|(?:pre-?tax\s+)?loss(?:es)?|dilutive|decrease|decline|drop|fall|reduction)|(higher|more|greater|accretive|increase|rise|gain))\b(?!\s+(?:to|from)\b)/;
-const NEGATES_OR_BOUNDS_WHAT_FOLLOWS = /(?:\b(?:not|no|never|nor|under|over|below|above|beyond|exceeds?|than|least|most)|n't)\s+$/;
-const ASKED = /^\s*\?/;
-const NOT_AN_ANSWER = /n't\b|\?|\b(?:not|no|never|nor|cannot|wrong|incorrect|but|except|instead|rather|if|unless|under|over|below|above|exceed(?:s|ed|ing)?|beyond|too|at (?:least|most)|(?:less|more|greater|fewer|lower|higher|smaller|bigger|larger) than|or (?:more|less|higher|lower|above|below|greater|fewer))\b/;
 
 export const followsGuide = (answers: NumericAnswers) => answers.some(a => /\bper guide\b/i.test(a.label));
 
@@ -126,32 +119,31 @@ export function labelScale(label: string): number | null {
 
 function fitsUnit(given: Written, answer: NumericAnswer): boolean {
 	if (given.unit === "bps") return answer.unit === "%";
-	if (given.unit === "¢") return answer.unit === "$" || answer.unit === "%";
+	if (given.unit === "¢") return answer.unit === "$" || (answer.unit === "%" && /\b(?:par|cents?)\b/i.test(answer.label));
+	if (given.unit === "months") return answer.unit === "years";
 	return given.unit === null || given.unit === answer.unit;
 }
 
-function readings(given: Written, answer: NumericAnswer): number[] {
+function sizes(given: Written, answer: NumericAnswer): number[] {
 	const hundredths = given.unit === "bps" || (given.unit === "¢" && answer.unit === "$");
-	const value = hundredths ? given.value / 100 : given.value;
+	const size = hundredths ? given.size / 100 : given.unit === "months" ? given.size / 12 : given.size;
 	const scale = labelScale(answer.label);
 	if (given.scale === null) {
-		const plain = scale === null ? [value] : [value, value / scale];
-		return answer.unit === "%" && given.unit === null && given.decimal ? [...plain, value * 100] : plain;
+		const plain = scale === null ? [size] : [size, size / scale];
+		return answer.unit === "%" && given.unit === null && given.decimal ? [...plain, size * 100] : plain;
 	}
-	return [value * given.scale / (scale ?? 1)];
+	return [size * given.scale / (scale ?? 1)];
 }
 
+const same = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 const within = (value: number, answer: NumericAnswer) =>
 	Math.abs(value - answer.value) <= answer.tolerance + 1e-9 * Math.max(1, Math.abs(answer.value));
 
-function grade(answer: NumericAnswer, given: Written): Grade {
+function grade(answer: NumericAnswer, given: Written, value: number): Grade {
 	if (!fitsUnit(given, answer)) return { status: "wrong", why: "wrong unit" };
-	const values = readings(given, answer);
-	const hit = values.find(value => within(value, answer));
-	if (hit !== undefined) return { status: "right", given: hit };
-	if (!given.signed && answer.value !== 0 && values.some(value => within(-value, answer))) return { status: "unclear", why: "no direction" };
-	const nearest = values.reduce((a, b) => Math.abs(b - answer.value) < Math.abs(a - answer.value) ? b : a);
-	return { status: "wrong", given: nearest };
+	if (!sizes(given, answer).some(size => same(size, Math.abs(value)))) return { status: "unclear", why: "value differs" };
+	if (given.sign !== null && value !== 0 && Math.sign(value) !== given.sign) return { status: "unclear", why: "sign differs" };
+	return { status: within(value, answer) ? "right" : "wrong", given: value };
 }
 
 const flat = (text: string) => text.replace(/\n/g, " ");
@@ -169,24 +161,18 @@ function quoted(flatMessage: string, numbers: readonly Written[], quote: string)
 		}
 		if (!inside.length) return "no number";
 		if (inside.length > 1) return "several numbers";
-		const number = inside[0]!;
-		const before = flatMessage.slice(s, number.at), after = flatMessage.slice(number.end, e);
-		if (NOT_AN_ANSWER.test(`${before} ${after}`)) return "not an answer";
-		if (NEGATES_OR_BOUNDS_WHAT_FOLLOWS.test(flatMessage.slice(0, s)) || ASKED.test(flatMessage.slice(e))) return "not an answer";
-		if (number.signed) return number;
-		const direction = DIRECTION_AFTER.exec(after) ?? DIRECTION_BEFORE.exec(before);
-		if (!direction) return number;
-		return { ...number, value: direction[1] ? -Math.abs(number.value) : Math.abs(number.value), signed: true };
+		return inside[0]!;
 	}
 	return cut ? "cut" : "not in message";
 }
 
-export function gradeQuotes(answers: NumericAnswers, quotes: readonly (string | null)[], message: string): Grade[] {
+export function gradeQuotes(answers: NumericAnswers, entries: readonly (Quoted | null)[], message: string): Grade[] {
 	const text = normalize(message);
 	const numbers = readNumbers(text), flatMessage = flat(text);
-	return answers.map((answer, i) => {
-		const quote = quotes[i];
-		const given = quote ? quoted(flatMessage, numbers, quote) : "no quote";
-		return typeof given === "string" ? { status: "unclear", why: given } : grade(answer, given);
+	return answers.map((answer, i): Grade => {
+		const entry = entries[i];
+		if (!entry) return { status: "unclear", why: "no quote" };
+		const given = quoted(flatMessage, numbers, entry.quote);
+		return typeof given === "string" ? { status: "unclear", why: given } : grade(answer, given, entry.value);
 	});
 }

@@ -1,7 +1,7 @@
 import type { ChatRecord, PluginBackendContext, PluginToolContext } from "learnharness-plugin-api";
 import type { Bank, BankItem, NumericAnswer, NumericAnswers } from "./bank.ts";
 import { DRAW_SIZE, drawFromBank, type DueReturn } from "./draw.ts";
-import { followsGuide, gradeQuotes, normalize, type Grade, type Unclear } from "./numeric.ts";
+import { followsGuide, gradeQuotes, normalize, type Grade, type Quoted, type Unclear } from "./numeric.ts";
 import { ideaKey, localIsoDate, readRecaps } from "./practice-record.ts";
 import { TOPICS, type LevelId } from "./topics.ts";
 
@@ -16,7 +16,7 @@ export type BankHost = Pick<PluginBackendContext, "dataDirectory"> & {
 
 const STARTING_POINTS = "Bank questions are starting points, not scripts. Use a bank question's wording at most once; retests and returning Ideas always get a fresh surface. Never announce a problem's target. Solve and shortcut-check every problem yourself before you pose it, even with a bank model answer: the model answer is a reference to grade against, not your commitment.";
 
-const QUOTE_RULE = `When the learner answers a numeric bank question you posed with its own numbers, call \`${CHECK_NUMERIC}\` with its id. For each value they answered, pass its label and their final answer for it, copied word for word from their latest message: the shortest phrase with the number and its sign or direction word, unit and scale, such as "falls by $7.50" or "20%". Leave out a value they rejected, hedged, bounded or did not answer. Code grades each quote; never re-grade a number yourself.`;
+const QUOTE_RULE = `When the learner answers a numeric bank question you posed with its own numbers, call \`${CHECK_NUMERIC}\` once with its id. For each value they gave a final answer for, pass its label, a quote and a value. The quote is their final answer copied word for word from their latest message: the shortest phrase with the number, its unit and scale, and any sign or direction word, such as "falls by $7.50" or "cash (2.5)". The value is the signed number you read there, in the value's unit and scale as the draw lists it: negative when they say it falls or is a loss, outflow, hit, dilution, minus or accounting bracket. So "falls by $7.50" is -7.5, "cash (2.5)" is -2.5, and "$1.1bn" against a value in $M is 1100. Read the sign from their words, never from the answer you expect. Leave out a value they rejected, hedged, bounded, asked about, or gave without a direction it needs. Code checks that the quote is theirs and holds your number and any minus or plus they wrote, then grades your value. A wrong grade is final: never re-quote to change it, and never re-grade a number yourself.`;
 
 export const BANK_INSTRUCTIONS = `## The Question Bank
 
@@ -44,10 +44,11 @@ export const checkParameters = {
 			items: {
 				type: "object",
 				additionalProperties: false,
-				required: ["label", "quote"],
+				required: ["label", "quote", "value"],
 				properties: {
 					label: { type: "string", description: "The value's label, as the bank draw lists it." },
-					quote: { type: "string", description: "The learner's final answer for this value, copied word for word from their latest message: the shortest phrase with the number and its sign or direction word, unit and scale." },
+					quote: { type: "string", description: "The learner's final answer for this value, copied word for word from their latest message: the shortest phrase with the number, its unit and scale, and any sign or direction word." },
+					value: { type: "number", description: "The signed number you read in the quote, in this value's unit and scale as the draw lists it: negative for a fall, loss, outflow, hit, dilution, minus or accounting bracket. For example -7.5 for \"falls by $7.50\", 20 for \"2,000 bps\" against a percent, 1100 for \"$1.1bn\" against $M." },
 				},
 			},
 		},
@@ -84,21 +85,21 @@ function latestAnswer(session: ChatRecord): string | null {
 	return null;
 }
 
-type QuotesOrProblem = { quotes: (string | null)[] } | { problem: string };
+type EntriesOrProblem = { entries: (Quoted | null)[] } | { problem: string };
 
-function quotesFor(id: string, numeric: NumericAnswers, raw: unknown): QuotesOrProblem {
-	if (!Array.isArray(raw)) return { problem: "answers must be a list of { label, quote }." };
+function entriesFor(id: string, numeric: NumericAnswers, raw: unknown): EntriesOrProblem {
+	if (!Array.isArray(raw)) return { problem: "answers must be a list of { label, quote, value }." };
 	const labels = numeric.map(a => normalize(a.label));
-	const quotes: (string | null)[] = numeric.map(() => null);
+	const entries: (Quoted | null)[] = numeric.map(() => null);
 	for (const entry of raw as unknown[]) {
-		const { label, quote } = (entry ?? {}) as { label?: unknown; quote?: unknown };
-		if (typeof label !== "string" || typeof quote !== "string") return { problem: "Each answer needs a label and a quote, both strings." };
+		const { label, quote, value } = (entry ?? {}) as { label?: unknown; quote?: unknown; value?: unknown };
+		if (typeof label !== "string" || typeof quote !== "string" || typeof value !== "number" || !Number.isFinite(value)) return { problem: "Each answer needs a label and a quote, both strings, and a value, a number." };
 		const i = labels.indexOf(normalize(label));
 		if (i === -1) return { problem: `${JSON.stringify(label)} is not a value of ${id}. Its labels are ${numeric.map(a => JSON.stringify(a.label)).join(", ")}.` };
-		if (quotes[i] !== null) return { problem: `${JSON.stringify(numeric[i]!.label)} has more than one quote. Pass one final answer per value.` };
-		quotes[i] = quote;
+		if (entries[i] !== null) return { problem: `${JSON.stringify(numeric[i]!.label)} has more than one quote. Pass one final answer per value.` };
+		entries[i] = { quote, value };
 	}
-	return { quotes };
+	return { entries };
 }
 
 const UNCLEAR: Readonly<Record<Unclear, (quote: string) => string>> = {
@@ -107,8 +108,8 @@ const UNCLEAR: Readonly<Record<Unclear, (quote: string) => string>> = {
 	cut: quote => `${quote} starts or ends inside a word or number they wrote. Quote the whole number with its sign, unit and scale.`,
 	"no number": quote => `${quote} holds no number.`,
 	"several numbers": quote => `${quote} holds more than one number. Quote only their final answer for this value.`,
-	"not an answer": quote => `${quote} negates, bounds or questions the number, so it is not a final answer.`,
-	"no direction": quote => `${quote} gives no direction. Quote their sign or direction word too, or ask which way it moves.`,
+	"value differs": quote => `Code reads ${quote} as a different number from your value, in this value's unit and scale. Check your conversion. If they wrote the number in words or an unusual scale, ask them to restate it in figures.`,
+	"sign differs": quote => `${quote} has a minus or plus against the number that disagrees with your value's sign. Pass the sign they wrote.`,
 };
 
 function gradeLine(answer: NumericAnswer, raw: string | null, grade: Grade): string {
@@ -193,18 +194,18 @@ export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext
 			if (!item) return refuse(`${JSON.stringify(id)} is not a bank question id.`);
 			if (!item.numeric) return refuse(`${item.id} has no numeric answers. Grade it against its rubric.`);
 			if (followsGuide(item.numeric)) return refuse(`${item.id}'s numeric answers follow the guide where the bank disputes it, so code does not grade it. Grade it against its rubric.`);
-			const parsed = quotesFor(item.id, item.numeric, answers);
+			const parsed = entriesFor(item.id, item.numeric, answers);
 			if ("problem" in parsed) return refuse(parsed.problem);
-			const { quotes } = parsed;
+			const { entries } = parsed;
 			const session = host.learning.getSession(context.chatId);
 			if (!session) return refuse("This session no longer exists.");
 			const message = latestAnswer(session);
 			if (message === null) return refuse("The learner has not answered yet.");
-			const grades = gradeQuotes(item.numeric, quotes, message);
+			const grades = gradeQuotes(item.numeric, entries, message);
 			const right = grades.filter(g => g.status === "right").length;
 			const text = [
 				`Code graded your quotes of the learner's latest message against ${item.id}: ${right} of ${grades.length} right.`,
-				...item.numeric.map((answer, i) => gradeLine(answer, quotes[i] ?? null, grades[i]!)),
+				...item.numeric.map((answer, i) => gradeLine(answer, entries[i]?.quote ?? null, grades[i]!)),
 			].join("\n");
 			return { content: [{ type: "text", text }] as Text, details: { item: item.id, results: item.numeric.map((answer, i) => ({ label: answer.label, ...grades[i]! })) } };
 		},
