@@ -63,6 +63,11 @@ describe("the quote", () => {
 		for (const text of ["under 20%", "less than 20%", "more than 20%", "at least 20%", "at most 20%", "above 20%", "20% is too high"]) assert.equal(gradeOf(margin, text), "not an answer", text);
 	});
 
+	it("is unclear when the word just before it negates or bounds it, or a question mark follows it", () => {
+		for (const message of ["EBITDA is 200, not 400", "It isn't 400", "never 400", "Is it 400? No, 600", "under 400", "less than 400", "at least 400", "400 ?"]) assert.equal(gradeOf(ebitda, message, "400"), "not an answer", message);
+		for (const message of ["I first thought 200, but EBITDA is 400", "No, EBITDA is 400", "Not 200: 400", "It's not 300, it's 400"]) assert.equal(gradeOf(ebitda, message, "400"), "right", message);
+	});
+
 	it("grades each value on its own quote, and a value with none is unclear", () => {
 		const answers: NumericAnswers = [answer("Change in net income", -7.5), answer("Net change in cash", 2.5), answer("Change in debt", 10)];
 		const message = "Net income falls by 7.5, cash rises by 2.5 and debt goes up 20";
@@ -286,6 +291,16 @@ const ROUNDS: ReadonlyArray<readonly [string, readonly Shape[]]> = [
 		...NO_FINAL_ANSWER.map(message => whole("acc-0125", message, "not an answer")),
 		["acc-0125", "Gross profit is 400. EBITDA is less than that.", { 0: ["EBITDA is less than that", "no number"] }],
 		...["The margin is under 20%", "less than 20%", "20% is too high", "20% of revenue? no", "at least 20%"].map(message => whole("eve-0050", message, "not an answer")),
+	]],
+	["the Codex review of P1b: a quote clipped from a rejection or a bound", [
+		["acc-0125", "EBITDA is 200, not 400", { 0: ["400", "not an answer"] }],
+		["acc-0125", "200, not 400", { 0: ["400", "not an answer"] }],
+		["acc-0125", "Is it 400? No, EBITDA is 600.", { 0: ["400", "not an answer"] }],
+		["acc-0125", "Not 400.", { 0: ["400", "not an answer"] }],
+		["acc-0125", "It's not 400, it's 200", { 0: ["400", "not an answer"] }],
+		["eve-0050", "The margin is under 20%", { 0: ["20%", "not an answer"] }],
+		["eve-0050", "less than 20%", { 0: ["20%", "not an answer"] }],
+		["acc-0125", "I first thought 200, but EBITDA is 400.", { 0: ["400", "right"] }],
 	]],
 	["third review: its notes and other probes", [
 		whole("acc-0013", "-$7 million", "wrong"),

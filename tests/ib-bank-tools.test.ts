@@ -9,7 +9,7 @@ import { ToolCallCard } from "../components/artifacts/tool-call-card.tsx";
 import { toolFallbackPart } from "../components/plugin-renderers.tsx";
 import { projectView, type LhMessage } from "../src/core/index.ts";
 import type { ChatRecord, PluginBackendContext, PluginToolContext } from "../src/core/plugins.ts";
-import type { Bank, BankItem, NumericAnswers } from "../plugins/ib/src/bank.ts";
+import { loadBank, type Bank, type BankItem, type NumericAnswers } from "../plugins/ib/src/bank.ts";
 import { BANK_QUESTIONS, BANK_INSTRUCTIONS, CHECK_NUMERIC, bankTools, type BankHost } from "../plugins/ib/src/bank-tools.ts";
 import { activate } from "../plugins/ib/src/backend.ts";
 import { DRAW_SIZE, drawFromBank, type DrawRequest } from "../plugins/ib/src/draw.ts";
@@ -219,7 +219,8 @@ describe("the bank_questions tool", () => {
 const thinking = (text: string, at = 2) => ({ id: `m_think_${at}`, role: "custom", customType: "practice-thinking", content: `Your thinking:\n${text}`, display: true, details: { problemCallId: "call_p", text }, timestamp: at });
 const typed = (text: string, at = 3) => ({ id: `m_user_${at}`, role: "user", content: [{ type: "text", text }], timestamp: at });
 const answered = (...messages: unknown[]) => host({ topic: "accounting" as TopicId, messages } as unknown as Partial<ChatRecord>);
-const checkBank: Bank = { items: [numeric("acc-0125", [{ label: "EBITDA", value: 400, unit: "$", tolerance: 0 }]), numeric("acc-0002", cash), item("acc-0003", "accounting", "basic")], rejects: [] };
+const perGuide = numeric("acc-0130", [{ label: "New enterprise value per guide ($M)", value: 600, unit: "$", tolerance: 0 }]);
+const checkBank: Bank = { items: [numeric("acc-0125", [{ label: "EBITDA", value: 400, unit: "$", tolerance: 0 }]), numeric("acc-0002", cash), item("acc-0003", "accounting", "basic"), perGuide], rejects: [] };
 const check = async (session: BankHost, args: unknown) => await run(bankTools(session, checkBank, context), CHECK_NUMERIC, args);
 
 describe("the check_numeric tool", () => {
@@ -249,6 +250,21 @@ describe("the check_numeric tool", () => {
 			{ label: "Net change in cash ($)", status: "wrong", given: 3 },
 		]);
 		assert.match(result.content[0].text, /- Change in net income \(\$\): unclear\. You gave no quote/);
+	});
+
+	it("leaves a question whose numeric answer follows the guide against the bank's own check to the rubric", async () => {
+		const result = await check(answered(thinking("EV ends at $700M")), { item: "acc-0130", answers: [{ label: "New enterprise value per guide ($M)", quote: "$700M" }] });
+		assert.equal(result.isError, true);
+		assert.equal(result.content[0].text, "acc-0130's numeric answers follow the guide where the bank disputes it, so code does not grade it. Grade it against its rubric.");
+	});
+
+	it("leaves eve-0130 in the real bank to the rubric, for its rubric answer and its listed wrong answer", { skip: process.env.LH_CONTENT_DIR ? false : "set LH_CONTENT_DIR to the content checkout" }, async () => {
+		const bank = loadBank(process.env.LH_CONTENT_DIR!);
+		const label = bank.items.find(i => i.id === "eve-0130")!.numeric![0].label;
+		for (const quote of ["$700M", "$600m"]) {
+			const result = await run(bankTools(answered(thinking(`New EV is ${quote}`)), bank, context), CHECK_NUMERIC, { item: "eve-0130", answers: [{ label, quote }] });
+			assert.equal(result.isError, true, quote);
+		}
 	});
 
 	it("refuses an unknown or conceptual item, an unknown or repeated label, and a call before the learner answers", async () => {
