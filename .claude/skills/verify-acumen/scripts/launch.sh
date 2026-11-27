@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start ONE isolated Acumen (learnharness) dev server in browser-only mode.
-#   scripts/launch.sh [--port 3010] [--seed golden|none|curriculum] [--hosted] [--script FILE]
+#   scripts/launch.sh [--port 3010] [--seed golden|none|curriculum|bank] [--hosted] [--script FILE]
 # --hosted: start with LH_HOSTED=1 (Acumen hosted mode); drive it with the `hosted` feature.
 # --script FILE: start with LH_SCRIPTED_MODEL (every model call answers from FILE, no key);
 #   drive it with the `practice-scripted` feature. The server refuses it beside --hosted.
@@ -8,6 +8,8 @@
 # --seed golden (default): copy tests/fixtures/golden-data into the scratch data
 #   dir so the sidebar has sessions and the graph has nodes. --seed none: empty.
 # --seed curriculum: golden plus a Curriculum Graph source (scripts/seed-curriculum.mjs).
+# --seed bank: golden plus a synthetic Question Bank (LH_CONTENT_DIR), a Practice Record
+#   with a due Idea, and two propositions taught in Accounting (scripts/seed-bank.mjs).
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 SEED=golden
@@ -25,7 +27,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 parse_port "${ARGS[@]+"${ARGS[@]}"}"
-case "$SEED" in golden | none | curriculum) ;; *) echo "error: --seed golden|none|curriculum" >&2; exit 2 ;; esac
+case "$SEED" in golden | none | curriculum | bank) ;; *) echo "error: --seed golden|none|curriculum|bank" >&2; exit 2 ;; esac
 if [ -n "$SCRIPT" ]; then
 	[ -f "$SCRIPT" ] || { echo "error: --script $SCRIPT: no such file" >&2; exit 2; }
 	SCRIPT="$(cd "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")"
@@ -57,6 +59,7 @@ fi
 rm -rf "$RUN"; mkdir -p "$RUN/data" "$SKILL/.run/evidence"
 [ "$SEED" != none ] && cp -R "$ROOT/tests/fixtures/golden-data/." "$RUN/data/"
 [ "$SEED" = curriculum ] && node "$SKILL/scripts/seed-curriculum.mjs" "$RUN/data"
+if [ "$SEED" = bank ]; then node "$SKILL/scripts/seed-bank.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
 echo '{}' >"$RUN/auth.json"
 [ -n "$HOSTED" ] && touch "$RUN/hosted"
 # The server reads this copy, and drive.mjs asserts against the same copy.

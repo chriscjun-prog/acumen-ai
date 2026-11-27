@@ -1,5 +1,5 @@
 import { NewSession } from "@/components/new-session";
-import { propositionPicks, readSettingsRecord } from "@/src/server";
+import { listChats, propositionPicks, readSettingsRecord } from "@/src/server";
 import { findTopic, slotsConfigured } from "@/src/core";
 
 export const dynamic = "force-dynamic";
@@ -21,14 +21,17 @@ export default async function NewSessionPage({
 	searchParams: Promise<{ mode?: string; topic?: string; draft?: string; attach?: string | string[] }>;
 }) {
 	const { mode, topic, draft, attach } = await searchParams;
+	const practice = mode === "practice";
+	const found = findTopic(topic);
 	const attached = propositionPicks([attach ?? []].flat());
 	return (
 		<NewSession
 			key={JSON.stringify([mode, topic, draft, attach])}
 			initialConfigured={slotsConfigured(readSettingsRecord()?.models)}
-			mode={mode === "practice" ? "practice" : "teach"}
-			topic={findTopic(topic)}
+			mode={practice ? "practice" : "teach"}
+			topic={found}
 			draft={typeof draft === "string" ? draft : undefined}
+			topicSessions={practice && found ? listChats().filter((chat) => chat.topic === found.id).map((chat) => chat.id) : undefined}
 			attached={attached}
 		/>
 	);

@@ -1,0 +1,99 @@
+.statement-flow {
+  --statement-flow-changed: color-mix(in oklab, var(--foreground, currentColor) 14%, transparent);
+  border: 1px solid var(--border, currentColor);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--foreground, inherit);
+}
+.statement-flow p {
+  margin: 0;
+}
+.statement-flow__pending,
+.statement-flow__status,
+.statement-flow__about,
+.statement-flow__note {
+  color: var(--muted-foreground, inherit);
+  font-size: 0.875em;
+}
+.statement-flow__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+.statement-flow__event {
+  font-weight: 600;
+}
+.statement-flow__controls {
+  display: flex;
+  gap: 0.375rem;
+}
+.statement-flow__button {
+  border: 1px solid var(--border, currentColor);
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875em;
+  padding: 0.125rem 0.625rem;
+  cursor: pointer;
+}
+.statement-flow__button:hover:not(:disabled),
+.statement-flow__button[aria-pressed="true"] {
+  background: var(--accent, transparent);
+}
+.statement-flow__button:focus-visible {
+  outline: 2px solid var(--ring, currentColor);
+  outline-offset: 1px;
+}
+.statement-flow__button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.statement-flow__scroll {
+  overflow-x: auto;
+}
+.statement-flow__table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.statement-flow__table :is(th, td) {
+  padding: 0.125rem 0.5rem;
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.statement-flow__table tr > :first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.statement-flow__table .statement-flow__statement th {
+  padding-top: 0.75rem;
+  border-bottom: 1px solid var(--border, currentColor);
+  font-weight: 600;
+}
+.statement-flow__table tbody:first-child .statement-flow__statement th {
+  padding-top: 0;
+}
+.statement-flow__table .statement-flow__total :is(th, td) {
+  border-top: 1px solid var(--border, currentColor);
+  font-weight: 600;
+}
+.statement-flow__table td[data-changed] {
+  background: var(--statement-flow-changed);
+  font-weight: 600;
+}
+.statement-flow__note {
+  margin-top: 0.75rem;
+}
+.statement-flow__balance {
+  color: var(--lh-success, inherit);
+  font-size: 0.875em;
+}
+.statement-flow__balance--off {
+  color: var(--lh-error, inherit);
+}
