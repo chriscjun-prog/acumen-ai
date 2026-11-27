@@ -2,8 +2,6 @@
  * must not prevent access to existing learning data or teaching/practice. */
 export async function register() {
 	if (process.env.NEXT_RUNTIME === "nodejs") {
-		const { installServerStopHook } = await import("./src/server/server-stop.ts");
-		installServerStopHook();
 		const { initializePlugins } = await import("./src/server/plugins.ts");
 		// The scripted model (LH_SCRIPTED_MODEL) loads with the server modules
 		// above. A refused environment or a bad script throws there or here,

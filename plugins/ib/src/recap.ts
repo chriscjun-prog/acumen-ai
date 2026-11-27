@@ -1,4 +1,4 @@
-import type { PluginBackendContext, PluginToolContext } from "learnharness-plugin-api";
+import type { ChatRecord, PluginBackendContext, PluginToolContext } from "learnharness-plugin-api";
 import * as z from "zod";
 import "./zod-messages.ts";
 import { MISS_CLASSES, localIsoDate, ideaKey, writeRecap, type Recap, type RecapIdeaRef, type RecapIdea } from "./practice-record.ts";
@@ -110,6 +110,17 @@ function summary(recap: Recap, written: boolean): string {
 	].join("\n");
 }
 
+export function readSessionIdeas(host: RecapHost, chatId: string, raw: unknown): { session: ChatRecord; ideas: RecapIdea[] } | { problems: string[] } {
+	const session = host.learning.getSession(chatId);
+	if (!session) return { problems: ["this session no longer exists"] };
+	let names: Map<string, string> | undefined;
+	const propositionName = (id: string) => (names ??= new Map(host.learning.graph().propositions.map(n => [n.id, n.name]))).get(id);
+	const read = readIdeas(raw, session.topic, propositionName);
+	return "problems" in read ? read : { session, ideas: read.ideas };
+}
+
+export const recapDay = (host: Pick<RecapHost, "now">) => localIsoDate(host.now?.() ?? new Date());
+
 export function recapTool(host: RecapHost, context: PluginToolContext) {
 	return {
 		name: WRITE_RECAP,
@@ -118,14 +129,11 @@ export function recapTool(host: RecapHost, context: PluginToolContext) {
 		parameters: recapParameters,
 		executionMode: "sequential" as const,
 		async execute(_toolCallId: string, raw: unknown): Promise<Result> {
-			const session = host.learning.getSession(context.chatId);
-			if (!session) return refuse(["this session no longer exists"]);
-			let names: Map<string, string> | undefined;
-			const propositionName = (id: string) => (names ??= new Map(host.learning.graph().propositions.map(n => [n.id, n.name]))).get(id);
-			const read = readIdeas(raw, session.topic, propositionName);
+			const read = readSessionIdeas(host, context.chatId, raw);
 			if ("problems" in read) return refuse(read.problems);
-			const { recap, written } = writeRecap(host.dataDirectory, context.chatId, read.ideas, localIsoDate(host.now?.() ?? new Date()));
+			const { recap, written } = writeRecap(host.dataDirectory, context.chatId, read.ideas, recapDay(host));
 			host.endSession(context.chatId);
+			const { session } = read;
 			const details: RecapDetails = { recap, learnThese: learnThese(recap, session.topic, TOPICS.topics), freeForAll: session.topic === undefined };
 			return { content: [{ type: "text", text: summary(recap, written) }], details };
 		},
