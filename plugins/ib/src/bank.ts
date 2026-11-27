@@ -2,6 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as z from "zod";
 import "./zod-messages.ts";
+import type { Curriculum } from "./curriculum.ts";
+import type { IdeaId } from "./practice-record.ts";
 import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
 export type NumericUnit = "$" | "%" | "x" | "years" | "none";
@@ -36,8 +38,8 @@ interface BankItemFields {
 	readonly modelAnswer: string;
 	readonly rubric: readonly RubricPoint[];
 	readonly commonWrongAnswers: readonly WrongAnswer[];
-	/** Curriculum Graph proposition IDs. */
-	readonly ideas: readonly string[];
+	/** The Curriculum Graph Ideas it tests, the main one first. */
+	readonly ideas: readonly [IdeaId, ...IdeaId[]];
 	readonly source: BankSource;
 	readonly review: BankReview;
 }
@@ -78,7 +80,7 @@ const fields = {
 	modelAnswer: text,
 	rubric: z.array(z.strictObject({ point: text, required: z.boolean() })),
 	commonWrongAnswers: z.array(z.strictObject({ answer: text, why: text })),
-	ideas: z.array(text),
+	ideas: z.array(text).min(1, "needs at least one Idea").transform(ideas => ideas as [IdeaId, ...IdeaId[]]),
 	source: z.strictObject({ card: z.int(), fundamentals: z.boolean(), reported: z.array(text), round: text.nullable() }),
 	review: z.strictObject({
 		status: z.enum(["draft", "approved", "needs-fix"]),
@@ -111,9 +113,10 @@ const bankItem: z.ZodType<BankItem> = z.discriminatedUnion("kind", [
 /**
  * Load `<contentDirectory>/bank/<topic>.jsonl` for every Topic. Each invalid
  * line becomes a reject naming its file, line and item ID; loading carries on.
+ * An item tagged with an Idea the curriculum lacks is invalid.
  * Throws only when a Topic's file cannot be read.
  */
-export function loadBank(contentDirectory: string): Bank {
+export function loadBank(contentDirectory: string, curriculum: Curriculum): Bank {
 	const items: BankItem[] = [], rejects: BankReject[] = [];
 	const firstSeen = new Map<string, string>();
 	for (const topic of TOPICS.topics) {
@@ -132,6 +135,7 @@ export function loadBank(contentDirectory: string): Bank {
 			const result = bankItem.safeParse(value);
 			const errors = result.success ? [] : result.error.issues.map(i => `${i.path.join(".") || "item"}: ${i.message}`);
 			if (result.success && result.data.topic !== topic.id) errors.push(`topic is ${result.data.topic}, but the item is in ${file}`);
+			if (result.success) for (const idea of result.data.ideas) if (!curriculum.isIdeaId(idea)) errors.push(`ideas: unknown Idea ${idea}`);
 			if (id !== null) {
 				const first = firstSeen.get(id);
 				if (first) errors.push(`duplicate id, first seen at ${first}`);
