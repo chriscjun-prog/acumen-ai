@@ -12,6 +12,7 @@ export interface DrawRequest {
 	readonly level: LevelId | null;
 	readonly today: IsoDate;
 	readonly drawn: ReadonlySet<string>;
+	readonly offered: ReadonlySet<string>;
 	readonly random: () => number;
 }
 
@@ -33,7 +34,7 @@ function shuffled<T>(list: readonly T[], random: () => number): T[] {
 }
 
 export function drawFromBank(bank: readonly BankItem[], recaps: readonly Recap[], request: DrawRequest): Draw {
-	const { topic, level, today, drawn } = request;
+	const { topic, level, today, drawn, offered } = request;
 	const isDue = (entry: RecapEntry) => entry.nextReturn !== null && entry.nextReturn <= today;
 	const latest = latestByIdea(recaps);
 	const notDueYet = new Set([...latest].filter(([, entry]) => !isDue(entry)).map(([key]) => key));
@@ -45,8 +46,9 @@ export function drawFromBank(bank: readonly BankItem[], recaps: readonly Recap[]
 		return item;
 	};
 
-	const due = [...latest.values()]
-		.filter(entry => (topic === null || entry.topic === topic) && isDue(entry))
+	const due = [...latest]
+		.filter(([key, entry]) => !offered.has(key) && (topic === null || entry.topic === topic) && isDue(entry))
+		.map(([, entry]) => entry)
 		.sort(leastRecentFirst)
 		.slice(0, DRAW_SIZE);
 	const returns = due.map((entry): DueReturn => {

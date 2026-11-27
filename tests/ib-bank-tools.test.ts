@@ -43,7 +43,7 @@ function record(...sessions: Session[]): readonly Recap[] {
 	return readRecaps(dir);
 }
 const firstRandom = () => 0;
-const request = (over: Partial<DrawRequest> = {}): DrawRequest => ({ topic: "accounting" as TopicId, level: null, today: TODAY, drawn: new Set(), random: firstRandom, ...over });
+const request = (over: Partial<DrawRequest> = {}): DrawRequest => ({ topic: "accounting" as TopicId, level: null, today: TODAY, drawn: new Set(), offered: new Set(), random: firstRandom, ...over });
 const ids = (list: readonly { id: string }[]) => list.map(i => i.id).sort();
 
 describe("drawing from the bank", () => {
@@ -176,7 +176,7 @@ describe("the bank_questions tool", () => {
 		assert.match(text, /acc-0002 · Accounting · basic · numeric\nQuestion: Question acc-0002\?\nModel answer: Model answer acc-0002\.\nRubric:\n- Required: Point acc-0002\nCommon wrong answers:\n- "Wrong acc-0002": Why acc-0002/);
 		assert.match(text, /Numeric answers for the question as written: Change in net income \(\$\) = -7\.5 \(\$, within 0\); Net change in cash \(\$\) = 2\.5 \(\$, within 0\)\./);
 		assert.match(text, /Ideas: n_due \(Depreciation lowers net income\)\./);
-		assert.deepEqual(result.details, { drawn: ["acc-0002", "acc-0003"], due: ["Depreciation lowers net income"] });
+		assert.deepEqual(result.details, { drawn: ["acc-0002", "acc-0003"], due: ["p:n_due"] });
 	});
 
 	it("marks a stale-risk question for grading on reasoning only, and draws every Topic in Free for all", async () => {

@@ -1,7 +1,7 @@
 import type { ChatRecord, PluginBackendContext, PluginToolContext } from "learnharness-plugin-api";
 import type { Bank, BankItem } from "./bank.ts";
 import { DRAW_SIZE, drawFromBank, type DueReturn } from "./draw.ts";
-import { localIsoDate, readRecaps } from "./practice-record.ts";
+import { ideaKey, localIsoDate, readRecaps } from "./practice-record.ts";
 import { TOPICS, type LevelId } from "./topics.ts";
 
 export const BANK_QUESTIONS = "bank_questions";
@@ -32,11 +32,15 @@ type Text = [{ type: "text"; text: string }];
 type Refusal = { content: Text; details: { problems: string[] }; isError: true };
 const refuse = (problem: string): Refusal => ({ content: [{ type: "text", text: problem }], details: { problems: [problem] }, isError: true });
 
-function drawnBefore(session: ChatRecord): string[] {
+type DrawDetails = { drawn: string[]; due: string[] };
+
+const strings = (value: unknown) => Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+
+function savedDraws(session: ChatRecord): DrawDetails[] {
 	return session.messages.flatMap(message => {
 		if (message.role !== "toolResult" || message.toolName !== BANK_QUESTIONS || message.isError) return [];
-		const drawn = (message.details as { drawn?: unknown } | undefined)?.drawn;
-		return Array.isArray(drawn) ? drawn.filter((id): id is string => typeof id === "string") : [];
+		const details = message.details as Partial<Record<keyof DrawDetails, unknown>> | undefined;
+		return [{ drawn: strings(details?.drawn), due: strings(details?.due) }];
 	});
 }
 
@@ -65,14 +69,14 @@ function returnText(back: DueReturn, ideaName: (id: string) => string | undefine
 }
 
 export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext) {
-	const drawnThisTurn = new Set<string>();
+	const thisTurn: DrawDetails[] = [];
 	let names: Map<string, string> | undefined;
 	const ideaName = (id: string) => (names ??= new Map(host.learning.graph().propositions.map(n => [n.id, n.name]))).get(id);
 
 	const draw = {
 		name: BANK_QUESTIONS,
 		label: "Question Bank",
-		description: `Draw up to ${DRAW_SIZE} Question Bank questions for this Practice session, with model answers, rubrics and common wrong answers. Ideas due back from the Practice Record come first. Ideas not due yet are skipped, and nothing drawn earlier in this session comes back. ${STARTING_POINTS}`,
+		description: `Draw up to ${DRAW_SIZE} Question Bank questions for this Practice session, with model answers, rubrics and common wrong answers. Ideas due back from the Practice Record come first. Ideas not due yet are skipped, and no question or due Idea from an earlier draw in this session comes back. ${STARTING_POINTS}`,
 		parameters: drawParameters,
 		executionMode: "sequential" as const,
 		async execute(_toolCallId: string, raw: unknown) {
@@ -80,21 +84,25 @@ export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext
 			if (!session) return refuse("This session no longer exists.");
 			const requested = (raw as { level?: unknown } | null)?.level;
 			if (requested !== undefined && !TOPICS.isLevelId(requested)) return refuse(`level must be one of ${TOPICS.levels.map(l => l.id).join(", ")}.`);
-			const drawn = new Set([...drawnBefore(session), ...drawnThisTurn]);
+			const earlier = [...savedDraws(session), ...thisTurn];
 			const result = drawFromBank(bank.items, readRecaps(host.dataDirectory), {
 				topic: session.topic ?? null,
 				level: (requested as LevelId | undefined) ?? null,
 				today: localIsoDate(host.now?.() ?? new Date()),
-				drawn,
+				drawn: new Set(earlier.flatMap(d => d.drawn)),
+				offered: new Set(earlier.flatMap(d => d.due)),
 				random: host.random ?? Math.random,
 			});
-			const ids = [...result.returns.flatMap(r => r.item ? [r.item.id] : []), ...result.items.map(i => i.id)];
-			for (const id of ids) drawnThisTurn.add(id);
+			const details: DrawDetails = {
+				drawn: [...result.returns.flatMap(r => r.item ? [r.item.id] : []), ...result.items.map(i => i.id)],
+				due: result.returns.map(r => ideaKey(r.entry.idea)),
+			};
+			thisTurn.push(details);
 			const sections = [STARTING_POINTS];
 			if (result.returns.length) sections.push("## Due returns", ...result.returns.map(r => returnText(r, ideaName)));
 			if (result.items.length) sections.push("## New questions", ...result.items.map(i => itemText(i, ideaName)));
 			if (!result.returns.length && !result.items.length) sections.push("No bank questions are left for this session's scope. Write your own problems.");
-			return { content: [{ type: "text", text: sections.join("\n\n") }] as Text, details: { drawn: ids, due: result.returns.map(r => r.entry.name) } };
+			return { content: [{ type: "text", text: sections.join("\n\n") }] as Text, details };
 		},
 	};
 	return [draw];

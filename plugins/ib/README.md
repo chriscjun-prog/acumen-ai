@@ -46,8 +46,8 @@ With a bank loaded, the Practitioner gets the `bank_questions` tool and an instr
 block (`src/bank-tools.ts`). It draws up to three questions with their model answers,
 rubrics and common wrong answers: Ideas the Practice Record says are due come first,
 then new questions from the session's Topic (every Topic in Free for all) at the level
-asked. It skips questions whose every Idea is in the record and not due yet, and never
-repeats a question drawn earlier in the session (`src/draw.ts`).
+asked. It skips questions whose every Idea is in the record and not due yet. No question
+or due Idea from an earlier draw in the session comes back (`src/draw.ts`).
 
 Time a draw on the whole bank with a heavy Practice Record. It exits 1 when a call
 takes longer than 50 ms:

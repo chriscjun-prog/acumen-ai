@@ -61,7 +61,7 @@ const stats = (ms: number[]) => {
 };
 
 const recaps = readRecaps(record);
-const request = { topic: null, level: null, today: "2026-11-26" as IsoDate, drawn: new Set<string>(), random: Math.random };
+const request = { topic: null, level: null, today: "2026-11-26" as IsoDate, drawn: new Set<string>(), offered: new Set<string>(), random: Math.random };
 const whole: number[] = [];
 for (let i = 0; i < calls; i++) {
 	const tool = bankTools(host, bank, { chatId: "chat_bench", agent: "practice" }).find(t => t.name === BANK_QUESTIONS)!;
