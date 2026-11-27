@@ -2107,6 +2107,7 @@ export function Chat({
 						prepareSubmission: preparePluginProblem, send, preparing: submissionRunner.occupied, compactionRunning: compacting, onEscape: dictation.cancel,
 					} : undefined}
 					compactionRunning={compacting}
+					busy={busy}
 					onSubmitThinking={submitThinking}
 					chatId={chatId}
 					onModelChange={recordSelectedModel}
@@ -2428,6 +2429,7 @@ export function DockOverlay({
 	workingRef,
 	practice, pluginPractice,
 	compactionRunning,
+	busy,
 	onSubmitThinking,
 	requiresReveal,
 	readingThinking,
@@ -2478,6 +2480,8 @@ export function DockOverlay({
 	/** Compaction running for this chat (round 14) — the docks' submit
 	 *  affordance gate (the server's registry is the real one). */
 	compactionRunning: boolean;
+	/** A turn still runs: the reply streams or the saved session is being read back. */
+	busy: boolean;
 	/** The ACTIVE practice problem (practice sessions, 2026-10-04):
 	 *  {toolCallId, input} — dock ownership exactly like a pending
 	 *  question (the composer is replaced); null in teaching sessions. */
@@ -2955,6 +2959,7 @@ export function DockOverlay({
 									onEscape={dictationCancel}
 									dictationClaim={!revealPending}
 									compactionRunning={compactionRunning}
+									busy={busy}
 								/>
 							) : pluginPractice ? (
 								<PluginProblemDock {...pluginPractice} viewReader={customViewReader} expanded={expanded} onExpand={() => { setExpanded(true); void suppressFoldDuringReveal(); }} />
@@ -2974,6 +2979,7 @@ export function DockOverlay({
 									preparing={preparing}
 									onEscape={dictationCancel}
 									compactionRunning={compactionRunning}
+									busy={busy}
 								/>
 							) : (
 								composer
