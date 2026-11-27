@@ -13,6 +13,8 @@ import { loadBank, type Bank, type BankItem, type NumericAnswers } from "../plug
 import { BANK_QUESTIONS, BANK_INSTRUCTIONS, CHECK_NUMERIC, bankTools, type BankHost } from "../plugins/ib/src/bank-tools.ts";
 import { activate } from "../plugins/ib/src/backend.ts";
 import { DRAW_SIZE, drawFromBank, type DrawRequest } from "../plugins/ib/src/draw.ts";
+import { renderCheck } from "../plugins/ib/src/main.ts";
+import { parseHTML } from "linkedom";
 import { readRecaps, writeRecap, type IsoDate, type MissClass, type Recap, type RecapIdeaRef } from "../plugins/ib/src/practice-record.ts";
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 
@@ -311,12 +313,17 @@ describe("a tool row the learner opens", () => {
 		assert.doesNotMatch(checkRow, answers);
 	});
 
-	it("shows only the learner's words and a sign in a check that code turns down", async () => {
-		const args = { item: "acc-0002", answers: [{ label: "Change in net income ($)", quote: "-$10", sign: "positive" }] };
-		const rejected = await check(answered(thinking("net income is -$10")), args);
-		const checkRow = openedRow(CHECK_NUMERIC, args, rejected);
-		assert.match(checkRow, /sign differs/);
-		assert.doesNotMatch(checkRow, answers);
+	it("shows a check's grades and never its input, so a quote of the answer the learner never wrote stays hidden", async () => {
+		const args = { item: "acc-0002", answers: [{ label: "Change in net income ($)", quote: "falls by $7.50", sign: "negative" }] };
+		const graded = await check(answered(thinking("net income falls by $10")), args);
+		assert.match(openedRow(CHECK_NUMERIC, args, graded), /falls by \$7\.50/, "the host's own card would show it");
+		const { document } = parseHTML("<body><div></div></body>");
+		const container = document.querySelector("div") as unknown as HTMLElement;
+		renderCheck(container, { toolName: CHECK_NUMERIC, toolCallId: "c", input: args, state: "output-available", result: { content: graded.content, details: graded.details, isError: false }, signal: new AbortController().signal } as never);
+		const card = container.querySelector("details")!;
+		assert.equal(card.getAttribute("data-tool"), CHECK_NUMERIC);
+		assert.match(card.textContent ?? "", /"why": "not in message"/);
+		assert.doesNotMatch(card.textContent ?? "", answers);
 	});
 });
 
