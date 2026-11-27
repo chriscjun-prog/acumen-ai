@@ -81,8 +81,7 @@ export function renderCheck(container: HTMLElement, tool: PluginToolRenderProps)
 	card.dataset.tool = CHECK_NUMERIC;
 	element(card, "summary", "ib-check-summary", CHECK_NUMERIC);
 	const results = ((tool.result?.details ?? tool.output) as { results?: unknown } | undefined)?.results;
-	const failed = tool.state === "output-error" || tool.result?.isError === true;
-	element(card, "pre", "ib-check-body", Array.isArray(results) ? JSON.stringify({ results }, null, 2) : failed ? "Code turned this check down." : "Checking…");
+	element(card, "pre", "ib-check-body", Array.isArray(results) ? JSON.stringify({ results }, null, 2) : "Checking…");
 }
 
 function renderSwitch(ctx: PluginFrontendContext, stayed: Set<string>, container: HTMLElement, tool: PluginToolRenderProps): void {

@@ -62,6 +62,11 @@
 		},
 		{
 			"content": [
+				{ "type": "toolCall", "name": "write_recap", "arguments": { "ideas": [{ "proposition": "seed-tax-shield", "misses": ["execution"] }] } }
+			]
+		},
+		{
+			"content": [
 				{ "type": "text", "text": "Scripted Practitioner: practicing the ideas you picked." }
 			]
 		}
