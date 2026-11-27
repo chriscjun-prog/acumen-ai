@@ -582,6 +582,7 @@ export function Chat({
 	// PRACTICE AS CARDS (D2): a card session shows its active card alone,
 	// never the transcript; code poses each card.
 	const cardSession = kind === "practice" && isCardSession(nativeMessages);
+	const card = cardSession ? practiceCardOf(nativeMessages) : null;
 	const activeProblemOccurrence = activeProblemOccurrenceOf(nativeMessages);
 	const activeProblemRef = useRef(activeProblem);
 	activeProblemRef.current = activeProblem;
@@ -1779,20 +1780,17 @@ export function Chat({
 
 				<SessionFind scopeRef={sessionFindScopeRef} scrollContextRef={scrollContextRef} />
 				<div ref={sessionFindScopeRef} className="relative flex min-h-0 flex-1">
-				{cardSession ? (() => {
-					const card = practiceCardOf(nativeMessages);
-					return (
-						<PracticeCardScreen
-							card={card}
-							busy={busy || compacting}
-							ended={ended}
-							available={!!card && pluginProblemAvailability?.problemId === card.snapshot.problemId && pluginProblemAvailability.status === "available"}
-							dictation={dictation}
-							send={send}
-							move={moveCard}
-						/>
-					);
-				})() : (
+				{cardSession ? (
+					<PracticeCardScreen
+						card={card}
+						busy={busy || compacting}
+						ended={ended}
+						available={!!card && pluginProblemAvailability?.problemId === card.snapshot.problemId && pluginProblemAvailability.status === "available"}
+						dictation={dictation}
+						send={send}
+						move={moveCard}
+					/>
+				) : (
 				<Conversation className="h-full min-w-0 flex-1" initial="instant" contextRef={scrollContextRef}>
 					<SessionMessageNavigation />
 					<TranscriptElementReporter onElement={setTranscriptElement} />
