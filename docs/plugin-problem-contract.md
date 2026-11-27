@@ -215,8 +215,9 @@ The deck names one of the plugin's registered problem types, whose submission sc
 must accept `PracticeCardSubmission` (`{ answer: string, hints: number }`). That type is
 posed only by code and is never offered to the model. One deck per host.
 
-- **Start.** A new Practice session with no picked propositions opens on `next()`'s
-  card. The host writes a `practice-cards` session-context marker, then the same pose
+- **Start.** A Practice session created with `deck: true` (Home's Practice) and no
+  picked propositions opens on `next()`'s card. A typed Practice draft keeps its
+  opening prompt. The host writes a `practice-cards` session-context marker, then the same pose
   call and acknowledgment a model pose makes, with the card's `PracticeCardFace` (tags
   and progress) on the acknowledgment's `details.card`. No model call runs. When `next`
   returns null the session starts as model-posed problems instead.
@@ -226,8 +227,10 @@ posed only by code and is never offered to the model. One deck per host.
   returning `details.cardFlip`, a `PracticeCardFlip`: `right`, `retry` (with one to
   three hints, opened one at a time) or `wrong-again`. A flip ends the turn and owes no
   continuation.
-- **Next and Skip.** `POST /api/chats/:id/card` with `{ move: "next" | "skip" }`. Next
-  needs a `right` or `wrong-again` flip. Skip works before that and first calls
+- **Next and Skip.** `POST /api/chats/:id/card` with `{ move: "next" | "skip",
+  problemId }`, the card the move was made on; a move for any other card gets 409, so a
+  second tab or a retry never moves the card after it. Next needs a `right` or
+  `wrong-again` flip. Skip works before that and first calls
   `skip()`. Either one concludes the card with a synthetic `conclude`, as a dismissal
   does, and poses `next()`'s card, in one synchronous write. A running turn, an ended
   session or a plugin that is off refuses the move.
