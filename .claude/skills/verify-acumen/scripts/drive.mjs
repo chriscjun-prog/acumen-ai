@@ -1,9 +1,6 @@
 #!/usr/bin/env node
 // Drive the Acumen (learnharness) web UI in a normal Chrome via puppeteer-core.
 //   node .claude/skills/verify-acumen/scripts/drive.mjs <feature|all> [--port 3010] [--out DIR]
-// Features: home settings shortcuts sessions graph, plus hosted (--hosted instance), topics,
-// dictation-key-terms, practice-scripted, recap, auto-recap and statement-flow (--script instances) and
-// taught-graph and learn-these (--seed curriculum --script instances), which `all` skips.
 // Each feature screenshots the action and the resulting state, asserts an
 // observable end state (DOM text, API, and files in the scratch data dir),
 // and writes <out>/<feature>/result.json. Exit code 1 if any assertion fails.
@@ -208,6 +205,68 @@ const features = {
 		await settled();
 		await t.shot("5-script-exhausted");
 		t.ok((await api(base, `/api/chats/${chatId}`)).turnInFlight === false, "past the end of the script the error text renders and the turn ends");
+	},
+
+	async "busy-submit"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const scriptFile = path.join(dataDir, "..", "script.json");
+		t.ok(fs.existsSync(scriptFile), "instance was launched with --script");
+		if (!fs.existsSync(scriptFile)) return;
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const pose = steps[0]?.content.find((b) => b.type === "toolCall" && b.name === "problem")?.arguments;
+		const verdict = steps[1]?.content.find((b) => b.type === "toolCall" && b.name === "conclude")?.arguments.verdict;
+		t.ok(pose && verdict, "script has the practice-basic shape (problem, then conclude)");
+		if (!(pose && verdict)) return;
+		const held = [];
+		let released = false;
+		const posts = [];
+		await page.setRequestInterception(true);
+		page.on("request", (r) => {
+			if (r.isInterceptResolutionHandled()) return;
+			const url = new URL(r.url());
+			if (r.method() === "POST" && url.pathname === "/api/chat") posts.push(Date.now());
+			if (!released && r.method() === "GET" && /^\/api\/chats\/chat_[^/]+\/stream$/.test(url.pathname)) held.push(r);
+			else r.continue().catch(() => {});
+		});
+		const release = () => { released = true; for (const r of held.splice(0)) r.continue().catch(() => {}); };
+		const field = '[data-testid="practice-thinking-field"] [contenteditable]';
+		const dock = () => page.evaluate(() => {
+			const button = document.querySelector('[data-testid="practice-send"]');
+			return { disabled: button?.disabled, hint: document.querySelector('[data-testid="practice-thinking-field"] span[aria-hidden]')?.innerText, field: document.querySelector('[data-testid="practice-thinking-field"] [contenteditable]')?.innerText.trim() };
+		});
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-practice-accounting"]');
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
+		const chatId = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s), { timeout: 90000 }, pose.statement);
+		const answer = "verify answer: net income falls by 7.50 dollars";
+		await page.click(field);
+		await page.keyboard.type(answer);
+		await W(300);
+		const busy = await dock();
+		await t.shot("1-busy-dock");
+		t.ok(held.length > 0, `the page's attach to the turn's stream is held, so the turn is still settling (${held.length} request(s))`);
+		t.ok(busy.disabled === true, "Submit thinking is disabled while the turn settles");
+		t.ok(busy.hint === "tutor is replying…", `the hint row says the tutor is replying (${JSON.stringify(busy.hint)})`);
+		const sent = posts.length;
+		await page.click('[data-testid="practice-send"]');
+		await page.keyboard.press("Enter");
+		await W(1000);
+		t.ok(posts.length === sent, "neither a click nor Enter sends anything mid-turn");
+		t.ok((await dock()).field === answer, "the typed work stays in the field");
+
+		release();
+		await page.waitForFunction(() => document.querySelector('[data-testid="practice-send"]')?.disabled === false, { timeout: 30000 });
+		const ready = await dock();
+		await t.shot("2-dock-ready");
+		t.ok(ready.hint === "↵ submits · ⇧↵ newline", `once the turn settles the hint row is back (${JSON.stringify(ready.hint)})`);
+		await page.click('[data-testid="practice-send"]');
+		await page.waitForSelector('[data-testid="conclude-card"]', { timeout: 60000 });
+		await t.shot("3-concluded");
+		t.ok(posts.length === sent + 1, "the same Submit sends once the turn has settled");
+		t.ok((await text(page, '[data-testid="conclude-card"]')).includes(verdict), "the scripted conclude answers it");
+		t.ok(JSON.stringify((await api(base, `/api/chats/${chatId}`)).messages).includes(answer), "GET /api/chats/:id holds the submitted answer");
 	},
 
 	async "bank-practice"(ctx, t) {
@@ -1344,6 +1403,23 @@ const features = {
 		t.ok(onDisk, "new title was written to a chat file in the scratch data dir");
 	},
 
+	async "chat-cold-load"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const logFile = path.join(dataDir, "..", "server.log");
+		const chats = await chatsOf(base);
+		t.ok(chats.some((c) => c.kind === "practice") && chats.some((c) => c.kind !== "practice"), `the seed has a Practice and a Learn session (${chats.length} sessions)`);
+		for (const [i, chat] of chats.entries()) {
+			const from = fs.statSync(logFile).size;
+			const res = await page.goto(`${base}/chat/${chat.id}`, { waitUntil: "networkidle2", timeout: 90000 });
+			await page.waitForSelector('[data-testid="problem-card"], [data-testid="user-message"]', { timeout: 30000 });
+			await t.shot(`${i + 1}-${chat.kind ?? "teach"}-session`);
+			t.ok(res.status() === 200, `GET /chat/${chat.id} (${chat.kind ?? "teach"}) answered ${res.status()}`);
+			const errors = fs.readFileSync(logFile).subarray(from).toString("utf8").split("\n").filter((l) => l.includes("⨯") || / 500 in /.test(l));
+			t.ok(errors.length === 0, `the server log shows no render error for it${errors.length ? ` (${errors.join(" | ")})` : ""}`);
+		}
+		t.ok(ctx.consoleErrors.length === 0, `no page errors (${ctx.consoleErrors.join(" | ")})`);
+	},
+
 	// Seeded knowledge graph on Home, Chains table, search, Mod+G from a session.
 	async graph(ctx, t) {
 		const { page, base } = ctx;
@@ -1396,7 +1472,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow"];
+	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });
