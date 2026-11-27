@@ -1562,6 +1562,10 @@ const features = {
 		t.ok(savedSolution === first.modelAnswer, "the model answer shown is the one saved when the card was posed");
 		t.ok(JSON.stringify(rows().map(brief)) === JSON.stringify(["acc-9101 missed hints 3 structural"]), `the retry's grade replaced the row, with the three hints opened (${rows().map(brief).join("; ")})`);
 
+		// next dev builds a route's POST handler on its first call, which the launcher's OPTIONS warm-up does not
+		// always reach. One refused move loads it outside the timing, so the timing measures the card path.
+		const refusedMove = await page.evaluate(async (id) => (await fetch(`/api/chats/${id}/card`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, chatId);
+		t.ok(refusedMove === 400, `a move that is neither next nor skip is refused (${refusedMove})`);
 		const nextMs = await timedMove("card-next");
 		await W(300);
 		c = await card();

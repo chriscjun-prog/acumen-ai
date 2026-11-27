@@ -32,4 +32,4 @@ Screenshots: `1-card-front.png`, `2-flip-retry.png`, `2b-three-hints.png`, `3-fl
 - The feature uses up the script. Relaunch before you run it again.
 - The script makes the `grade_card` calls itself, so the feature proves the wiring (the pose, the flips, the rows, Next and Skip with no model call), not how a real Practitioner grades or what hints it writes.
 - The record file can hold two lines for one card: the first flip's row, then the retry's, which replaces it. The drive reads rows the way the plugin does, by ID.
-- Next to the next card on screen measured 64 to 134 ms on this machine under heavy load. The bound is 300 ms.
+- `next dev` builds the card route's POST handler on its first call, which can take a second on a loaded machine (the server log splits it as `next.js` time, with about 50 ms of `application-code`). The drive sends one refused move first, outside the timing, so the bound applies to the card path itself. Measured: 64 to 134 ms for Next and Skip, against the 300 ms bound.
