@@ -1,6 +1,6 @@
 import { EVENTS } from "./events.ts";
 import { applyScenario, parseScenario, type Step } from "./scenario.ts";
-import { TEMPLATE, type Statement, type Statements } from "./statements.ts";
+import { TEMPLATE, type LineId, type Statement, type Statements } from "./statements.ts";
 
 export const NAMES: { readonly [S in Statement]: string } = {
 	income: "Income statement",
@@ -8,11 +8,11 @@ export const NAMES: { readonly [S in Statement]: string } = {
 	balance: "Balance sheet",
 };
 
-export const KEY_TOTALS: { readonly [S in Statement]: readonly string[] } = {
-	income: ["net-income"],
-	cashFlow: ["net-change-in-cash"],
-	balance: ["total-assets", "total-liabilities-and-equity"],
-};
+const SECTION_TOTALS = {
+	income: ["pretax-income", "net-income"],
+	cashFlow: ["operating", "investing", "financing"],
+	balance: ["total-assets", "total-liabilities", "total-equity"],
+} as const satisfies { readonly [S in Statement]: readonly LineId<S>[] };
 
 export interface Line {
 	readonly id: string;
@@ -27,8 +27,9 @@ export const value = (statements: Statements, statement: Statement, id: string):
 	(statements[statement] as Readonly<Record<string, number>>)[id]!;
 
 export function shownLines(step: Step, statement: Statement, showAll: boolean): readonly Line[] {
-	return (TEMPLATE[statement] as readonly Line[]).filter(line =>
-		showAll || moved(value(step.change, statement, line.id)) || KEY_TOTALS[statement].includes(line.id));
+	return (TEMPLATE[statement] as readonly Line[]).filter(line => line.kind === "total"
+		? (SECTION_TOTALS[statement] as readonly string[]).includes(line.id)
+		: showAll || moved(value(step.change, statement, line.id)));
 }
 
 export const balances = (year: Statements): boolean =>

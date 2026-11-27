@@ -473,7 +473,9 @@ const features = {
 		const alerts = () => page.evaluate(() => [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent).filter((a) => a.includes("statement-flow")));
 
 		const before = await chatsOf(base);
-		await domClick(page, '[data-testid="home-mode-teach"]');
+		await ctx.goHome();
+		await page.click('[data-testid="topic-learn-accounting"]');
+		await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 60000 });
 		await page.click('div[aria-label="What do you want to learn?"]');
 		await page.keyboard.type("verify: debt-funded capex through the three statements");
 		await page.keyboard.press("Enter");
@@ -495,7 +497,7 @@ const features = {
 		let [first, second] = await flows();
 		t.ok(first?.step === "Statement Flow · Step 1 of 1 · Tax rate 25%" && first.event === "Debt issued: 100 in year 1", `the teacher's first reply opens the Statement Flow on its one event (${first?.step} / ${first?.event})`);
 		t.ok(!second, "one Statement Flow before the first check");
-		t.ok(JSON.stringify(first.rows) === JSON.stringify(["income.net-income 0", "cashFlow.debt-issued +100*", "cashFlow.financing +100*", "cashFlow.net-change-in-cash +100*", "balance.cash +100*", "balance.total-assets +100*", "balance.debt +100*", "balance.total-liabilities +100*", "balance.total-liabilities-and-equity +100*"]), `only changed lines and key totals show, changed ones marked (${first.rows.join(", ")})`);
+		t.ok(JSON.stringify(first.rows) === JSON.stringify(["income.pretax-income 0", "income.net-income 0", "cashFlow.operating 0", "cashFlow.investing 0", "cashFlow.debt-issued +100*", "cashFlow.financing +100*", "balance.cash +100*", "balance.total-assets +100*", "balance.debt +100*", "balance.total-liabilities +100*", "balance.total-equity 0"]), `only changed lines show, each section closes on its subtotal, changed ones marked (${first.rows.join(", ")})`);
 		t.ok(/^The balance sheet balances/.test(first.balance), "the balance sheet visibly balances");
 		t.ok(JSON.stringify(first.buttons) === JSON.stringify(["Show all lines"]), `a one-event Scenario has no step buttons (${first.buttons.join(", ")})`);
 		t.ok((await text(page)).includes(checks[0]), "the check question follows the Statement Flow");
@@ -510,7 +512,7 @@ const features = {
 		[first, second] = await flows();
 		t.ok(first?.step === "Statement Flow · Step 1 of 1 · Tax rate 25%", "the first Statement Flow still shows only its one event");
 		t.ok(second?.step === "Statement Flow · Step 2 of 2 · Tax rate 25%" && second.event === "Capex: 100 in year 1", `after the answer, the next reply adds one event and opens on it (${second?.step} / ${second?.event})`);
-		t.ok(JSON.stringify(second.rows) === JSON.stringify(["income.net-income 0", "cashFlow.capex -100*", "cashFlow.investing -100*", "cashFlow.net-change-in-cash 0*", "balance.cash 0*", "balance.ppe +100*", "balance.total-assets +100", "balance.total-liabilities-and-equity +100"]), `unchanged lines hide; unchanged key totals show unmarked (${second.rows.join(", ")})`);
+		t.ok(JSON.stringify(second.rows) === JSON.stringify(["income.pretax-income 0", "income.net-income 0", "cashFlow.operating 0", "cashFlow.capex -100*", "cashFlow.investing -100*", "cashFlow.financing +100", "balance.cash 0*", "balance.ppe +100*", "balance.total-assets +100", "balance.total-liabilities +100", "balance.total-equity 0"]), `unchanged lines hide; unchanged subtotals show unmarked (${second.rows.join(", ")})`);
 		t.ok(JSON.stringify(second.buttons) === JSON.stringify(["Previous", "Next (disabled)", "Show all lines"]), `Previous is on, Next is off at the last event (${second.buttons.join(", ")})`);
 
 		await click(1, "statement-flow-previous");
@@ -526,7 +528,9 @@ const features = {
 		await show(1);
 		await t.shot("5-show-all-lines");
 		second = (await flows())[1];
-		t.ok(second.step === "Statement Flow · Step 2 of 2 · Tax rate 25%" && second.rows.length === 33, `Next returns to the last event, and Show all lines shows all 33 lines (${second.rows.length})`);
+		t.ok(second.step === "Statement Flow · Step 2 of 2 · Tax rate 25%" && second.rows.length === 30, `Next returns to the last event, and Show all lines shows all 30 lines (${second.rows.length})`);
+		const offSection = ["income.operating-income", "cashFlow.net-change-in-cash", "balance.total-liabilities-and-equity"];
+		t.ok(!second.rows.some((r) => offSection.includes(r.split(" ")[0])), "even with every line shown, totals show only at section ends (no Operating income, Net change in cash, or Total liabilities and equity)");
 		t.ok(second.rows.includes("balance.debt +100") && second.rows.includes("income.revenue 0"), "Show all lines reveals unchanged lines, unmarked");
 		t.ok(!(await alerts()).length, "no Statement Flow fell back to its raw source");
 

@@ -37,7 +37,7 @@ The maintained source for verifying user-facing behavior of the Acumen web app i
 - [Off-topic goals and Switch](./off-topic-switch.md) covers the Prober's Switch card for an LBO goal typed into Accounting, Stay, and Switch carrying the goal to a new LBO Learn session. Needs a `--script off-topic-switch.json` instance; `all` skips it.
 - [Learn these](./learn-these.md) covers the Recap's Learn these: one button in a Topic session and one per Topic in Free for all, the Learn draft with the propositions attached and labels in the goal, and the Learn session whose first message attaches them for the Prober, whose graph reads stay taught-only. Needs a `--seed curriculum --script learn-these.json` instance; `all` skips it.
 - [Dictation key terms](./dictation-key-terms.md) covers the Deepgram socket URL carrying the session Topic's key terms, or the combined list with no Topic, read from the network log. Needs a `--script dictation-key-terms.json` instance; `all` skips it.
-- [Statement Flow on the scripted model](./statement-flow.md) covers a Learn session where the teacher opens the Statement Flow one Accounting Event per check: step labels, hidden lines, Previous and Next, Show all lines, and the IB charts core plugin row. Needs a `--script statement-flow.json` instance; `all` skips it.
+- [Statement Flow on the scripted model](./statement-flow.md) covers a Learn session where the teacher opens the Statement Flow one Accounting Event per check: step labels, hidden lines, section subtotals, Previous and Next, Show all lines, and the IB charts core plugin row. Needs a `--script statement-flow.json` instance; `all` skips it.
 
 ## Not covered
 

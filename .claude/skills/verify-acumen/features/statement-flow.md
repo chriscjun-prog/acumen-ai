@@ -5,14 +5,14 @@ The Statement Flow is the IB charts core plugin's `statement-flow` code block: t
 ## Sub-features
 
 - `flow-plugin`: `GET /api/plugins` lists `ib-charts` as a core plugin, enabled and active on a fresh data dir, and **Settings → Core plugins** shows the **IB charts** row as Enabled.
-- `flow-step-one`: a Learn goal typed on Home opens a new session. After the probe hands off, the teacher's reply shows one Statement Flow on **Step 1 of 1** (**Debt issued: 100 in year 1**). Only the lines the event changed and the key totals show, the changed cells are marked, the balance line says the balance sheet balances, and there are no step buttons. The check question follows the block.
-- `flow-step-two`: an answer typed in the composer brings the next reply, which repeats the Scenario so far plus one new event and opens on **Step 2 of 2** (**Capex: 100 in year 1**). Unchanged lines such as Debt are hidden, and Total assets shows unmarked because capex did not move it. The first block still shows its one event.
-- `flow-stepping`: **Previous** steps back to **Step 1 of 2** without showing capex lines, **Next** returns to step 2, and **Show all lines** shows all 33 template lines, unchanged ones unmarked.
+- `flow-step-one`: **Learn** on the Accounting Topic card opens the goal box, and a typed goal opens a new session. After the probe hands off, the teacher's reply shows one Statement Flow on **Step 1 of 1** (**Debt issued: 100 in year 1**). Only the lines the event changed show, and each section closes on its subtotal: Pre-tax income and Net income; Cash from operations, investing and financing; Total assets, Total liabilities and Total equity. No other total shows. The changed cells are marked, the balance line says the balance sheet balances, and there are no step buttons. The check question follows the block.
+- `flow-step-two`: an answer typed in the composer brings the next reply, which repeats the Scenario so far plus one new event and opens on **Step 2 of 2** (**Capex: 100 in year 1**). Unchanged lines such as Debt are hidden, and Total assets and Cash from financing show unmarked because capex did not move them. The first block still shows its one event.
+- `flow-stepping`: **Previous** steps back to **Step 1 of 2** without showing capex lines, **Next** returns to step 2, and **Show all lines** shows all 30 lines, unchanged ones unmarked. Operating income, Net change in cash and Total liabilities and equity never show.
 - `flow-record`: a second answer brings the wrap-up. `GET /api/chats/:id` serves the scripted model and the chat file saves none. The file holds two teacher texts with `statement-flow` fences, both after the `probe_done` result, with one and then two events.
 
 ## How to get to it (user POV)
 
-- Launch with `--script`, open `/`, keep the composer on **Teach**, type a goal and press Enter. Answer each check in the session composer. Use the buttons at the top right of the second Statement Flow.
+- Launch with `--script`, open `/`, click **Learn** on the Accounting Topic card, type a goal and press Enter. Answer each check in the session composer. Use the buttons at the top right of the second Statement Flow.
 
 ## Driving it with scripts/drive.mjs
 

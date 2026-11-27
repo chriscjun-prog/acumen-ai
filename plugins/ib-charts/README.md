@@ -14,10 +14,11 @@ fence renderer (`src/main.ts`).
 
 - The block opens on its last event. **Previous** and **Next** step through the
   Scenario one event at a time, and each step shows every year column after that event.
-- A step shows the lines its event changed plus the key totals (Net income, Net change
-  in cash, Total assets, Total liabilities and equity), with changed cells marked.
-  **Show all lines** shows the rest. A value under 1e-9 counts as unchanged, and values
-  are rounded to two decimals for display (`src/flow.ts`).
+- A step shows the lines its event changed, with changed cells marked, and every
+  section's subtotal: Pre-tax income and Net income; Cash from operations, investing
+  and financing; Total assets, Total liabilities and Total equity. No other total
+  shows. **Show all lines** shows the rest of the lines. A value under 1e-9 counts as
+  unchanged, and values are rounded to two decimals for display (`src/flow.ts`).
 - The Teacher repeats the Scenario so far and adds one event per block, with a check
   after each (DECISIONS guard 5). The Practitioner shows it only as the reveal.
 - A refused Scenario falls back to its raw JSON, under the reason the engine gave.

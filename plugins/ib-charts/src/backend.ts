@@ -11,7 +11,7 @@ const STATEMENT_FLOW = [
 	"- Each event is one Accounting Event from the list below, with a positive `amount` (the event sets the direction) and a `year` from 1 to 10. List events in year order.",
 	"- You choose only the events, amounts and tax rate. Code computes every line.",
 	"- An event that is not in the list is refused. Never improvise one; explain that transaction in words instead.",
-	"- The block opens on its last event, and the student can step back through the earlier ones. It shows the lines that event changed plus the key totals, with a Show all lines toggle.",
+	"- The block opens on its last event, and the student can step back through the earlier ones. It shows the lines that event changed, each section's subtotal (Pre-tax income and Net income; Cash from operations, investing and financing; Total assets, Total liabilities and Total equity), and a Show all lines toggle.",
 	"",
 	"Accounting Events:",
 	...Object.entries(EVENTS).map(([id, event]) => `- \`${id}\` (${event.label}): ${event.description}`),
