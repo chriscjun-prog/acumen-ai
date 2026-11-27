@@ -9,7 +9,7 @@ import {
 	NO_CURRICULUM, deckCards, ideaStates, nextCard, progress, roundSummary, stateOf, subtopicLabels, taughtIdeas,
 	type Curriculum, type DeckCard, type DeckInput, type DeckScope, type SubtopicId,
 } from "../plugins/ib/src/deck.ts";
-import { appendRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
+import { appendRecord, openRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 
 const accounting = "accounting" as TopicId, dcf = "dcf" as TopicId;
@@ -298,7 +298,7 @@ describe("the deck-next call", () => {
 	const item = (id: string, ideas: string[]) => ({ id, topic: accounting, level: "basic", ideas }) as unknown as BankItem;
 	const bank = { items: [item("acc-2", ["n_practiced"]), item("acc-1", ["n_learned"]), item("acc-3", ["n_other"])], rejects: [] };
 	const host: DeckHost = {
-		dataDirectory: scratch,
+		record: openRecord(scratch),
 		now: () => new Date(2026, 10, 27, 9),
 		learning: {
 			listSessions: () => [

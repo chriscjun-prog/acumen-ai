@@ -224,13 +224,14 @@ export function nextCard(input: DeckInput): NextCard | null {
 	const sameIdea = (card: DeckCard) => previous !== undefined && card.ideas.some(idea => previous.ideas.includes(idea));
 	const fresh = cards.filter(card => !facts.get(card.id)?.inSession && !sameIdea(card));
 
-	const due = new Map<IdeaId, Picked & { readonly cause: ReturnCause; carriers: number }>();
+	const due = new Map<IdeaId, Picked & { readonly cause: ReturnCause; otherBankQuestions: number; missedCardHere: boolean }>();
 	for (const card of fresh) for (const idea of card.ideas) {
 		const state = states.get(idea);
 		if (state?.kind !== "returning" || state.dueFrom > today) continue;
-		const pick = due.get(idea);
-		if (pick) pick.carriers++;
-		else due.set(idea, { reason: { group: "due", idea, cause: state.cause }, rank: [dayKey(state.dueFrom), dayKey(state.cause.day)], cause: state.cause, carriers: 1 });
+		let pick = due.get(idea);
+		if (!pick) due.set(idea, pick = { reason: { group: "due", idea, cause: state.cause }, rank: [dayKey(state.dueFrom), dayKey(state.cause.day)], cause: state.cause, otherBankQuestions: 0, missedCardHere: false });
+		if (card.id === state.cause.card) pick.missedCardHere = true;
+		else if (!card.own) pick.otherBankQuestions++;
 	}
 	const taught = new Map<IdeaId, Picked>();
 	for (const [idea, day] of input.taught) {
@@ -242,9 +243,11 @@ export function nextCard(input: DeckInput): NextCard | null {
 		if (state.kind === "clear" && state.misses > state.clean && state.lastDay < today) weakest.set(idea, { reason: { group: "weakest", idea }, rank: [state.clean - state.misses, dayKey(state.lastDay)] });
 	}
 
-	const isMissedCardWithAnotherOnItsIdea = (card: DeckCard, pick: { cause: ReturnCause; carriers: number }) => pick.cause.card === card.id && pick.carriers > 1;
+	/** A due Idea comes back on another bank question when one is here, otherwise on the card it was missed on (owner follow-up 4). */
+	const notTheReturnFor = (card: DeckCard, pick: { cause: ReturnCause; otherBankQuestions: number; missedCardHere: boolean }) =>
+		pick.otherBankQuestions > 0 ? card.own || card.id === pick.cause.card : pick.missedCardHere && card.id !== pick.cause.card;
 	const groups: readonly Group[] = [
-		card => bestIdea(card, due, pick => isMissedCardWithAnotherOnItsIdea(card, pick)),
+		card => bestIdea(card, due, pick => notTheReturnFor(card, pick)),
 		card => {
 			const last = facts.get(card.id)?.last;
 			return last?.result === "skipped" && last.session !== session ? { reason: { group: "skipped", day: last.day }, rank: [dayKey(last.day)] } : null;
