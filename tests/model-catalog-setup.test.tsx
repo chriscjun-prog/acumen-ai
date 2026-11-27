@@ -11,7 +11,7 @@ import { AgentSection } from "../components/settings/agent-section.tsx";
 import { providerKeyLabel, classifyKeys } from "../components/settings/keys-section.tsx";
 import { useModelCatalog } from "../components/model-catalog.ts";
 import { notifySettingsSaved } from "../components/settings-signal.ts";
-import { useModelSetup, savedSlotsConfigured, selectedModelUnavailable, openModelPicker } from "../components/setup-cta.tsx";
+import { useModelSetup, savedSlotsConfigured, selectedModelUnavailable, openModelPicker, startBlocker } from "../components/setup-cta.tsx";
 import { StatsBar } from "../components/stats-bar.tsx";
 import type { ModelCatalogEntry, ModelCatalogResponse, ModelsSettings } from "../src/core/index.ts";
 
@@ -374,4 +374,13 @@ test("OpenCode's saved shared credential names both Pi providers without changin
 	assert.equal(providerKeyLabel("OPENCODE_API_KEY", [...providers].reverse()), "OpenCode (Zen / Go)");
 	assert.equal(providerKeyLabel("FIXTURE_KEY", [provider]), "Fixture");
 	assert.equal(classifyKeys([{ id: "OPENCODE_API_KEY", info: null, present: true, masked: "…fake", source: "file", shadowedByEnv: false }], providers).addable.length, 0);
+});
+
+test("a new session starts only with saved slots, a provider key and an available Strong model", () => {
+	const ready = catalog();
+	assert.equal(startBlocker({ catalog: ready, configured: true, zeroKeys: false }), undefined);
+	assert.equal(startBlocker({ catalog: ready, configured: false, zeroKeys: false }), "setup");
+	assert.equal(startBlocker({ catalog: catalog(false), configured: true, zeroKeys: true }), "setup");
+	assert.equal(startBlocker({ catalog: { ...ready, models: [b] }, configured: true, zeroKeys: false }), "model");
+	assert.equal(startBlocker({ catalog: undefined, configured: true, zeroKeys: false }), undefined, "an unread catalog defers to the server gate");
 });

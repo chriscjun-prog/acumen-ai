@@ -25,7 +25,7 @@ describe("Nova-3 dictation language contract", () => {
 
 	it("only language varies in the streaming URL; all tuned parameters survive", () => {
 		for (const { code: language } of DICTATION_LANGUAGES) {
-			const url = new URL(deepgramListenUrl(language));
+			const url = new URL(deepgramListenUrl(language, []));
 			assert.equal(url.origin + url.pathname, "wss://api.deepgram.com/v1/listen");
 			assert.deepEqual(Object.fromEntries(url.searchParams), {
 				model: "nova-3", encoding: "linear16", sample_rate: "16000", channels: "1",

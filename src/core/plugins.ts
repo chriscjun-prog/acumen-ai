@@ -147,6 +147,14 @@ export interface PluginBackendContext {
 	cleanup(dispose: PluginCleanup): void;
 	/** Read-only native learning records; not a programmable core-data write API. */
 	learning: PluginLearningData;
+	/** End a native session: from now on it refuses learner input and shows that it
+	 * ended. A turn already running finishes. Idempotent; an unknown ID throws. */
+	endSession(chatId: string): void;
+	/** Run task when this server is about to stop on SIGTERM or SIGINT, while this
+	 * activation and its inference are still live. The host runs every task at once
+	 * and waits for them up to its stop deadline, which aborts the task's signal.
+	 * Returns unregister; deactivation also unregisters. */
+	beforeStop(task: (signal: AbortSignal) => void | Promise<void>): () => void;
 	/** Host-authenticated raw model requests, scoped to activation; can incur cost. */
 	inference: PluginInference;
 	/** Persistent plugin conversations, not native data/chats sessions. */
@@ -357,6 +365,14 @@ export interface PluginFrontendContext {
 		pathname(): string;
 		/** Navigate to a native session by ID; does not create or run a session. */
 		openSession(id: string): void;
+		/** Navigate to the new Learn session draft, scoped to a Topic ID from
+		 * content/topics.json and with its goal box filled in. The learner sends it;
+		 * this does not create or run a session. An unknown Topic opens an unscoped draft.
+		 * The goal travels in this tab's session storage, never the URL; when storage
+		 * refuses it, this throws and does not navigate. `propositions` are Knowledge
+		 * Graph proposition IDs the session starts with attached, so the Prober starts
+		 * at them; they ride the URL, and IDs not in the graph are dropped. */
+		openNewSession(options?: { topic?: string; goal?: string; propositions?: readonly string[] }): void;
 		/** Navigate to the host home page. */
 		openHome(): void;
 		/** Navigate to this plugin's registered view ID, not another plugin's view. */

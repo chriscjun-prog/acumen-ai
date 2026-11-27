@@ -1,6 +1,6 @@
 # Sessions sidebar
 
-The sidebar lists saved sessions with a search box and a Teaching / Practice / All filter. A row opens the session at `/chat/<id>`; the context menu renames, exports, or deletes it.
+The sidebar lists saved sessions with a search box and a Teaching / Practice / All filter. Rows sit under Topic headings in home-page order, then **Other sessions** for sessions with no Topic (the golden seed's two). A row opens the session at `/chat/<id>`; the context menu renames, exports, or deletes it.
 
 ## Sub-features
 
@@ -9,6 +9,7 @@ The sidebar lists saved sessions with a search box and a Teaching / Practice / A
 - `sessions-filter` filters by kind.
 - `sessions-open` opens a saved session and renders its messages.
 - `sessions-rename` renames through the context menu and persists to disk.
+- `sessions-groups`: Topic headings and Other sessions. The `topics` feature drives them, since only a new session has a Topic.
 
 ## How to get to it (user POV)
 

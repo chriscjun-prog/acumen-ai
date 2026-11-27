@@ -44,6 +44,7 @@ import {
 	CONCLUDE_ACK_TEXT,
 	HANDOFF_TEXT,
 	NEXT_PROBLEM_TEXT,
+	END_SESSION_TEXT,
 	THINKING_LABEL,
 } from "./contracts/chat.ts";
 import { compactAnswerForModel, type QuestionAnswerData } from "./question-core.ts";
@@ -81,6 +82,7 @@ export interface LhMarkerMessage {
 		| "practice-thinking"
 		| "plugin-problem-submission"
 		| "practice-next"
+		| "practice-end"
 		| "problem-dismissed"
 		| "compaction"
 		| "side-question"
@@ -319,7 +321,7 @@ export interface GraphContextPick {
  *  to a user message by toLlmMessages like every marker); `details`
  *  feeds the transcript's collapsible GraphContextCard. No more seed
  *  text glued into the first prompt. */
-export function newGraphContextMessage(picks: readonly GraphContextPick[], chains: readonly string[]): LhMarkerMessage {
+export function newGraphContextMessage(picks: readonly GraphContextPick[], chains: readonly string[], kind?: "practice"): LhMarkerMessage {
 	// IDS FIRST (owner round 9, 2026-10-05 — the mastery-trace contract):
 	// each proposition is introduced ONCE with its id, name, and statement;
 	// the problem tool's `target` field takes these ids (names normalize to
@@ -331,9 +333,17 @@ export function newGraphContextMessage(picks: readonly GraphContextPick[], chain
 		// in the learner's voice channel, so it must not read like a system
 		// broadcast. The bracket convention (NEXT_PROBLEM_TEXT's kin) marks
 		// it honestly as injected session context, not learner speech.
-		"[Session context] — picked from the learner's knowledge map when starting this session:",
-		"",
-		"Propositions (id — name: statement; the problem tool's target field uses these ids):",
+		...(kind === "practice"
+			? [
+				"[Session context] — picked from the learner's knowledge map when starting this session:",
+				"",
+				"Propositions (id — name: statement; the problem tool's target field uses these ids):",
+			]
+			: [
+				"[Session context] — attached when starting this session: the learner wants to learn these propositions, so the probe starts at them. None of them counts as already held.",
+				"",
+				"Propositions (id — name: statement):",
+			]),
 		...picks.map((p) => `- [${p.id}] ${p.name}: ${p.statement}`),
 	];
 	if (chains.length > 0) {
@@ -380,6 +390,18 @@ export function newNextMessage(): LhMarkerMessage {
 		role: "custom",
 		customType: "practice-next",
 		content: NEXT_PROBLEM_TEXT,
+		display: true,
+		details: {},
+		timestamp: Date.now(),
+	};
+}
+
+export function newEndMessage(): LhMarkerMessage {
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "practice-end",
+		content: END_SESSION_TEXT,
 		display: true,
 		details: {},
 		timestamp: Date.now(),
@@ -987,7 +1009,7 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "system" || message.role === "assistant") return "neutral";
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
-		if (["practice-thinking", "plugin-problem-submission", "practice-next"].includes(message.customType)) return "learner";
+		if (["practice-thinking", "plugin-problem-submission", "practice-next", "practice-end"].includes(message.customType)) return "learner";
 		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {

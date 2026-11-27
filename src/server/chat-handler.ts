@@ -38,6 +38,7 @@ import { prepareSubmissionImages, prepareSubmissionImageChannels, prepareProblem
 import { preparePluginProblemSubmission, requirePluginProblemTarget, type ProblemTypeResolver } from "./plugin-problems.ts";
 import { providerKeyPresent } from "./keys.ts";
 import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
+import { SESSION_ENDED_TEXT } from "../core/contracts/chat.ts";
 import {
 	extractionEnabled,
 	graphToolsEnabled,
@@ -63,6 +64,7 @@ import { emit } from "../core/events.ts";
 import { settledTurnResponse } from "./turn-runs.ts";
 import { asAgentMessages, type LhMessage } from "../core/native-messages.ts";
 import { QUESTION_TOOLS } from "../core/pending.ts";
+import { findTopic } from "../core/topics.ts";
 import {
 	ChatInputError,
 	assertPluginQuestionInputAllowed,
@@ -217,6 +219,7 @@ export async function handleChatInput(
 	if (!initialRecord) {
 		return Response.json({ error: "Unknown chat" }, { status: 404 });
 	}
+	if (initialRecord.endedAt) return Response.json({ error: SESSION_ENDED_TEXT }, { status: 403 });
 	let record = initialRecord;
 
 	const capturedSession = { createdAt: record.createdAt, kind: record.kind };
@@ -432,6 +435,7 @@ export async function handleChatInput(
 	}
 	const compactedRecord = stores.chatStore.getChat(chatId);
 	if (!compactedRecord) return Response.json({ error: "Unknown chat" }, { status: 404 });
+	if (compactedRecord.endedAt) return Response.json({ error: SESSION_ENDED_TEXT }, { status: 403 });
 	record = compactedRecord;
 	// Final admission seam: every image/preflight await is over. Resolve via
 	// the SAME conversation chain, never a parallel role catalog. No await
@@ -721,6 +725,7 @@ export async function handleChatInput(
 		// prompt fresh per turn, swapping in any enabled override segments.
 		// Hosted mode (LH_HOSTED=1) ignores overrides: source prompts only.
 		promptSwitches: hostedMode() ? {} : effective.agent.prompts,
+		topic: findTopic(record.topic),
 	};
 	// PRACTICE BRANCH (owner design, 2026-10-04): a kind:"practice"
 	// session builds the practitioner from turn 1 — no prober→teacher
