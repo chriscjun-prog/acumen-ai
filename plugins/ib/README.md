@@ -40,14 +40,21 @@ when the first load takes longer than 500 ms:
 LH_CONTENT_DIR="/path/to/content" npx tsx scripts/check-bank.ts
 ```
 
-## The bank tool
+## The bank tools
 
-With a bank loaded, the Practitioner gets the `bank_questions` tool and an instruction
-block (`src/bank-tools.ts`). It draws up to three questions with their model answers,
-rubrics and common wrong answers: Ideas the Practice Record says are due come first,
-then new questions from the session's Topic (every Topic in Free for all) at the level
-asked. It skips questions whose every Idea is in the record and not due yet. No question
-or due Idea from an earlier draw in the session comes back (`src/draw.ts`).
+With a bank loaded, the Practitioner gets two tools and an instruction block
+(`src/bank-tools.ts`):
+
+- `bank_questions` draws up to three questions with their model answers, rubrics and
+  common wrong answers: Ideas the Practice Record says are due come first, then new
+  questions from the session's Topic (every Topic in Free for all) at the level asked.
+  It skips questions whose every Idea is in the record and not due yet. No question or
+  due Idea from an earlier draw in the session comes back (`src/draw.ts`).
+- `check_numeric` grades a numeric question in code (`src/numeric.ts`). For each value
+  the Practitioner passes a quote of the learner's final answer from their latest
+  message. Code checks that the quote is there word for word and holds one number, then
+  grades it within tolerance: right, wrong, or unclear with the reason. Code never
+  picks which number in a message is the answer.
 
 Time a draw on the whole bank with a heavy Practice Record. It exits 1 when a call
 takes longer than 50 ms:

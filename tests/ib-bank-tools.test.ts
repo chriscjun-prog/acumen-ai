@@ -10,7 +10,7 @@ import { toolFallbackPart } from "../components/plugin-renderers.tsx";
 import { projectView, type LhMessage } from "../src/core/index.ts";
 import type { ChatRecord, PluginBackendContext, PluginToolContext } from "../src/core/plugins.ts";
 import type { Bank, BankItem, NumericAnswers } from "../plugins/ib/src/bank.ts";
-import { BANK_QUESTIONS, BANK_INSTRUCTIONS, bankTools, type BankHost } from "../plugins/ib/src/bank-tools.ts";
+import { BANK_QUESTIONS, BANK_INSTRUCTIONS, CHECK_NUMERIC, bankTools, type BankHost } from "../plugins/ib/src/bank-tools.ts";
 import { activate } from "../plugins/ib/src/backend.ts";
 import { DRAW_SIZE, drawFromBank, type DrawRequest } from "../plugins/ib/src/draw.ts";
 import { readRecaps, writeRecap, type IdeaId, type IsoDate, type MissClass, type Recap } from "../plugins/ib/src/practice-record.ts";
@@ -216,6 +216,53 @@ describe("the bank_questions tool", () => {
 	});
 });
 
+const thinking = (text: string, at = 2) => ({ id: `m_think_${at}`, role: "custom", customType: "practice-thinking", content: `Your thinking:\n${text}`, display: true, details: { problemCallId: "call_p", text }, timestamp: at });
+const typed = (text: string, at = 3) => ({ id: `m_user_${at}`, role: "user", content: [{ type: "text", text }], timestamp: at });
+const answered = (...messages: unknown[]) => host({ topic: "accounting" as TopicId, messages } as unknown as Partial<ChatRecord>);
+const checkBank: Bank = { items: [numeric("acc-0125", [{ label: "EBITDA", value: 400, unit: "$", tolerance: 0 }]), numeric("acc-0002", cash), item("acc-0003", "accounting", "basic")], rejects: [] };
+const check = async (session: BankHost, args: unknown) => await run(bankTools(session, checkBank, context), CHECK_NUMERIC, args);
+
+describe("the check_numeric tool", () => {
+	it("grades a quoted 200 wrong for an answer of 400, and a quote that is not in the learner's message unclear", async () => {
+		const session = answered(thinking("EBITDA is 200, not 400"));
+		const wrong = await check(session, { item: "acc-0125", answers: [{ label: "EBITDA", quote: "EBITDA is 200" }] });
+		assert.deepEqual(wrong.details, { item: "acc-0125", results: [{ label: "EBITDA", status: "wrong", given: 200 }] });
+		assert.equal(wrong.content[0].text, "Code graded your quotes of the learner's latest message against acc-0125: 0 of 1 right.\n- EBITDA: wrong. \"EBITDA is 200\" reads as 200.");
+		const unclear = await check(session, { item: "acc-0125", answers: [{ label: "EBITDA", quote: "EBITDA is 400" }] });
+		assert.deepEqual(unclear.details.results, [{ label: "EBITDA", status: "unclear", why: "not in message" }]);
+		assert.match(unclear.content[0].text, /- EBITDA: unclear\. "EBITDA is 400" is not in their latest message word for word\. Copy their exact words\./);
+		const rejected = await check(session, { item: "acc-0125", answers: [{ label: "EBITDA", quote: "not 400" }] });
+		assert.deepEqual(rejected.details.results, [{ label: "EBITDA", status: "unclear", why: "not an answer" }]);
+	});
+
+	it("checks the quote against the learner's latest answer, from Your thinking or a typed message", async () => {
+		const quote = { item: "acc-0125", answers: [{ label: "EBITDA", quote: "400" }] };
+		assert.deepEqual((await check(answered(thinking("I get 400", 2), thinking("No, I get 600", 4)), quote)).details.results, [{ label: "EBITDA", status: "unclear", why: "not in message" }]);
+		assert.deepEqual((await check(answered(thinking("No, I get 600", 2), thinking("I get 400", 4)), quote)).details.results, [{ label: "EBITDA", status: "right", given: 400 }]);
+		assert.deepEqual((await check(answered(thinking("I get 600", 2), typed("Sorry, 400")), quote)).details.results, [{ label: "EBITDA", status: "right", given: 400 }]);
+	});
+
+	it("grades each value on the quote for its label, and a value with no quote is unclear", async () => {
+		const result = await check(answered(thinking("Net income falls by $7.50 and cash goes up $3")), { item: "acc-0002", answers: [{ label: "net change in cash ($)", quote: "cash goes up $3" }] });
+		assert.deepEqual(result.details.results, [
+			{ label: "Change in net income ($)", status: "unclear", why: "no quote" },
+			{ label: "Net change in cash ($)", status: "wrong", given: 3 },
+		]);
+		assert.match(result.content[0].text, /- Change in net income \(\$\): unclear\. you gave no quote/);
+	});
+
+	it("refuses an unknown or conceptual item, an unknown or repeated label, and a call before the learner answers", async () => {
+		const session = answered(thinking("EBITDA is 400"));
+		const refusal = async (args: unknown, at = session) => { const r = await check(at, args); assert.equal(r.isError, true); return r.content[0].text; };
+		assert.match(await refusal({ item: "acc-9999", answers: [] }), /is not a bank question id/);
+		assert.match(await refusal({ item: "acc-0003", answers: [] }), /acc-0003 has no numeric answers/);
+		assert.equal(await refusal({ item: "acc-0125", answers: [{ label: "Revenue", quote: "400" }] }), "\"Revenue\" is not a value of acc-0125. Its labels are \"EBITDA\".");
+		assert.match(await refusal({ item: "acc-0125", answers: [{ label: "EBITDA", quote: "400" }, { label: "ebitda", quote: "400" }] }), /has more than one quote/);
+		assert.match(await refusal({ item: "acc-0125", answers: "400" }), /answers must be a list/);
+		assert.match(await refusal({ item: "acc-0125", answers: [] }, answered()), /has not answered yet/);
+	});
+});
+
 describe("a tool row the learner opens", () => {
 	function openedRow(name: string, args: unknown, result: ToolResult): string {
 		const call = { id: "m_a", role: "assistant", content: [{ type: "toolCall", id: "call_1", name, arguments: args }], stopReason: "toolUse", timestamp: 1 } as unknown as LhMessage;
@@ -231,6 +278,11 @@ describe("a tool row the learner opens", () => {
 		const row = openedRow(BANK_QUESTIONS, { level: "basic" }, draw);
 		assert.match(row, /acc-0002/);
 		assert.doesNotMatch(row, answers);
+		const args = { item: "acc-0002", answers: [{ label: "Change in net income ($)", quote: "falls by $10" }] };
+		const graded = await check(answered(thinking("net income falls by $10")), args);
+		const checkRow = openedRow(CHECK_NUMERIC, args, graded);
+		assert.match(checkRow, /wrong/);
+		assert.doesNotMatch(checkRow, answers);
 	});
 });
 
@@ -262,7 +314,7 @@ describe("plugin activation", () => {
 
 	it("gives the Practitioner the bank tools and instructions only when the bank has questions", () => {
 		const withBank = activateWith(path.join(import.meta.dirname, "fixtures", "ib-content"));
-		assert.deepEqual(withBank.tools, ["write_recap", BANK_QUESTIONS]);
+		assert.deepEqual(withBank.tools, ["write_recap", BANK_QUESTIONS, CHECK_NUMERIC]);
 		assert.ok(withBank.instructions.some(text => text.startsWith("## The Question Bank")));
 		const named = [...BANK_INSTRUCTIONS.matchAll(/`([a-z_]+)`/g)].map(m => m[1]!);
 		assert.deepEqual(named.filter(name => !withBank.tools.includes(name)), [], "the bank instructions name only tools the Practitioner has");

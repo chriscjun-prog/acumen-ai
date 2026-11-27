@@ -1,10 +1,12 @@
 import type { ChatRecord, PluginBackendContext, PluginToolContext } from "learnharness-plugin-api";
-import type { Bank, BankItem } from "./bank.ts";
+import type { Bank, BankItem, NumericAnswer, NumericAnswers } from "./bank.ts";
 import { DRAW_SIZE, drawFromBank, type DueReturn } from "./draw.ts";
+import { gradeQuotes, normalize, type Grade, type Unclear } from "./numeric.ts";
 import { ideaKey, localIsoDate, readRecaps } from "./practice-record.ts";
 import { TOPICS, type LevelId } from "./topics.ts";
 
 export const BANK_QUESTIONS = "bank_questions";
+export const CHECK_NUMERIC = "check_numeric";
 
 export type BankHost = Pick<PluginBackendContext, "dataDirectory"> & {
 	learning: Pick<PluginBackendContext["learning"], "getSession" | "graph">;
@@ -13,6 +15,8 @@ export type BankHost = Pick<PluginBackendContext, "dataDirectory"> & {
 };
 
 const STARTING_POINTS = "Bank questions are starting points, not scripts. Use a bank question's wording at most once; retests and returning Ideas always get a fresh surface. Never announce a problem's target. Solve and shortcut-check every problem yourself before you pose it, even with a bank model answer: the model answer is a reference to grade against, not your commitment.";
+
+const QUOTE_RULE = `When the learner answers a numeric bank question you posed with its own numbers, call \`${CHECK_NUMERIC}\` with its id. For each value they answered, pass its label and their final answer for it, copied word for word from their latest message: the shortest phrase with the number and its sign or direction word, unit and scale, such as "falls by $7.50" or "20%". Leave out a value they rejected, hedged, bounded or did not answer. Code grades each quote; never re-grade a number yourself.`;
 
 export const BANK_INSTRUCTIONS = `## The Question Bank
 
@@ -23,10 +27,32 @@ ${STARTING_POINTS}
 - A due return decides only which Idea comes up. In this session it starts undemonstrated, like every Idea.
 - When the learner has not been taught the material, treat a bank question as a problem from outside: solve it, map the propositions it needs, then hints, verdict and retest. A misconception gets a surgical nudge, never a re-teach, and goes to the Recap's Learn next. Never teach the Topic because the map is empty.
 - A question marked stale risk depends on current market data or is personal. Grade the reasoning only, never the facts or figures.
+- ${QUOTE_RULE} Explain a wrong value in words, without giving the right number before the verdict. For an unclear value, ask for their final answer without saying what it is. A problem whose numbers you changed has no bank answer, so you grade it.
 - In the Recap, a bank question's Ideas are the proposition ids it lists. When it lists none, give the Idea a short label.`;
 
 const level = { type: "string", enum: TOPICS.levels.map(l => l.id), description: "Draw only this level. Leave out to draw both." } as const;
 export const drawParameters = { type: "object", additionalProperties: false, properties: { level } } as const;
+export const checkParameters = {
+	type: "object",
+	additionalProperties: false,
+	required: ["item", "answers"],
+	properties: {
+		item: { type: "string", description: "The id of the numeric bank question you posed, such as acc-0002." },
+		answers: {
+			type: "array",
+			description: "One entry per value the learner gave a final answer for. Leave out a value they did not answer.",
+			items: {
+				type: "object",
+				additionalProperties: false,
+				required: ["label", "quote"],
+				properties: {
+					label: { type: "string", description: "The value's label, as the bank draw lists it." },
+					quote: { type: "string", description: "The learner's final answer for this value, copied word for word from their latest message: the shortest phrase with the number and its sign or direction word, unit and scale." },
+				},
+			},
+		},
+	},
+} as const;
 
 type Text = [{ type: "text"; text: string }];
 type Refusal = { content: Text; details: { problems: string[] }; isError: true };
@@ -42,6 +68,54 @@ function savedDraws(session: ChatRecord): DrawDetails[] {
 		const details = message.details as Partial<Record<keyof DrawDetails, unknown>> | undefined;
 		return [{ drawn: strings(details?.drawn), due: strings(details?.due) }];
 	});
+}
+
+/** The learner's latest answer: their last Your thinking submission or typed message. */
+function latestAnswer(session: ChatRecord): string | null {
+	for (const message of session.messages.toReversed()) {
+		if (message.role === "custom" && message.customType === "practice-thinking") {
+			const text = (message.details as { text?: unknown } | undefined)?.text;
+			return typeof text === "string" ? text : message.content;
+		}
+		if (message.role === "user") {
+			const text = typeof message.content === "string" ? message.content : message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n");
+			if (text.trim()) return text;
+		}
+	}
+	return null;
+}
+
+/** Each value's quote, in the order of `numeric`, or the problem with the call. */
+function quotesFor(id: string, numeric: NumericAnswers, raw: unknown): (string | null)[] | string {
+	if (!Array.isArray(raw)) return "answers must be a list of { label, quote }.";
+	const labels = numeric.map(a => normalize(a.label));
+	const quotes: (string | null)[] = numeric.map(() => null);
+	for (const entry of raw as unknown[]) {
+		const { label, quote } = (entry ?? {}) as { label?: unknown; quote?: unknown };
+		if (typeof label !== "string" || typeof quote !== "string") return "Each answer needs a label and a quote, both strings.";
+		const i = labels.indexOf(normalize(label));
+		if (i === -1) return `${JSON.stringify(label)} is not a value of ${id}. Its labels are ${numeric.map(a => JSON.stringify(a.label)).join(", ")}.`;
+		if (quotes[i] !== null) return `${JSON.stringify(numeric[i]!.label)} has more than one quote. Pass one final answer per value.`;
+		quotes[i] = quote;
+	}
+	return quotes;
+}
+
+const UNCLEAR: Readonly<Record<Unclear, (quote: string) => string>> = {
+	"no quote": () => "you gave no quote. If they stated a final answer for it, quote it; otherwise ask for one.",
+	"not in message": quote => `${quote} is not in their latest message word for word. Copy their exact words.`,
+	cut: quote => `${quote} starts or ends inside a word or number they wrote. Quote the whole number with its sign, unit and scale.`,
+	"no number": quote => `${quote} holds no number.`,
+	"several numbers": quote => `${quote} holds more than one number. Quote only their final answer for this value.`,
+	"not an answer": quote => `${quote} negates, bounds or questions the number, so it is not a final answer.`,
+	"no direction": quote => `${quote} gives no direction. Quote their sign or direction word too, or ask which way it moves.`,
+};
+
+function gradeLine(answer: NumericAnswer, raw: string | null, grade: Grade): string {
+	const quote = JSON.stringify(raw ?? "");
+	if (grade.status === "unclear") return `- ${answer.label}: unclear. ${UNCLEAR[grade.why](quote)}`;
+	if (grade.given === null) return `- ${answer.label}: wrong. ${quote} is in a unit that cannot mean this value, which is in ${answer.unit === "none" ? "plain units" : answer.unit}.`;
+	return `- ${answer.label}: ${grade.status}. ${quote} reads as ${grade.given}.`;
 }
 
 const STALE_RISK = /\bSTALE RISK\b/;
@@ -69,6 +143,7 @@ function returnText(back: DueReturn, ideaName: (id: string) => string | undefine
 }
 
 export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext) {
+	const byId = new Map(bank.items.map(item => [item.id, item]));
 	const thisTurn: DrawDetails[] = [];
 	let names: Map<string, string> | undefined;
 	const ideaName = (id: string) => (names ??= new Map(host.learning.graph().propositions.map(n => [n.id, n.name]))).get(id);
@@ -105,5 +180,32 @@ export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext
 			return { content: [{ type: "text", text: sections.join("\n\n") }] as Text, details };
 		},
 	};
-	return [draw];
+
+	const check = {
+		name: CHECK_NUMERIC,
+		label: "Numeric check",
+		description: `Grade the learner's answer to a numeric bank question in code. ${QUOTE_RULE}`,
+		parameters: checkParameters,
+		executionMode: "sequential" as const,
+		async execute(_toolCallId: string, raw: unknown) {
+			const { item: id, answers } = (raw ?? {}) as { item?: unknown; answers?: unknown };
+			const item = typeof id === "string" ? byId.get(id.trim()) : undefined;
+			if (!item) return refuse(`${JSON.stringify(id)} is not a bank question id.`);
+			if (!item.numeric) return refuse(`${item.id} has no numeric answers. Grade it against its rubric.`);
+			const quotes = quotesFor(item.id, item.numeric, answers);
+			if (typeof quotes === "string") return refuse(quotes);
+			const session = host.learning.getSession(context.chatId);
+			if (!session) return refuse("This session no longer exists.");
+			const message = latestAnswer(session);
+			if (message === null) return refuse("The learner has not answered yet.");
+			const grades = gradeQuotes(item.numeric, quotes, message);
+			const right = grades.filter(g => g.status === "right").length;
+			const text = [
+				`Code graded your quotes of the learner's latest message against ${item.id}: ${right} of ${grades.length} right.`,
+				...item.numeric.map((answer, i) => gradeLine(answer, quotes[i]!, grades[i]!)),
+			].join("\n");
+			return { content: [{ type: "text", text }] as Text, details: { item: item.id, results: item.numeric.map((answer, i) => ({ label: answer.label, ...grades[i]! })) } };
+		},
+	};
+	return [draw, check];
 }
