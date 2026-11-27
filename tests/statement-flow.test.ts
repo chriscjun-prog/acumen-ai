@@ -125,6 +125,6 @@ test("only the tutor is told how to open it: the teacher one event per check, th
 	assert.deepEqual(registered.map(r => r.agents), [["teacher"], ["practice"]]);
 	for (const { text } of registered) for (const id of Object.keys(EVENTS)) assert.ok(text.includes(`\`${id}\``), `instructions list ${id}`);
 	assert.match(registered[0]!.text, /one Accounting Event per reasoning step/);
-	assert.match(registered[0]!.text, /check that event with `quiz`/);
+	assert.match(registered[0]!.text, /check that event with your check tool, `quiz` or `explain` under Free recall \(type `check`\)/);
 	assert.match(registered[1]!.text, /only as the reveal, in your reply after `conclude`/);
 });
