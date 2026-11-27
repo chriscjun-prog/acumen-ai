@@ -327,12 +327,13 @@ const features = {
 		for (let i = 0; i < 6; i++) {
 			const closed = await page.$("details[data-tool]:not([open]) > summary");
 			if (!closed) break;
+			await closed.evaluate((e) => e.scrollIntoView({ block: "center" }));
 			await closed.click();
 			await W(300);
 		}
 		const rows = await page.$$eval("details[data-tool]", (cards) => cards.map((c) => ({ tool: c.dataset.tool, open: c.open, text: c.innerText })));
 		await t.shot("3b-tool-rows-opened");
-		t.ok(!(await page.$('[data-testid="conclude-card"]')) && ["bank_questions", "check_numeric"].every((tool) => rows.some((r) => r.tool === tool && r.open)), `with the problem still open, the learner expands every tool row (${rows.map((r) => r.tool).join(", ")})`);
+		t.ok(!(await page.$('[data-testid="conclude-card"]')) && rows.map((r) => r.tool).join() === "bank_questions,check_numeric,check_numeric" && rows.every((r) => r.open), `with the problem still open, the learner expands every tool row (${rows.map((r) => `${r.tool}${r.open ? "" : " (closed)"}`).join(", ")})`);
 		const leaks = rows.filter((r) => /7\.5|tolerance|"value"|model answer/i.test(r.text));
 		t.ok(!leaks.length, `no expanded tool row shows the expected value, a tolerance or the model answer (${leaks.map((r) => `${r.tool}: ${r.text.replace(/\s+/g, " ").slice(0, 160)}`).join(" | ") || "none"})`);
 		const shown = (await text(page)).match(/7\.5|2\.50|tax saving|model answer/gi) ?? [];
@@ -350,6 +351,7 @@ const features = {
 		for (let i = 0; i < 8; i++) {
 			const closed = await page.$('details[data-tool="check_numeric"]:not([open]) > summary');
 			if (!closed) break;
+			await closed.evaluate((e) => e.scrollIntoView({ block: "center" }));
 			await closed.click();
 			await W(300);
 		}
