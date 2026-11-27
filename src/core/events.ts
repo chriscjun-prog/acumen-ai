@@ -21,6 +21,10 @@ export interface ServerEvents {
 	"activity-changed": Record<string, never>;
 	/** The session list changed (create, delete, title). */
 	"chats-changed": Record<string, never>;
+	/** A session was created. Its record holds no turn yet. */
+	"chat-created": { chatId: string };
+	/** The learner opened Home. Emitted once per Home render on the server. */
+	"home-opened": Record<string, never>;
 	/** Source inventory, display names, or organizational folders changed. */
 	"sources-changed": Record<string, never>;
 	/** Web subscription state changed. No account or credential data on the bus. */
@@ -53,6 +57,8 @@ export const SERVER_EVENT_TYPES = [
 	"jobs-changed",
 	"activity-changed",
 	"chats-changed",
+	"chat-created",
+	"home-opened",
 	"sources-changed",
 	"subscriptions-changed",
 	"record-changed",

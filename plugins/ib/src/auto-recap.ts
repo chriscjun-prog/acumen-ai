@@ -2,77 +2,48 @@ import type { ChatRecord, PluginBackendContext, PluginModelSpec } from "learnhar
 import { IDEA_RULES, WRITE_RECAP, recapParameters, recapTool, type RecapHost } from "./recap.ts";
 import { TOPICS } from "./topics.ts";
 
-export const IDLE_ENV = "LH_AUTO_RECAP_IDLE_SECONDS";
-const DEFAULT_IDLE_SECONDS = 30 * 60;
-
 export const AUTO_RECAP_PROMPT = `You write the Recap for a Practice session the learner left without pressing End session. The session's transcript follows. No retest will happen, so a miss that was not retested stays a miss.
 
 Call the \`${WRITE_RECAP}\` tool once and write nothing else.
 
 ${IDEA_RULES}`;
 
-export type AutoRecapHost = RecapHost & { inference: Pick<PluginBackendContext["inference"], "complete"> };
+export type AutoRecapHost = RecapHost & {
+	inference: Pick<PluginBackendContext["inference"], "complete">;
+	learning: Pick<PluginBackendContext["learning"], "listSessions">;
+};
 type ServerEvent = Parameters<Parameters<PluginBackendContext["events"]["on"]>[0]>[0];
 type Message = ChatRecord["messages"][number];
 
-type Pending =
-	| { readonly state: "idle"; readonly timer: ReturnType<typeof setTimeout> }
-	| { readonly state: "writing"; readonly cancel: AbortController; readonly done: Promise<void> };
-
-export function idleMilliseconds(raw: string | undefined): number {
-	if (raw === undefined) return DEFAULT_IDLE_SECONDS * 1000;
-	const seconds = Number(raw);
-	if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
-	console.warn(`[ib] ${IDLE_ENV}=${JSON.stringify(raw)} is not a positive number of seconds; using ${DEFAULT_IDLE_SECONDS}.`);
-	return DEFAULT_IDLE_SECONDS * 1000;
+export function leftOpen(host: AutoRecapHost, except?: string): string[] {
+	return host.learning.listSessions()
+		.filter(s => s.kind === "practice" && !s.endedAt && !s.busy && s.messageCount > 0 && s.id !== except)
+		.map(s => s.id)
+		.filter(id => host.learning.getSession(id)?.messages.some(m => m.role === "assistant"));
 }
 
-export function createAutoRecap(host: AutoRecapHost, idleMs: number) {
-	const pending = new Map<string, Pending>();
-	const clear = (chatId: string) => {
-		const entry = pending.get(chatId);
-		if (entry?.state === "idle") clearTimeout(entry.timer);
-		else entry?.cancel.abort();
-		pending.delete(chatId);
+export function createAutoRecap(host: AutoRecapHost) {
+	const writing = new Map<string, AbortController>();
+	const cancel = (chatId: string) => {
+		writing.get(chatId)?.abort();
+		writing.delete(chatId);
 	};
-	const arm = (chatId: string) => {
-		clear(chatId);
-		const timer = setTimeout(() => void write(chatId), idleMs);
-		timer.unref();
-		pending.set(chatId, { state: "idle", timer });
-	};
-	const write = (chatId: string, stopping?: AbortSignal): Promise<void> => {
-		const cancel = new AbortController();
-		const signal = stopping ? AbortSignal.any([cancel.signal, stopping]) : cancel.signal;
-		const done = autoRecap(host, chatId, signal).catch((error): Outcome => {
-			if (!signal.aborted) console.warn(`[ib] auto-Recap for ${chatId} failed:`, error);
-			return "failed";
-		}).then(outcome => {
-			const entry = pending.get(chatId);
-			if (entry?.state !== "writing" || entry.cancel !== cancel) return;
-			if (outcome === "failed" && !stopping) arm(chatId);
-			else pending.delete(chatId);
-		});
-		pending.set(chatId, { state: "writing", cancel, done });
-		return done;
+	const write = (chatId: string) => {
+		if (writing.has(chatId)) return;
+		const controller = new AbortController();
+		writing.set(chatId, controller);
+		void autoRecap(host, chatId, controller.signal)
+			.catch(error => { if (!controller.signal.aborted) console.warn(`[ib] auto-Recap for ${chatId} failed:`, error); })
+			.finally(() => { if (writing.get(chatId) === controller) writing.delete(chatId); });
 	};
 	return {
 		observe(event: ServerEvent): void {
-			if (event.type === "turn-started") clear(event.chatId);
-			else if (event.type === "turn-settled") {
-				const session = host.learning.getSession(event.chatId);
-				if (session?.kind === "practice" && !session.endedAt) arm(event.chatId);
-			}
-		},
-		async flush(stopping: AbortSignal): Promise<void> {
-			await Promise.all([...pending].map(([chatId, entry]) => {
-				if (entry.state === "writing") return entry.done;
-				clearTimeout(entry.timer);
-				return write(chatId, stopping);
-			}));
+			if (event.type === "turn-started") cancel(event.chatId);
+			else if (event.type === "home-opened") for (const chatId of leftOpen(host)) write(chatId);
+			else if (event.type === "chat-created") for (const chatId of leftOpen(host, event.chatId)) write(chatId);
 		},
 		dispose(): void {
-			for (const chatId of [...pending.keys()]) clear(chatId);
+			for (const chatId of [...writing.keys()]) cancel(chatId);
 		},
 	};
 }

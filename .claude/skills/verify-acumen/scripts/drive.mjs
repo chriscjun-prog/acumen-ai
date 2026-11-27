@@ -320,10 +320,6 @@ const features = {
 		t.ok(refused.status === 403, `the ended Learn session refuses new input with 403 (${refused.status})`);
 	},
 
-	// Automatic Recap (LH_AUTO_RECAP_IDLE_SECONDS=15 launch.sh --script .../auto-recap.json):
-	// a Practice session left idle gets its Recap with no click, a Learn session never does,
-	// and stopping the server writes the Recap of a Practice session still pending. The
-	// feature ends by stopping the instance with SIGTERM; run cleanup.sh after it.
 	async "auto-recap"(ctx, t) {
 		const { page, base, dataDir } = ctx;
 		const run = path.join(dataDir, "..");
@@ -333,14 +329,11 @@ const features = {
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
 		const said = (i) => steps[i]?.content.find((b) => b.type === "text")?.text;
 		const call = (i, name) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === name)?.arguments;
-		const [prober, poseLeft, closingLeft, posePending, closingPending] = [said(0), call(1, "problem"), said(3), call(5, "problem"), said(7)];
-		const shaped = prober && poseLeft && closingLeft && call(4, "write_recap") && posePending && closingPending && call(8, "write_recap");
-		t.ok(shaped, "script has the auto-recap shape (Prober reply, problem, conclude, closing words, write_recap, then the same for a second problem)");
+		const [prober, poseLeft, closingLeft, posePending, closingPending, proberNext] = [said(0), call(1, "problem"), said(3), call(5, "problem"), said(7), said(9)];
+		const shaped = prober && poseLeft && closingLeft && call(4, "write_recap") && posePending && closingPending && call(8, "write_recap") && proberNext;
+		t.ok(shaped, "script has the auto-recap shape (Prober reply, problem, conclude, closing words, write_recap, the same for a second problem, then a second Prober reply)");
 		if (!shaped) return;
 		const log = () => fs.readFileSync(path.join(run, "server.log"), "utf8");
-		const idle = Number(log().match(/\[ib\] A Practice session idle for ([\d.]+) s gets an automatic Recap\./)?.[1]);
-		t.ok(idle > 0 && idle <= 60, `the server log names a short idle timeout (${idle} s; launch with LH_AUTO_RECAP_IDLE_SECONDS=15)`);
-		if (!(idle > 0 && idle <= 60)) return;
 		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.json");
 		t.ok(!fs.existsSync(recordFile), "the Practice Record starts empty (no core-plugin-data/ib/practice-record.json)");
 		const recaps = () => (fs.existsSync(recordFile) ? JSON.parse(fs.readFileSync(recordFile, "utf8")).recaps : []);
@@ -349,13 +342,13 @@ const features = {
 			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
 			await W(1200);
 		};
-		const opened = async () => {
-			await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
+		const opened = async (except) => {
+			await page.waitForFunction((except) => location.pathname.startsWith("/chat/chat_") && !location.pathname.endsWith(`/${except}`), { timeout: 90000 }, except ?? "");
 			return new URL(page.url()).pathname.split("/").pop();
 		};
 		const shows = (s) => page.waitForFunction((s) => document.body.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, s);
 		const scriptHeld = async () => t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
-		const composerGone = async () => !(await page.$('button[aria-label="Send"], button[aria-label="Stop"], [data-testid="practice-thinking-field"]'));
+		const recapped = async (n) => { for (let i = 0; i < 120 && recaps().length < n; i++) await W(250); return recaps().length >= n; };
 		const plusDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 		const d = new Date();
 		const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -384,48 +377,59 @@ const features = {
 		const learnId = await opened();
 		await shows(prober);
 		await settled(learnId);
+		t.ok((await text(page)).includes(prober), "opening Home touched no model step: the Learn session gets the script's first reply");
 		const learnMessages = chatFile(learnId).messages.length;
 
 		const leftId = await practice(poseLeft, closingLeft);
-		const leftAt = Date.now();
 		const leftMessages = chatFile(leftId).messages.length;
-		await t.shot("1-practice-left-idle");
-		t.ok((await ids(page)).includes("end-session") && !(await ids(page)).includes("session-ended"), "the concluded Practice session is open with End session in its header, and nothing is clicked");
-		await page.waitForSelector('[data-testid="session-ended"]', { timeout: (idle + 60) * 1000 });
-		const waited = (Date.now() - leftAt) / 1000;
-		await W(800);
-		await t.shot("2-ended-while-idle");
-		t.ok(waited >= idle - 1, `the open page shows the session ended ${waited.toFixed(1)} s after its last turn, not before the ${idle} s timeout`);
-		t.ok(!(await ids(page)).includes("end-session") && (await composerGone()), "with no reload, End session and the composer give way to 'This session has ended.'");
+		await t.shot("1-practice-left-open");
+		await W(3000);
+		t.ok(recaps().length === 0 && chatFile(leftId).endedAt === undefined, "with no timer, the concluded session stays open while the learner is in it");
+		await chord(page, "g");
+		await page.waitForFunction(() => location.pathname === "/", { timeout: 30000 });
+		t.ok(await recapped(1), "Mod+G back to Home writes a Recap with no click on End session");
+		await t.shot("2-home-after-leaving");
 		const [first] = recaps();
-		t.ok(recaps().length === 1 && first.session === leftId && first.at === today, `practice-record.json holds one Recap, for ${leftId}, dated today (${first?.session}, ${first?.at})`);
+		t.ok(recaps().length === 1 && first?.session === leftId && first.at === today, `practice-record.json holds one Recap, for ${leftId}, dated today (${first?.session}, ${first?.at})`);
 		const wantLeft = [["n_465398b5356a", "missed", plusDays(today, 1), false], ["Sign of the change in cash", "careless", plusDays(today, 3), false]];
 		t.ok(JSON.stringify(entriesOf(first)) === JSON.stringify(wantLeft), `the execution slip whose retest never happened is recorded as missed, back in 1 day (${JSON.stringify(entriesOf(first))})`);
+		await W(500);
 		const left = chatFile(leftId);
 		t.ok(typeof left.endedAt === "string" && left.messages.length === leftMessages, `chats/${leftId}.json has endedAt and no new messages: the Recap was written in the background`);
 		t.ok(log().includes(`[ib] auto-Recap for ${leftId}: Recap written. The session has ended.`), "the server log shows the auto-Recap writing the Recap");
+		const learn = chatFile(learnId);
+		t.ok(learn.endedAt === undefined && learn.messages.length === learnMessages && !recaps().some((r) => r.session === learnId), `the Learn session, also left open, is still open with no Recap (${learnId})`);
+
+		await page.goto(`${base}/chat/${leftId}`, { waitUntil: "networkidle2", timeout: 90000 });
+		await page.waitForSelector('[data-testid="session-ended"]', { timeout: 30000 });
+		await t.shot("3-left-session-ended");
+		t.ok(!(await ids(page)).includes("end-session") && !(await page.$('[data-testid="practice-thinking-field"], button[aria-label="Send"]')), "reopened, the session shows 'This session has ended.' with no End session and no composer");
 		const bytes = fs.readFileSync(recordFile, "utf8");
 		const again = await fetch(base + "/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chatId: leftId, input: { type: "end" } }) });
 		t.ok(again.status === 403, `End session after the auto-Recap is refused with 403 (${again.status})`);
 		t.ok(fs.readFileSync(recordFile, "utf8") === bytes, "and writes nothing: the record is byte-identical");
-		const learn = chatFile(learnId);
-		t.ok(learn.endedAt === undefined && learn.messages.length === learnMessages && !recaps().some((r) => r.session === learnId), `the Learn session, idle even longer, is still open with no Recap (${learnId})`);
 
 		const pendingId = await practice(posePending, closingPending);
-		await t.shot("3-practice-pending-at-stop");
-		t.ok(chatFile(pendingId).endedAt === undefined && recaps().length === 1, "the second Practice session is pending: open, no Recap yet");
-		const pids = fs.readFileSync(path.join(run, "pids"), "utf8").split(/\s+/).filter(Boolean).map(Number);
-		const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-		const stopAt = Date.now();
-		for (const pid of pids.filter(alive)) process.kill(pid, "SIGTERM");
-		while (pids.some(alive) && Date.now() - stopAt < 45000) await W(250);
-		t.ok(!pids.some(alive), `SIGTERM to the recorded pids, as cleanup.sh sends, stopped the instance in ${Date.now() - stopAt} ms`);
+		await t.shot("4-second-practice-left-open");
+		t.ok(chatFile(pendingId).endedAt === undefined && recaps().length === 1, "the second Practice session is open with no Recap yet");
+		await page.click('[data-testid="new-session"]');
+		await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 60000 });
+		await page.click('div[aria-label="What do you want to learn?"]');
+		await page.keyboard.type("verify: deferred tax");
+		await page.keyboard.press("Enter");
+		const nextId = await opened(pendingId);
+		t.ok(await recapped(2), "starting a Learn session from the sidebar writes the left session's Recap");
+		await shows(proberNext);
+		await settled(nextId);
+		await t.shot("5-new-session-started");
 		const after = recaps();
 		t.ok(after.length === 2 && isDeepStrictEqual(after[0], first), "the record keeps the first Recap as it was and gains one");
-		const stopped = after.find((r) => r.session === pendingId);
-		t.ok(JSON.stringify(entriesOf(stopped)) === JSON.stringify([["Deferred tax liability", "missed", plusDays(today, 1), true]]), `the stopped server wrote the pending session's Recap (${JSON.stringify(entriesOf(stopped))})`);
-		t.ok(typeof chatFile(pendingId).endedAt === "string", `chats/${pendingId}.json has endedAt`);
-		t.ok(log().includes("[server-stop] running 1 task(s) before the server stops") && log().includes(`[ib] auto-Recap for ${pendingId}: Recap written. The session has ended.`), "the server log shows the stop hook running and writing the pending Recap");
+		const second = after.find((r) => r.session === pendingId);
+		t.ok(JSON.stringify(entriesOf(second)) === JSON.stringify([["Deferred tax liability", "missed", plusDays(today, 1), true]]), `the second session's Recap is written (${JSON.stringify(entriesOf(second))})`);
+		t.ok(typeof chatFile(pendingId).endedAt === "string" && chatFile(nextId).endedAt === undefined, `chats/${pendingId}.json has endedAt; the new session ${nextId} is open`);
+		t.ok((await text(page)).includes(proberNext), "the new Learn session gets the script's last reply");
+		await scriptHeld();
+		t.ok(!log().includes("[server-stop]"), "no server stop hook runs");
 	},
 
 	async "taught-graph"(ctx, t) {

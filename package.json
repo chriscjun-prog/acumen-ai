@@ -13,7 +13,7 @@
 	"private": true,
 	"main": "electron/main.cjs",
 	"scripts": {
-		"dev": "npm run plugins:build-core && npm run plugins:build-authoring && NEXT_EXIT_TIMEOUT_MS=25000 next dev -H localhost",
+		"dev": "npm run plugins:build-core && npm run plugins:build-authoring && next dev -H localhost",
 		"build": "npm run plugins:build-core && npm run plugins:build-authoring && next build",
 		"start": "next start -H localhost",
 		"test": "NODE_ENV=test tsx --test tests/*.test.ts tests/*.test.tsx",

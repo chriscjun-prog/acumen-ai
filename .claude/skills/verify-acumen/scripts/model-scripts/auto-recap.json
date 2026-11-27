@@ -2,12 +2,18 @@
 	"steps": [
 		{
 			"content": [
-				{ "type": "text", "text": "Scripted Prober: tell me what you already know about Accounting." }
+				{
+					"type": "text",
+					"text": "Scripted Prober: tell me what you already know about Accounting."
+				}
 			]
 		},
 		{
 			"content": [
-				{ "type": "text", "text": "Scripted Practitioner: one Accounting problem." },
+				{
+					"type": "text",
+					"text": "Scripted Practitioner: one Accounting problem."
+				},
 				{
 					"type": "toolCall",
 					"name": "problem",
@@ -15,7 +21,9 @@
 						"statement": "Scripted auto-Recap problem: depreciation rises by 10 dollars and the tax rate is 25%. By how much does net income change?",
 						"mode": "recall",
 						"modelSolution": "Scripted solution: net income falls by 7.50 dollars, the 10 dollar expense less the 2.50 dollar tax saving.",
-						"target": ["n_465398b5356a"]
+						"target": [
+							"n_465398b5356a"
+						]
 					}
 				}
 			]
@@ -37,7 +45,10 @@
 		},
 		{
 			"content": [
-				{ "type": "text", "text": "Scripted closing words: a retest is owed on this one." }
+				{
+					"type": "text",
+					"text": "Scripted closing words: a retest is owed on this one."
+				}
 			]
 		},
 		{
@@ -47,8 +58,18 @@
 					"name": "write_recap",
 					"arguments": {
 						"ideas": [
-							{ "proposition": "n_465398b5356a", "misses": ["execution"] },
-							{ "label": "Sign of the change in cash", "misses": ["careless"] }
+							{
+								"proposition": "n_465398b5356a",
+								"misses": [
+									"execution"
+								]
+							},
+							{
+								"label": "Sign of the change in cash",
+								"misses": [
+									"careless"
+								]
+							}
 						]
 					}
 				}
@@ -56,7 +77,10 @@
 		},
 		{
 			"content": [
-				{ "type": "text", "text": "Scripted Practitioner: a second Accounting problem." },
+				{
+					"type": "text",
+					"text": "Scripted Practitioner: a second Accounting problem."
+				},
 				{
 					"type": "toolCall",
 					"name": "problem",
@@ -85,7 +109,10 @@
 		},
 		{
 			"content": [
-				{ "type": "text", "text": "Scripted closing words on the second problem." }
+				{
+					"type": "text",
+					"text": "Scripted closing words on the second problem."
+				}
 			]
 		},
 		{
@@ -95,9 +122,22 @@
 					"name": "write_recap",
 					"arguments": {
 						"ideas": [
-							{ "label": "Deferred tax liability", "misses": ["structural"] }
+							{
+								"label": "Deferred tax liability",
+								"misses": [
+									"structural"
+								]
+							}
 						]
 					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "text",
+					"text": "Scripted Prober for the next session: what do you already know about deferred tax?"
 				}
 			]
 		}
