@@ -20,7 +20,6 @@ import { newSessionDrafts, SessionModel, type SessionDrafts, type SessionState }
 
 const pageDrafts = new WeakMap<Document, Map<string, SessionDrafts>>();
 
-/** One page load keeps each session's half-typed answers while the student is away from it. */
 function pageSessionDrafts(chatId: string): SessionDrafts | undefined {
 	if (typeof document === "undefined") return undefined;
 	let sessions = pageDrafts.get(document);

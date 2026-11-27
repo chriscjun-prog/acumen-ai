@@ -266,7 +266,6 @@ export interface SessionModelOptions extends SessionModelDeps {
 	initialMessages: LhMessage[];
 	/** Retained, memory-only server failure when reopening a session. */
 	initialError?: string;
-	/** The session's drafts, owned by whoever must keep them past this model. */
 	drafts?: SessionDrafts;
 	/** Fires on every state change (the hook re-renders). */
 	onChange?: () => void;

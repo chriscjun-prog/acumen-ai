@@ -41,7 +41,6 @@ export interface PracticeDockProps {
 	/** The pose's arguments — only the statement is the learner's (the
 	 *  mode badge would edge toward announcing the target; dropped). */
 	input: { statement: string };
-	/** The session's draft of the native thinking field, kept while the student is away. */
 	draft?: PracticeDraft;
 	/** Collapse state, owned by the DockOverlay. */
 	expanded: boolean;
