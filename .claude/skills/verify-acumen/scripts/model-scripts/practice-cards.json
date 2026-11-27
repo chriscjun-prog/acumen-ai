@@ -43,6 +43,14 @@
 					}
 				}
 			]
+		},
+		{
+			"content": [
+				{
+					"type": "text",
+					"text": "Scripted Practitioner: working on the question you typed."
+				}
+			]
 		}
 	]
 }

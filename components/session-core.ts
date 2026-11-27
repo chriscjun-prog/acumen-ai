@@ -1154,14 +1154,14 @@ export class SessionModel {
 		}
 	}
 
-	async moveCard(move: "next" | "skip"): Promise<string | null> {
+	async moveCard(move: "next" | "skip", problemId: string): Promise<string | null> {
 		if (!this.readyRef) return "The tutor is still grading this card.";
 		this.invalidateCanonicalReads();
 		try {
 			const res = await this.fetch(`/api/chats/${encodeURIComponent(this.chatId)}/card`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ move }),
+				body: JSON.stringify({ move, problemId }),
 			});
 			const body = (await res.json().catch(() => ({}))) as { error?: string; messages?: LhMessage[]; pluginProblemAvailability?: PluginProblemAvailability };
 			if (!res.ok || !Array.isArray(body.messages)) return body.error ?? `The card did not move (${res.status}).`;

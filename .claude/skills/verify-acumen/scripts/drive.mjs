@@ -1550,8 +1550,9 @@ const features = {
 		if (!seeded) return;
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
 		const [wrong, partly, right] = [0, 1, 2].map((i) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === "grade_card")?.arguments);
-		t.ok(steps.length === 3 && wrong?.hints?.length === 3 && partly?.misconception && right?.verdict === "right", "script has the practice-cards shape");
-		if (!(wrong && partly && right)) return;
+		const typedReply = steps[3]?.content.find((b) => b.type === "text")?.text;
+		t.ok(steps.length === 4 && wrong?.hints?.length === 3 && partly?.misconception && right?.verdict === "right" && typedReply, "script has the practice-cards shape");
+		if (!(wrong && partly && right && typedReply)) return;
 		const [first, second, third] = PRACTICE_CARDS;
 		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
 		const rows = () => {
@@ -1612,6 +1613,11 @@ const features = {
 		t.ok(!front.includes("Synthetic model answer") && !front.includes("7.50"), "the front shows no model answer");
 		const posed = chatOf(chatId);
 		t.ok(posed.messages[0]?.customType === "practice-cards" && posed.messages.some((m) => m.role === "toolResult" && m.details?.card) && modelCalls(chatId) === 0, "code posed the card: the session marker and the pose, with no model call");
+		const frontCard = c.id;
+		await page.keyboard.press("Escape");
+		await W(700);
+		c = await card();
+		t.ok(c.id === frontCard && c.phase === "front" && !(await page.$('[role="alertdialog"], [role="dialog"]')) && !chatOf(chatId).messages.some((m) => m.customType === "problem-dismissed"), "Escape on a card discards nothing: no dialog, the same card, no dismissal in the record");
 
 		await answer("net income falls by $10");
 		await phase("retry");
@@ -1640,10 +1646,13 @@ const features = {
 		// always reach. One refused move loads it outside the timing, so the timing measures the card path.
 		const refusedMove = await page.evaluate(async (id) => (await fetch(`/api/chats/${id}/card`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, chatId);
 		t.ok(refusedMove === 400, `a move that is neither next nor skip is refused (${refusedMove})`);
+		const missedCard = c.id;
 		const nextMs = await timedMove("card-next");
 		await W(300);
 		c = await card();
 		t.ok(c.question.includes(second.question) && c.phase === "front", `Next shows a card on another Idea (${c.question.slice(0, 60)})`);
+		const stale = await page.evaluate(async ({ id, problemId }) => (await fetch(`/api/chats/${id}/card`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ move: "skip", problemId }) })).status, { id: chatId, problemId: missedCard });
+		t.ok(stale === 409 && rows().length === 1, `a Skip sent for the card already left (a second tab, a retry) is refused and writes nothing (${stale})`);
 		t.ok(nextMs <= 300, `Next to the next card on screen: ${nextMs} ms (bound 300 ms)`);
 		t.ok(modelCalls(chatId) === 2, `Next made no model call (${modelCalls(chatId)} model calls, both grades)`);
 		await t.shot("4-next-card");
@@ -1675,7 +1684,23 @@ const features = {
 		const endedAt = (await api(base, `/api/chats/${chatId}`)).endedAt;
 		t.ok(endedAt && !(await page.$('[data-testid="done-for-now"]')) && !(await page.$('[data-testid="card-skip"]')), `Done for now ends the session in code (${endedAt})`);
 		const again = await page.evaluate(async (id) => (await (await fetch(`/api/chats/${id}/end`, { method: "POST" })).json()).endedAt, chatId);
-		t.ok(again === endedAt && rows().length === 3 && modelCalls(chatId) === 3, `a second Done for now changes nothing (${again}), and the session made exactly the script's three model calls`);
+		t.ok(again === endedAt && rows().length === 3 && modelCalls(chatId) === 3, `a second Done for now changes nothing (${again}), and the session made exactly the script's three grading calls`);
+
+		const typed = "Why does goodwill never get amortized under US GAAP?";
+		await page.goto(`${base}/chat/new?mode=practice&topic=accounting`, { waitUntil: "networkidle2" });
+		await page.waitForSelector('div[aria-label="What do you want to practice?"]', { timeout: 30000 });
+		await page.click('div[aria-label="What do you want to practice?"]');
+		await page.keyboard.type(typed);
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/") && location.pathname !== "/chat/new", { timeout: 60000 });
+		const typedId = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, typedReply);
+		await settled(typedId);
+		await t.shot("8-typed-practice-draft");
+		const typedSession = chatOf(typedId);
+		const firstUser = typedSession.messages.find((m) => m.role === "user");
+		t.ok(typedSession.kind === "practice" && !typedSession.messages.some((m) => m.customType === "practice-cards") && JSON.stringify(firstUser?.content).includes("goodwill") && !(await page.$('[data-testid="practice-card"]')),
+			"a Practice draft with a typed question keeps it: the Practitioner gets the question, and no card replaces it");
 		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
 	},
 

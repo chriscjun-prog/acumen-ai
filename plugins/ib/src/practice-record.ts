@@ -114,6 +114,8 @@ export interface RecordStore {
 }
 
 const NEWLINE = 0x0a;
+/** The ID prefix of a row read from a version 1 Recap. */
+const V1_ROW = "v1:";
 
 interface Parsed {
 	readonly inode: number;
@@ -129,6 +131,18 @@ interface Parsed {
 export function openRecord(directory: string): RecordStore {
 	const file = path.join(directory, RECORD_LOG_FILE);
 	let parsed: Parsed | null = null;
+	// Until D3b retires write_recap, Pick ideas sessions and left-open Recaps still write version 1
+	// Recaps, so every read takes them as rows first, then the log's card answers.
+	let recaps: { readonly key: string; readonly rows: readonly AnswerRow[] } | null = null;
+	let merged: { readonly recaps: object; readonly log: PracticeRecord; readonly record: PracticeRecord } | null = null;
+
+	function recapRows(): { readonly key: string; readonly rows: readonly AnswerRow[] } {
+		let key = "none";
+		try { const stat = fs.statSync(path.join(directory, RECORD_FILE)); key = `${stat.ino}:${stat.size}:${stat.mtimeMs}`; }
+		catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+		if (recaps?.key !== key) recaps = { key, rows: key === "none" ? [] : answersFromRecaps(readRecaps(directory)) };
+		return recaps;
+	}
 
 	function take(state: Parsed, bytes: Buffer): void {
 		const buffer = state.partial.length ? Buffer.concat([state.partial, bytes]) : bytes;
@@ -143,7 +157,7 @@ export function openRecord(directory: string): RecordStore {
 			const result = entrySchema.safeParse(value);
 			if (!result.success) throw new Error(`${RECORD_LOG_FILE}:${state.lines}: ${result.error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
 			const entry = result.data;
-			if ("answer" in entry) state.answers.set(entry.answer.id, entry.answer);
+			if ("answer" in entry) { if (!entry.answer.id.startsWith(V1_ROW)) state.answers.set(entry.answer.id, entry.answer); }
 			else if ("card" in entry) { if (!state.cards.has(entry.card.id)) state.cards.set(entry.card.id, entry.card); }
 			else if (!state.summaries.has(entry.summary.session)) state.summaries.set(entry.summary.session, entry.summary);
 		}
@@ -151,12 +165,19 @@ export function openRecord(directory: string): RecordStore {
 	}
 
 	function read(): PracticeRecord {
+		const v1 = recapRows(), log = readLog();
+		if (merged?.recaps !== v1 || merged.log !== log) merged = { recaps: v1, log, record: { ...log, answers: [...v1.rows, ...log.answers] } };
+		return merged.record;
+	}
+
+	const EMPTY_LOG: PracticeRecord = { answers: [], cards: [], summaries: [] };
+	function readLog(): PracticeRecord {
 		let stat: fs.Stats;
 		try { stat = fs.statSync(file); }
 		catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 			parsed = null;
-			return { answers: answersFromRecaps(readRecaps(directory)), cards: [], summaries: [] };
+			return EMPTY_LOG;
 		}
 		if (!parsed || parsed.inode !== stat.ino || stat.size < parsed.offset) {
 			parsed = { inode: stat.ino, offset: 0, partial: Buffer.alloc(0), lines: 0, answers: new Map(), cards: new Map(), summaries: new Map(), record: null };
@@ -179,11 +200,8 @@ export function openRecord(directory: string): RecordStore {
 			fs.appendFileSync(file, endsInNewline(file) ? line : `\n${line}`);
 			return;
 		}
-		const converted = answersFromRecaps(readRecaps(directory)).map(answer => `${JSON.stringify({ answer })}\n`).join("");
 		fs.mkdirSync(directory, { recursive: true });
-		const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
-		fs.writeFileSync(temp, converted + line);
-		fs.renameSync(temp, file);
+		fs.appendFileSync(file, line);
 	}
 
 	return { read, append };
@@ -207,7 +225,7 @@ export const appendRecord = (directory: string, entry: RecordEntry): void => ope
 export function answersFromRecaps(recaps: readonly Recap[]): AnswerRow[] {
 	return recaps.flatMap(recap => recap.entries.map((entry, index): AnswerRow => {
 		const fields = {
-			id: `v1:${recap.session}:${index}`, session: recap.session, card: null, topic: entry.topic, day: entry.at,
+			id: `${V1_ROW}${recap.session}:${index}`, session: recap.session, card: null, topic: entry.topic, day: entry.at,
 			ideas: [entry.idea.kind === "proposition" ? entry.idea.id as IdeaId : labelIdea(entry.idea.text)],
 		};
 		return entry.outcome === "solid"

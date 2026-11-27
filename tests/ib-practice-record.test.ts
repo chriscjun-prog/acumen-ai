@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
 import {
-	RECORD_FILE, RECORD_LOG_FILE, appendRecord, labelIdea, readRecord, writeRecap,
+	RECORD_FILE, RECORD_LOG_FILE, appendRecord, labelIdea, openRecord, readRecord, writeLeftOpenRecap, writeRecap,
 	type AnswerRow, type CardId, type IdeaId, type IsoDate, type OwnCard, type RoundSummary,
 } from "../plugins/ib/src/practice-record.ts";
 import type { SubtopicId } from "../plugins/ib/src/curriculum.ts";
@@ -105,13 +105,24 @@ describe("the version 1 conversion", () => {
 		assert.deepEqual(readRecord(dir).answers, converted);
 	});
 
-	it("writes the converted rows once, with the first new entry, and reads Recaps written later no more", () => {
+	it("keeps reading Recaps written after the first card row, until write_recap retires (D3b)", () => {
 		const dir = scratch();
 		v1(dir);
 		appendRecord(dir, { answer: right("chat_a:1", "acc-0001") });
-		writeRecap(dir, "chat_later", [{ idea: { kind: "label", text: "Later" }, name: "Later", topic: accounting, misses: [] }], DAY);
-		assert.deepEqual(readRecord(dir).answers.map(r => r.id), ["v1:chat_old:0", "v1:chat_old:1", "v1:chat_old:2", "chat_a:1"]);
-		assert.equal(fs.readFileSync(path.join(dir, RECORD_LOG_FILE), "utf8").trimEnd().split("\n").length, 4);
-		assert.ok(fs.existsSync(path.join(dir, RECORD_FILE)), "the version 1 file stays for write_recap until D3b");
+		const store = openRecord(dir);
+		assert.deepEqual(store.read().answers.map(r => r.id), ["v1:chat_old:0", "v1:chat_old:1", "v1:chat_old:2", "chat_a:1"]);
+		writeRecap(dir, "chat_later", [{ idea: { kind: "label", text: "Later" }, name: "Later", topic: accounting, misses: ["cue"] }], DAY);
+		assert.deepEqual(store.read().answers.map(r => r.id), ["v1:chat_old:0", "v1:chat_old:1", "v1:chat_old:2", "v1:chat_later:0", "chat_a:1"]);
+		assert.equal(fs.readFileSync(path.join(dir, RECORD_LOG_FILE), "utf8").trimEnd().split("\n").length, 1, "the log holds only card answers");
+	});
+
+	it("reads a rewritten left-open Recap as its new rows", () => {
+		const dir = scratch();
+		const idea = (misses: ("cue")[]) => [{ idea: { kind: "label" as const, text: "Left open" }, name: "Left open", topic: accounting, misses }];
+		writeLeftOpenRecap(dir, "chat_open", idea([]), DAY, "reply-1");
+		appendRecord(dir, { answer: right("chat_a:1", "acc-0001") });
+		assert.equal(readRecord(dir).answers[0]!.result, "right");
+		writeLeftOpenRecap(dir, "chat_open", idea(["cue"]), DAY, "reply-2");
+		assert.deepEqual(readRecord(dir).answers.map(r => [r.id, r.result]), [["v1:chat_open:0", "missed"], ["chat_a:1", "right"]]);
 	});
 });

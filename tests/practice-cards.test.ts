@@ -47,7 +47,8 @@ function fixture(cards = ["acc-1", "acc-2", "acc-3"]) {
 	return { host, chat, served, skipped, running: (value: boolean) => { running = value; } };
 }
 
-const record = (id: string) => chatStore.getChat(id)!.messages;
+const record = (id: string) => chatStore.getChat(id)?.messages ?? [];
+const onScreen = (id: string) => practiceCardOf(record(id))?.snapshot.problemId ?? "none";
 const statement = (messages: readonly LhMessage[]) => (practiceCardOf(messages)?.snapshot.input.statement);
 
 /** What a grading turn appends: the learner's answer, then the tool's flip. */
@@ -93,22 +94,22 @@ describe("a card session", () => {
 	it("flips through retry to wrong-again, and Next shows the next card", () => {
 		const f = fixture();
 		startCardSession(f.host, f.chat.id);
-		assert.throws(() => moveCard(f.host, f.chat.id, "next"), refused(409), "Next waits for an answer");
+		assert.throws(() => moveCard(f.host, f.chat.id, "next", onScreen(f.chat.id)), refused(409), "Next waits for an answer");
 		answerAndFlip(f.chat.id, "200", 0, null);
 		assert.equal(practiceCardOf(record(f.chat.id))?.phase.kind, "grading");
 		answerAndFlip(f.chat.id, "300", 0, { state: "retry", line: "Missing the tax.", hints: ["Look at taxes.", "Tax is 25%.", "Example: 8 → 6."] });
 		assert.equal(practiceCardOf(record(f.chat.id))?.phase.kind, "retry");
 		assert.equal(needsContinuation(record(f.chat.id)), false, "a flip owes no continuation turn");
-		assert.throws(() => moveCard(f.host, f.chat.id, "next"), refused(409), "the retry is still owed");
+		assert.throws(() => moveCard(f.host, f.chat.id, "next", onScreen(f.chat.id)), refused(409), "the retry is still owed");
 		answerAndFlip(f.chat.id, "400", 2, { state: "wrong-again", line: "Still missing the tax.", misconception: "Tax is not a cash item." });
 		const flipped = practiceCardOf(record(f.chat.id))!;
 		assert.deepEqual([flipped.phase.kind, flipped.answers], ["wrong-again", ["200", "300", "400"]]);
-		const moved = moveCard(f.host, f.chat.id, "next");
+		const moved = moveCard(f.host, f.chat.id, "next", onScreen(f.chat.id));
 		assert.equal(statement(moved.messages), "Question acc-2?");
 		assert.deepEqual(record(f.chat.id), moved.messages, "the move is saved");
 		const conclusion = moved.messages.findLast(m => m.role === "assistant" && m.content.some(b => b.type === "toolCall" && b.name === "conclude"));
 		assert.deepEqual((conclusion as unknown as { content: Array<{ arguments: unknown }> }).content[0]!.arguments, { outcome: "movedOn", verdict: "Still missing the tax.", rung: null, missClass: null, retest: false });
-		assert.throws(() => moveCard(f.host, f.chat.id, "next"), refused(409), "a second Next on the new card does nothing");
+		assert.throws(() => moveCard(f.host, f.chat.id, "next", onScreen(f.chat.id)), refused(409), "a second Next on the new card does nothing");
 		assert.deepEqual(f.served, ["acc-1", "acc-2"]);
 	});
 
@@ -117,7 +118,7 @@ describe("a card session", () => {
 		startCardSession(f.host, f.chat.id);
 		answerAndFlip(f.chat.id, "300", 0, { state: "retry", line: "Missing the tax.", hints: ["Look at taxes."] });
 		answerAndFlip(f.chat.id, "7.5", 1, { state: "right", line: "Right: the tax saving is in." });
-		const moved = moveCard(f.host, f.chat.id, "next");
+		const moved = moveCard(f.host, f.chat.id, "next", onScreen(f.chat.id));
 		const conclusion = moved.messages.findLast(m => m.role === "assistant" && m.content.some(b => b.type === "toolCall" && b.name === "conclude"));
 		assert.equal((conclusion as unknown as { content: Array<{ arguments: { outcome: string } }> }).content[0]!.arguments.outcome, "solvedWithHints");
 	});
@@ -125,11 +126,11 @@ describe("a card session", () => {
 	it("Skip records the skip with the deck once and shows the next card", () => {
 		const f = fixture();
 		startCardSession(f.host, f.chat.id);
-		const moved = moveCard(f.host, f.chat.id, "skip");
+		const moved = moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id));
 		assert.deepEqual(f.skipped, ["acc-1"]);
 		assert.equal(statement(moved.messages), "Question acc-2?");
 		answerAndFlip(f.chat.id, "x", 0, { state: "right", line: "Right." });
-		assert.throws(() => moveCard(f.host, f.chat.id, "skip"), refused(409), "a done card is not skipped");
+		assert.throws(() => moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id)), refused(409), "a done card is not skipped");
 		assert.deepEqual(f.skipped, ["acc-1"]);
 	});
 
@@ -137,22 +138,32 @@ describe("a card session", () => {
 		const f = fixture();
 		startCardSession(f.host, f.chat.id);
 		f.running(true);
-		assert.throws(() => moveCard(f.host, f.chat.id, "skip"), refused(409));
+		assert.throws(() => moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id)), refused(409));
 		f.running(false);
 		const plain = chatStore.createChat("Accounting", "practice");
-		assert.throws(() => moveCard(f.host, plain.id, "next"), refused(400));
+		assert.throws(() => moveCard(f.host, plain.id, "next", onScreen(plain.id)), refused(400));
 		chatStore.endChat(f.chat.id);
-		assert.throws(() => moveCard(f.host, f.chat.id, "skip"), refused(403));
-		assert.throws(() => moveCard(f.host, "chat_missing", "next"), refused(404));
+		assert.throws(() => moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id)), refused(403));
+		assert.throws(() => moveCard(f.host, "chat_missing", "next", onScreen("chat_missing")), refused(404));
 		assert.deepEqual(f.skipped, []);
+	});
+
+	it("refuses a move made on a card that is no longer on screen, so a second tab or a retry writes nothing", () => {
+		const f = fixture();
+		startCardSession(f.host, f.chat.id);
+		const first = onScreen(f.chat.id);
+		moveCard(f.host, f.chat.id, "skip", first);
+		assert.throws(() => moveCard(f.host, f.chat.id, "skip", first), refused(409));
+		assert.deepEqual(f.skipped, ["acc-1"], "the second card was not skipped by the stale move");
+		assert.equal(statement(record(f.chat.id)), "Question acc-2?");
 	});
 
 	it("leaves no active card when the deck runs dry", () => {
 		const f = fixture(["acc-1"]);
 		startCardSession(f.host, f.chat.id);
-		moveCard(f.host, f.chat.id, "skip");
+		moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id));
 		assert.equal(activeProblemOf(record(f.chat.id)), null);
-		assert.throws(() => moveCard(f.host, f.chat.id, "skip"), refused(409));
+		assert.throws(() => moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id)), refused(409));
 	});
 });
 

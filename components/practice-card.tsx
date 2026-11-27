@@ -16,7 +16,7 @@ export interface PracticeCardScreenProps {
 	available: boolean;
 	dictation: Dictation;
 	send(input: ChatInput, onAccepted?: () => void): Promise<boolean>;
-	move(move: "next" | "skip"): Promise<string | null>;
+	move(move: "next" | "skip", problemId: string): Promise<string | null>;
 }
 
 const LABEL = "text-xs font-medium uppercase tracking-wide text-muted-foreground";
@@ -48,7 +48,7 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 		const next = joinDictation(draftRef.current, text);
 		draftRef.current = next;
 		setDraft(next);
-	}, open && answering);
+	}, answering);
 
 	const submit = async () => {
 		const answer = draftRef.current.trim();
@@ -63,11 +63,11 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 		if (!accepted) setSubmitting(false);
 	};
 	const go = async (which: "next" | "skip") => {
-		if (moving || busy || ended) return;
+		if (!card || moving || busy || ended) return;
 		setMoving(true);
 		setError(null);
 		if (dictation.active) dictation.cancel();
-		const refused = await move(which);
+		const refused = await move(which, card.snapshot.problemId);
 		setMoving(false);
 		if (refused) setError(refused);
 	};

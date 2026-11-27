@@ -583,7 +583,7 @@ export function Chat({
 	const card = cardSession ? practiceCardOf(nativeMessages) : null;
 	const activeProblemOccurrence = activeProblemOccurrenceOf(nativeMessages);
 	const activeProblemRef = useRef(activeProblem);
-	activeProblemRef.current = activeProblem;
+	activeProblemRef.current = cardSession ? null : activeProblem;
 
 	const localStream = status === "submitted" || status === "streaming";
 	const busy = localStream || turnInFlight || reconciliation !== "ready";

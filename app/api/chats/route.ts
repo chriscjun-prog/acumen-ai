@@ -20,7 +20,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; topic?: unknown; graphContext?: unknown };
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; deck?: unknown; topic?: unknown; graphContext?: unknown };
 	const title = typeof body.title === "string" ? body.title : "";
 	// Practice sessions (owner, 2026-10-04): kind "practice" marks the
 	// record — the practice agent + its tools from turn 1, no extraction.
@@ -69,7 +69,7 @@ export async function POST(req: Request) {
 		);
 		stores.chatStore.saveMessages(chat.id, [newGraphContextMessage(picks, chainLines, kind)]);
 	}
-	if (kind === "practice" && picks.length === 0) {
+	if (kind === "practice" && body.deck === true && picks.length === 0) {
 		try { startCardSession(await getCardHost(), chat.id); }
 		catch (error) { console.error(`[chat ${chat.id}] could not pose the first card:`, error); }
 	}

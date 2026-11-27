@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-	SESSION_ENDED_TEXT, activeProblemOf, cardConclusionPair, cardPosePair, emit, isCardSession, newCardSessionMessage, practiceCardOf,
+	SESSION_ENDED_TEXT, cardConclusionPair, cardPosePair, emit, isCardSession, newCardSessionMessage, practiceCardOf,
 	type CardOutcome, type ChatRecord, type LhMessage,
 } from "../core";
 import { newPluginProblemSnapshot, validatePluginProblemInput } from "../core/plugin-problems.ts";
@@ -45,7 +45,7 @@ export function startCardSession(host: CardHost, chatId: string): boolean {
 	return true;
 }
 
-export function moveCard(host: CardHost, chatId: string, move: CardMove): ChatRecord {
+export function moveCard(host: CardHost, chatId: string, move: CardMove, problemId: string): ChatRecord {
 	const record = host.chatStore.getChat(chatId);
 	if (!record) throw new CardMoveError(404, "Unknown chat");
 	if (record.kind !== "practice" || !isCardSession(record.messages)) throw new CardMoveError(400, "This session has no cards");
@@ -54,26 +54,21 @@ export function moveCard(host: CardHost, chatId: string, move: CardMove): ChatRe
 	const deck = host.resolveDeck();
 	if (deck.status !== "available") throw new CardMoveError(409, "Cards are unavailable while the IB plugin is off");
 	const card = practiceCardOf(record.messages);
-	const appends: LhMessage[] = [];
-	if (card) {
-		const { phase } = card;
-		let outcome: CardOutcome, verdict: string;
-		if (move === "next") {
-			if (phase.kind !== "right" && phase.kind !== "wrong-again") throw new CardMoveError(409, "Answer this card before moving on");
-			outcome = phase.kind === "wrong-again" ? "movedOn" : card.flips.length > 1 ? "solvedWithHints" : "solved";
-			verdict = phase.flip.line;
-		} else {
-			if (phase.kind === "right" || phase.kind === "wrong-again") throw new CardMoveError(409, "This card is already done");
-			deck.requireActive();
-			deck.deck.skip({ chatId, problemId: card.snapshot.problemId, input: card.snapshot.input });
-			outcome = "dismissed";
-			verdict = "The learner skipped this card.";
-		}
-		appends.push(...cardConclusionPair(card.occurrence.toolCallId, outcome, verdict));
-	} else if (activeProblemOf(record.messages)) throw new CardMoveError(409, "A problem that is not a card is active");
-	else if (move === "skip") throw new CardMoveError(409, "There is no card to skip");
-	appends.push(...poseNext(deck, chatId));
-	const messages = [...record.messages, ...appends];
+	if (card?.snapshot.problemId !== problemId) throw new CardMoveError(409, "This card has already moved on. Sync the saved session.");
+	const { phase } = card;
+	let outcome: CardOutcome, verdict: string;
+	if (move === "next") {
+		if (phase.kind !== "right" && phase.kind !== "wrong-again") throw new CardMoveError(409, "Answer this card before moving on");
+		outcome = phase.kind === "wrong-again" ? "movedOn" : card.flips.length > 1 ? "solvedWithHints" : "solved";
+		verdict = phase.flip.line;
+	} else {
+		if (phase.kind === "right" || phase.kind === "wrong-again") throw new CardMoveError(409, "This card is already done");
+		deck.requireActive();
+		deck.deck.skip({ chatId, problemId: card.snapshot.problemId, input: card.snapshot.input });
+		outcome = "dismissed";
+		verdict = "The learner skipped this card.";
+	}
+	const messages = [...record.messages, ...cardConclusionPair(card.occurrence.toolCallId, outcome, verdict), ...poseNext(deck, chatId)];
 	host.chatStore.saveMessages(chatId, messages);
 	emit("record-changed", { chatId });
 	return { ...record, messages };

@@ -100,6 +100,7 @@ export function Home({
 			const target = await starterRef.current.start({
 				title: topic?.label ?? "Free for all",
 				kind: "practice",
+				deck: true,
 				...(topic ? { topic: topic.id } : {}),
 			}, fetch, JSON.stringify(catalog?.slots.strong));
 			router.push(target);
