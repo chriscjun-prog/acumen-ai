@@ -23,7 +23,7 @@ The maintained source for verifying user-facing behavior of the Acumen web app i
 
 ## Features
 
-- [Home and composer gate](./home-and-composer.md) covers the Teach/Practice switch and submitting with no key.
+- [Home and setup gate](./home-and-composer.md) covers the Topic cards and Practice with no key.
 - [Settings](./settings.md) covers the dialog, every tab, and Esc to close.
 - [Keyboard shortcuts](./keyboard-shortcuts.md) covers the cheat sheet and sidebar toggle.
 - [Sessions sidebar](./sessions-sidebar.md) covers listing, search, kind filter, open, and rename.
@@ -31,7 +31,13 @@ The maintained source for verifying user-facing behavior of the Acumen web app i
 - [Hosted mode](./hosted-mode.md) covers `LH_HOSTED=1`: refused key/sign-in/provider/prompt routes, the unavailable notice and the trimmed Settings. Needs a `--hosted` instance; `all` skips it.
 - [Practice on the scripted model](./practice-scripted.md) covers a Practice session with no key: the scripted problem, an answer through the dock, the conclude card and recap, and the end of the script. Needs a `--script` instance; `all` skips it.
 - [Taught-only graph reads](./taught-graph.md) covers the agents' `list_sessions` and `list_propositions` leaving out untaught Curriculum Graph propositions, while the graph view keeps them. Needs a `--seed curriculum --script` instance; `all` skips it.
+- [End session and the Recap](./recap.md) covers End session in Practice (the scripted Practitioner writes the Recap, the record file holds one entry per Idea with its next return, the session ends) and in Learn (ends at once, no Recap). Needs a `--script recap.json` instance; `all` skips it.
+- [Automatic Recap](./auto-recap.md) covers a Practice session left idle getting its Recap with no click (record entry, `endedAt`, the open page ending), a Learn session never getting one, and SIGTERM writing a pending session's Recap before the server stops. Needs a `LH_AUTO_RECAP_IDLE_SECONDS=15 --script auto-recap.json` instance; `all` skips it.
+- [Topic home](./topics.md) covers the nine Topic cards and Free for all, a Practice and an empty-goal Learn session tagged `accounting`, and the sidebar's Topic groups. Needs a `--script topics.json` instance; `all` skips it.
+- [Off-topic goals and Switch](./off-topic-switch.md) covers the Prober's Switch card for an LBO goal typed into Accounting, Stay, and Switch carrying the goal to a new LBO Learn session. Needs a `--script off-topic-switch.json` instance; `all` skips it.
+- [Learn these](./learn-these.md) covers the Recap's Learn these: one button in a Topic session and one per Topic in Free for all, the Learn draft with the propositions attached and labels in the goal, and the Learn session whose first message attaches them for the Prober, whose graph reads stay taught-only. Needs a `--seed curriculum --script learn-these.json` instance; `all` skips it.
+- [Dictation key terms](./dictation-key-terms.md) covers the Deepgram socket URL carrying the session Topic's key terms, or the combined list with no Topic, read from the network log. Needs a `--script dictation-key-terms.json` instance; `all` skips it.
 
 ## Not covered
 
-A real model's judgment needs a provider key. The scripted model proves the wiring of a turn, not what a model would say. Not yet driven on the scripted model: Teach turns, Pick ideas, and research, demo and visual jobs. Dictation needs a Deepgram key. Notes import, file attachment, flashcards, coding questions, community plugins and Claude Code were removed in the security cleanup; their absence is asserted by `home`, `settings` and `graph`. Roadmap items such as Topic cards and End session are not built yet.
+A real model's judgment needs a provider key. The scripted model proves the wiring of a turn, not what a model would say. Not yet driven on the scripted model: Teach turns, Pick ideas, and research, demo and visual jobs. Transcription needs a Deepgram key, so only the request dictation sends is covered. Notes import, file attachment, flashcards, coding questions, community plugins and Claude Code were removed in the security cleanup; their absence is asserted by `home`, `settings` and `graph`.

@@ -12,16 +12,15 @@ try {
 } catch (error) { if (error.code !== "ENOENT") throw error; }
 fs.rmSync(output, { recursive: true, force: true });
 fs.mkdirSync(output, { recursive: true });
-const backend = await build({
-  absWorkingDir: root, bundle: true, target: "es2022", minify: true, legalComments: "eof", metafile: true,
-  entryPoints: ["src/backend.ts"], outfile: path.join(output, "backend.cjs"), format: "cjs", platform: "node",
-});
-// The Topic list is bundled; the Question Bank never is (it loads from LH_CONTENT_DIR).
-const allowed = new Set(["../../content/topics.json"]);
-for (const input of Object.keys(backend.metafile.inputs)) {
-  if (!input.startsWith("src/") && !input.startsWith("node_modules/") && !allowed.has(input)) throw new Error(`Unexpected runtime input: ${input}`);
+const common = { absWorkingDir: root, bundle: true, target: "es2022", minify: true, legalComments: "eof", metafile: true };
+const frontend = await build({ ...common, entryPoints: ["src/main.ts"], outfile: path.join(output, "main.js"), format: "esm", platform: "browser" });
+const backend = await build({ ...common, entryPoints: ["src/backend.ts"], outfile: path.join(output, "backend.cjs"), format: "cjs", platform: "node" });
+const topicListOnly = new Set(["../../content/topics.json"]);
+for (const [result, bundledContent] of [[frontend, new Set()], [backend, topicListOnly]]) for (const input of Object.keys(result.metafile.inputs)) {
+  if (!input.startsWith("src/") && !input.startsWith("node_modules/") && !bundledContent.has(input)) throw new Error(`Unexpected runtime input: ${input}. Only the Topic list may be bundled; the Question Bank loads from LH_CONTENT_DIR.`);
 }
 for (const file of ["manifest.json", "README.md", "LICENSE", "THIRD-PARTY.md"]) fs.copyFileSync(path.join(root, file), path.join(output, file));
+fs.copyFileSync(path.join(root, "src/styles.css"), path.join(output, "styles.css"));
 fs.mkdirSync(path.join(output, "licenses"));
 fs.copyFileSync(path.join(root, "node_modules/zod/LICENSE"), path.join(output, "licenses/zod-LICENSE"));
 console.log(`Built IB plugin only: ${output}`);

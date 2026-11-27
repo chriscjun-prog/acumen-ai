@@ -6,7 +6,8 @@ import { finishDictation, useDictation, useDictationTarget, type Dictation } fro
 import { notifySettingsSaved } from "../components/settings-signal.ts";
 import { useDictationLanguage } from "../components/dictation-preference.ts";
 import { isDictationActive, useDictationActive } from "../components/dictation-state.ts";
-import type { UserSettings } from "../src/core/index.ts";
+import type { TopicId, UserSettings } from "../src/core/index.ts";
+import keyTerms from "../content/dictation-key-terms.json";
 
 function deferred<T>() {
 	let resolve!: (value: T) => void;
@@ -22,6 +23,7 @@ class Socket extends EventTarget {
 	sent: unknown[] = [];
 	constructor(readonly url: string, readonly protocols: string[]) { super(); Socket.all.push(this); }
 	get language() { return new URL(this.url).searchParams.get("language"); }
+	get keyterms() { return new URL(this.url).searchParams.getAll("keyterm"); }
 	send(data: unknown) { this.sent.push(data); }
 	close() { this.readyState = 3; }
 	open() { this.readyState = Socket.OPEN; this.dispatchEvent(new Event("open")); }
@@ -59,6 +61,7 @@ async function fixture(language: "pl" | "en" = "pl", delayedRead?: Promise<Respo
 		stops: 0,
 		appends: [] as string[],
 		claimed: undefined as ((text: string) => void) | undefined,
+		topic: undefined as TopicId | undefined,
 	};
 	Socket.all = [];
 	const previous = new Map<string, PropertyDescriptor | undefined>();
@@ -100,7 +103,7 @@ async function fixture(language: "pl" | "en" = "pl", delayedRead?: Promise<Respo
 	function Harness() {
 		const claimed = state.claimed;
 		useDictationTarget(React.useCallback((text: string) => claimed?.(text), [claimed]), !!claimed);
-		latest = useDictation({ append: (text) => state.appends.push(text) });
+		latest = useDictation({ append: (text) => state.appends.push(text), topic: state.topic });
 		setting = useDictationLanguage();
 		state.active = useDictationActive();
 		return null;
@@ -373,4 +376,21 @@ test("microphone permission resolving after unmount immediately stops the late s
 	assert.equal(f.state.stops, 1);
 	assert.equal(Socket.all.length, 0);
 	assert.equal(isDictationActive(), false);
+});
+
+test("the socket carries the session Topic's key terms through a reconnect, and a session with no Topic sends the combined list", async () => {
+	const f = await fixture("en");
+	f.state.topic = "lbo" as TopicId;
+	await f.mount();
+	await act(async () => { f.dictation.toggle(); });
+	const first = Socket.all[0]!;
+	assert.deepEqual(first.keyterms, keyTerms.topics.lbo);
+	assert.equal(first.language, "en");
+	await act(async () => { first.open(); first.end(1006); });
+	assert.deepEqual(Socket.all[1]!.keyterms, keyTerms.topics.lbo);
+	await act(async () => { f.dictation.cancel(); });
+	f.state.topic = undefined;
+	await f.mount();
+	await act(async () => { f.dictation.toggle(); });
+	assert.deepEqual(Socket.all[2]!.keyterms, keyTerms.combined);
 });

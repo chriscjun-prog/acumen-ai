@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { DraftShell, startDraftSession } from "../components/new-session.tsx";
 import { clearOpeningPrompt, readOpeningPrompt, OPENING_PROMPT_FAILURE } from "../components/opening-prompt.ts";
+import { TOPICS } from "../src/core/topics.ts";
 
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
 beforeEach(() => {
@@ -242,6 +243,39 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 		const target = await startDraftSession("the parity chain", f, "practice");
 		assert.equal(target, "/chat/c9");
 		assert.deepEqual(body, { title: "the parity chain", kind: "practice" });
+	});
+
+	it("a Topic's Learn draft may be sent empty: the Topic's label is the goal and the Topic rides the create", async () => {
+		const { f, calls } = fakeFetch("c_topic");
+		const accounting = TOPICS[0]!;
+		assert.equal(await startDraftSession("  ", f, undefined, undefined, undefined, undefined, accounting), "/chat/c_topic");
+		await startDraftSession("what is goodwill?", f, undefined, undefined, undefined, undefined, accounting);
+		assert.deepEqual(calls.map((c) => c.body), [
+			{ title: "Accounting", topic: "accounting" },
+			{ title: "what is goodwill?", topic: "accounting" },
+		]);
+		assert.equal(readOpeningPrompt("c_topic"), "what is goodwill?");
+	});
+
+	it("a Topic's Learn draft started with attached ideas sends them as graphContext, with no kind", async () => {
+		const { f, calls } = fakeFetch("c_attached");
+		const accounting = TOPICS[0]!;
+		const picks = [{ id: "n_1", name: "Tax shield", statement: "Depreciation lowers taxes." }];
+		await startDraftSession("", f, undefined, picks, undefined, undefined, accounting);
+		assert.deepEqual(calls.map((c) => c.body), [{ title: "Accounting", graphContext: { propositions: picks }, topic: "accounting" }]);
+		const html = renderToStaticMarkup(<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} topic={accounting} picks={[...picks, { ...picks[0]!, id: "n_2" }]} />);
+		assert.ok(html.includes("Type a goal, or press Enter to start with the 2 attached ideas."));
+		assert.match(html, /2 nodes selected/);
+	});
+
+	it("a Topic's Learn draft names the Topic and keeps send enabled while empty", () => {
+		const html = renderToStaticMarkup(<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} topic={TOPICS[0]!} />);
+		assert.match(html, /Learn Accounting/);
+		assert.ok(html.includes("Type a goal, or press Enter to cover all of Accounting."));
+		assert.match(html, /What do you want to learn\?/);
+		assert.doesNotMatch(html, /aria-label="Send"[^>]*\sdisabled=""/);
+		const plain = renderToStaticMarkup(<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} />);
+		assert.match(plain, /aria-label="Send"[^>]*\sdisabled=""/, "without a Topic an empty draft still cannot send");
 	});
 
 	it("the teaching default is unchanged — no kind key on the wire", async () => {

@@ -46,7 +46,7 @@ const PICKS = [
 
 describe("newGraphContextMessage", () => {
 	it("frames the context for the model: propositions listed, chains appended", () => {
-		const m = newGraphContextMessage(PICKS, ["Modus ponens → Soundness"]);
+		const m = newGraphContextMessage(PICKS, ["Modus ponens → Soundness"], "practice");
 		assert.equal(m.customType, "graph-context");
 		assert.match(m.content, /\[Session context\] — picked from the learner's knowledge map/);
 		// IDS FIRST (owner round 9): every pick carries its id — the problem

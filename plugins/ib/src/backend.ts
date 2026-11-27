@@ -1,9 +1,21 @@
 import type { PluginBackendModule } from "learnharness-plugin-api";
+import { IDLE_ENV, createAutoRecap, idleMilliseconds } from "./auto-recap.ts";
 import { EMPTY_BANK, loadBank, type Bank } from "./bank.ts";
+import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
+import { RECAP_INSTRUCTIONS, recapTool } from "./recap.ts";
 
-/** Load the Question Bank from the content checkout named by `LH_CONTENT_DIR`. */
-export const activate: PluginBackendModule["activate"] = () => {
+export const activate: PluginBackendModule["activate"] = ctx => {
 	readBank(process.env.LH_CONTENT_DIR);
+	ctx.registerInstructions({ agents: ["prober"], text: OFF_TOPIC_INSTRUCTIONS });
+	ctx.registerTools({ agents: ["prober"], create: ({ chatId }) => [topicSwitchTool(ctx.learning, chatId)] });
+	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS });
+	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context)] });
+	const idleMs = idleMilliseconds(process.env[IDLE_ENV]);
+	console.info(`[ib] A Practice session idle for ${idleMs / 1000} s gets an automatic Recap.`);
+	const autoRecap = createAutoRecap(ctx, idleMs);
+	ctx.events.on(event => autoRecap.observe(event));
+	ctx.beforeStop(signal => autoRecap.flush(signal));
+	ctx.cleanup(() => autoRecap.dispose());
 };
 
 export function readBank(contentDirectory: string | undefined): Bank {

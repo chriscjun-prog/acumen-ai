@@ -18,6 +18,10 @@ import type { EmissionStats } from "./graph.ts";
  * graph writes. Reading an absent kind does not require a record migration. */
 export type ChatKind = "teach" | "practice";
 
+/** A Topic ID from content/topics.json, such as "accounting". IDs are
+ * permanent, because session records store them. */
+export type TopicId = string & { readonly __brand: "TopicId" };
+
 /** One persisted native session under data/chats/<id>.json. Messages retain
  * native agent history; transcript rendering groups them into a separate view.
  * Usage, images, plan state and side conversations are session-owned records. */
@@ -31,6 +35,12 @@ export interface ChatRecord {
 	imageSnapshots?: Record<string, ImageSnapshot>;
 	/** The session's kind; an absent field reads as teach. */
 	kind?: ChatKind;
+	/** The Topic the session was started in. Set at creation and never
+	 * changed. Absent on Free for all sessions and on older sessions. */
+	topic?: TopicId;
+	/** When the session ended (End session, or the Recap that ends a Practice
+	 * session). Set once; an ended session accepts no learner input. */
+	endedAt?: string;
 	/** The session's plan tree, written by the native plan tools. */
 	tree?: PlanTree;
 	/** Append-only usage log, separate from message history: one entry per billed
@@ -263,6 +273,11 @@ export const CONCLUDE_ACK_TEXT =
 export const NEXT_PROBLEM_TEXT =
 	"[NEXT PROBLEM] — the learner's explicit go-ahead: pose the next problem now per the selection rules, or wrap the session in text if the arc is complete.";
 
+export const END_SESSION_TEXT =
+	"[END SESSION] — the learner pressed End session. If a problem is active, conclude it: the learner asked to end it. Then offer a fresh-surface retest for each miss, hint-heavy item or surrendered problem that has not had one, run the retests the learner accepts, and then close the session.";
+
+export const SESSION_ENDED_TEXT = "This session has ended.";
+
 /** The compaction marker's model-facing header (owner round 14,
  *  2026-10-05). The marker's content is this header + the summary — the
  *  single text the provider sees in place of the dropped span. Wording
@@ -300,6 +315,10 @@ export interface ChatSummary {
 	updatedAt: string;
 	/** Normalized kind (absent record field reads as teach). */
 	kind: ChatKind;
+	/** The record's Topic, when it has one. */
+	topic?: TopicId;
+	/** When the session ended, if it has. */
+	endedAt?: string;
 	messageCount: number;
 	/** Transcript-derived phase: probe ends at successful probe_done completion;
 	 * plan ends at the first node-tagged teaching question call, not its answer. */

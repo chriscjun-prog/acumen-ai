@@ -61,6 +61,14 @@ export function selectedModelUnavailable(catalog: ModelCatalogResponse | undefin
 	return !!catalog && !!selected && !catalog.models.some((m) => `${m.provider}:${m.id}` === selected);
 }
 
+/** Why a new session can't start yet. Check it before POST /api/chats: the
+ * server would refuse the first turn and leave an empty session behind. */
+export function startBlocker({ catalog, configured, zeroKeys }: ReturnType<typeof useModelSetup>): "setup" | "model" | undefined {
+	if (!configured || zeroKeys) return "setup";
+	const strong = catalog?.slots.strong?.model;
+	if (selectedModelUnavailable(catalog, strong ? `${strong.provider}:${strong.id}` : undefined)) return "model";
+}
+
 /** Reuse the ordinary control (also opened by the existing keyboard action). */
 export function openModelPicker(): void {
 	window.dispatchEvent(new CustomEvent("lh:kbd-open-model-picker"));

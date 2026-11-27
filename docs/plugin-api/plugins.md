@@ -256,6 +256,8 @@ export interface PluginBackendContext {
     readonly signal: AbortSignal;
     cleanup(dispose: PluginCleanup): void;
     learning: PluginLearningData;
+    endSession(chatId: string): void;
+    beforeStop(task: (signal: AbortSignal) => void | Promise<void>): () => void;
     inference: PluginInference;
     agents: PluginAgentService;
     workers: PluginWorkerService;
@@ -282,6 +284,8 @@ export interface PluginBackendContext {
 - [signal](#pluginbackendcontext-signal)
 - [cleanup](#pluginbackendcontext-cleanup)
 - [learning](#pluginbackendcontext-learning)
+- [endSession](#pluginbackendcontext-endsession)
+- [beforeStop](#pluginbackendcontext-beforestop)
 - [inference](#pluginbackendcontext-inference)
 - [agents](#pluginbackendcontext-agents)
 - [workers](#pluginbackendcontext-workers)
@@ -348,6 +352,38 @@ Read-only native learning records; not a programmable core-data write API.
 ```ts
 learning: PluginLearningData;
 ```
+
+### PluginBackendContext endSession
+
+End a native session: from now on it refuses learner input and shows that it
+ended. A turn already running finishes. Idempotent; an unknown ID throws.
+
+```ts
+endSession(chatId: string): void;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `chatId` | `string` |
+
+**Returns:** `void`.
+
+### PluginBackendContext beforeStop
+
+Run task when this server is about to stop on SIGTERM or SIGINT, while this
+activation and its inference are still live. The host runs every task at once
+and waits for them up to its stop deadline, which aborts the task's signal.
+Returns unregister; deactivation also unregisters.
+
+```ts
+beforeStop(task: (signal: AbortSignal) => void | Promise<void>): () => void;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `task` | `(signal: AbortSignal) => void \| Promise<void>` |
+
+**Returns:** `() => void`.
 
 ### PluginBackendContext inference
 
@@ -694,6 +730,11 @@ export interface PluginFrontendContext {
     app: {
         pathname(): string;
         openSession(id: string): void;
+        openNewSession(options?: {
+            topic?: string;
+            goal?: string;
+            propositions?: readonly string[];
+        }): void;
         openHome(): void;
         openView(id: string): void;
         openSettings(): void;
@@ -729,6 +770,7 @@ export interface PluginFrontendContext {
 - [app](#pluginfrontendcontext-app)
 - [app.pathname](#pluginfrontendcontext-apppathname)
 - [app.openSession](#pluginfrontendcontext-appopensession)
+- [app.openNewSession](#pluginfrontendcontext-appopennewsession)
 - [app.openHome](#pluginfrontendcontext-appopenhome)
 - [app.openView](#pluginfrontendcontext-appopenview)
 - [app.openSettings](#pluginfrontendcontext-appopensettings)
@@ -1072,6 +1114,11 @@ Navigation methods are inert after activation expiry and do not await mounts.
 app: {
     pathname(): string;
     openSession(id: string): void;
+    openNewSession(options?: {
+        topic?: string;
+        goal?: string;
+        propositions?: readonly string[];
+    }): void;
     openHome(): void;
     openView(id: string): void;
     openSettings(): void;
@@ -1099,6 +1146,30 @@ openSession(id: string): void;
 | Parameter | Type |
 | --- | --- |
 | `id` | `string` |
+
+**Returns:** `void`.
+
+### PluginFrontendContext app.openNewSession
+
+Navigate to the new Learn session draft, scoped to a Topic ID from
+content/topics.json and with its goal box filled in. The learner sends it;
+this does not create or run a session. An unknown Topic opens an unscoped draft.
+The goal travels in this tab's session storage, never the URL; when storage
+refuses it, this throws and does not navigate. `propositions` are Knowledge
+Graph proposition IDs the session starts with attached, so the Prober starts
+at them; they ride the URL, and IDs not in the graph are dropped.
+
+```ts
+openNewSession(options?: {
+    topic?: string;
+    goal?: string;
+    propositions?: readonly string[];
+}): void;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `options?` | `{             topic?: string;             goal?: string;             propositions?: readonly string[];         }` |
 
 **Returns:** `void`.
 

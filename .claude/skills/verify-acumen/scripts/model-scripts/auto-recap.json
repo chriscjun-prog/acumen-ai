@@ -1,0 +1,105 @@
+{
+	"steps": [
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted Prober: tell me what you already know about Accounting." }
+			]
+		},
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted Practitioner: one Accounting problem." },
+				{
+					"type": "toolCall",
+					"name": "problem",
+					"arguments": {
+						"statement": "Scripted auto-Recap problem: depreciation rises by 10 dollars and the tax rate is 25%. By how much does net income change?",
+						"mode": "recall",
+						"modelSolution": "Scripted solution: net income falls by 7.50 dollars, the 10 dollar expense less the 2.50 dollar tax saving.",
+						"target": ["n_465398b5356a"]
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "conclude",
+					"arguments": {
+						"outcome": "solvedWithHints",
+						"verdict": "Scripted verdict: the right idea, but the tax saving went on the wrong line.",
+						"rung": "R1",
+						"missClass": "execution",
+						"retest": true
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted closing words: a retest is owed on this one." }
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "write_recap",
+					"arguments": {
+						"ideas": [
+							{ "proposition": "n_465398b5356a", "misses": ["execution"] },
+							{ "label": "Sign of the change in cash", "misses": ["careless"] }
+						]
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted Practitioner: a second Accounting problem." },
+				{
+					"type": "toolCall",
+					"name": "problem",
+					"arguments": {
+						"statement": "Scripted stop problem: why does a deferred tax liability arise when tax depreciation runs ahead of book depreciation?",
+						"mode": "recall",
+						"modelSolution": "Scripted solution: taxable income is lower than book income now, so tax is owed later."
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "conclude",
+					"arguments": {
+						"outcome": "surrendered",
+						"verdict": "Scripted verdict: the timing difference was missing.",
+						"rung": "R3",
+						"missClass": "structural",
+						"retest": true
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted closing words on the second problem." }
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "write_recap",
+					"arguments": {
+						"ideas": [
+							{ "label": "Deferred tax liability", "misses": ["structural"] }
+						]
+					}
+				}
+			]
+		}
+	]
+}
