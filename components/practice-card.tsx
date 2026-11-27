@@ -107,19 +107,19 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 			)}
 
 			{card.phase.kind === "right" && (
-				<div data-testid="card-flip-right" className="flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
-					<CheckIcon className="mt-0.5 size-5 shrink-0 text-emerald-500" aria-label="Right" />
+				<div data-testid="card-flip-right" className="flex items-start gap-2.5 rounded-lg border border-success/40 bg-success/10 p-3">
+					<CheckIcon className="mt-0.5 size-5 shrink-0 text-success" aria-label="Right" />
 					<p data-testid="card-flip-line" className={PLAIN}>{card.phase.flip.line}</p>
 				</div>
 			)}
 
 			{card.phase.kind === "retry" && (
-				<div data-testid="card-flip-retry" className="flex flex-col gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+				<div data-testid="card-flip-retry" className="flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning/5 p-3">
 					<p data-testid="card-flip-line" className={PLAIN}>{card.phase.flip.line}</p>
 					<ol className="flex flex-col gap-2">
 						{hints.slice(0, hintsShown).map((hint, i) => (
 							<li key={i} data-testid="card-hint" className="flex items-start gap-2">
-								<LightbulbIcon className="mt-1 size-4 shrink-0 text-amber-500" aria-hidden />
+								<LightbulbIcon className="mt-1 size-4 shrink-0 text-warning" aria-hidden />
 								<div><div className={LABEL}>Hint {i + 1}</div><p className={PLAIN}>{hint}</p></div>
 							</li>
 						))}
