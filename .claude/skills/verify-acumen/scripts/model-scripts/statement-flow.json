@@ -1,0 +1,41 @@
+{
+	"steps": [
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted probe: you know the three statements, so on to the lesson." },
+				{
+					"type": "toolCall",
+					"name": "probe_done",
+					"arguments": {
+						"assessment": {
+							"strands": [{ "strand": "three-statement links", "assessment": "Scripted assessment: knows each statement, not yet how one event moves all three." }],
+							"summary": "Scripted summary: teach debt-funded capex one event at a time."
+						}
+					}
+				}
+			]
+		},
+		{
+			"content": [{ "type": "text", "text": "Scripted probe closing: handing you to the teacher." }]
+		},
+		{
+			"content": [
+				{
+					"type": "text",
+					"text": "Scripted lesson, step 1: the company borrows 100.\n\n```statement-flow\n{\"taxRate\": 0.25, \"events\": [{\"event\": \"debt-issued\", \"amount\": 100, \"year\": 1}]}\n```\n\nScripted check 1: why does the balance sheet still balance?"
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "text",
+					"text": "Scripted lesson, step 2: it spends the 100 on PP&E.\n\n```statement-flow\n{\"taxRate\": 0.25, \"events\": [{\"event\": \"debt-issued\", \"amount\": 100, \"year\": 1}, {\"event\": \"capex\", \"amount\": 100, \"year\": 1}]}\n```\n\nScripted check 2: why did total assets not move?"
+				}
+			]
+		},
+		{
+			"content": [{ "type": "text", "text": "Scripted wrap-up: capex swaps cash for PP&E, so total assets stay put." }]
+		}
+	]
+}
