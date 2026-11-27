@@ -59,7 +59,7 @@ describe("the quote", () => {
 		const dilution = answer("Dilution", -6.7, "%", 0.1);
 		for (const quote of ["7% dilutive", "-7% dilutive"]) assert.equal(gradeOf(dilution, "it's 6-7% dilutive", "-", quote), "cut", quote);
 		assert.equal(gradeOf(answer("EBITDA", 6), "2x3=6", "+", "3=6"), "cut");
-		for (const [message, quote] of [["-7", "7"], ["NI -7", "7"], ["cash +$7", "$7"]]) assert.equal(gradeOf(netIncome, message, "-", quote), "right", message);
+		for (const [message, quote] of [["-7", "7"], ["NI -7", "7"], ["cash +$7", "$7"]] as const) assert.equal(gradeOf(netIncome, message, "-", quote), "right", message);
 	});
 
 	it("must hold exactly one number", () => {
@@ -500,7 +500,8 @@ const ADVERSARIAL: ReadonlyArray<readonly [NumericAnswer, string, Entry | null, 
 	[V.ebitda, "probably around 400", ["around 400", "+"], "right"],
 	[V.ebitda, "400, I'm fairly sure", ["400", "+"], "right"],
 	[V.ebitda, "Is it 400", null, "no quote"],
-	[V.ebitda, "NI-400", ["-400", "+"], "no number"],
+	[V.ebitda, "NI-400", ["-400", "+"], "cut"],
+	[V.ebitda, "NI-400", ["NI-400", "+"], "no number"],
 	[V.ebitda, "EBITDA = 400", ["= 400", "+"], "right"],
 	[V.ebitda, "1000-600=400", ["=400", "+"], "right"],
 	[V.ebitda, "1000 - 600 = 400 then minus 200 D&A = 200", ["= 200", "+"], "wrong"],

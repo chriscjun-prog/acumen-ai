@@ -10,8 +10,7 @@ export type Unclear =
 	| "not in message"
 	| "cut"
 	| "no number"
-	| "several numbers"
-	| "sign differs";
+	| "several numbers";
 
 export type Grade =
 	| { readonly status: "right" | "wrong"; readonly given: number }
@@ -22,7 +21,6 @@ type WrittenUnit = Exclude<NumericUnit, "none"> | "bps" | "¢" | "months";
 
 interface Written {
 	readonly size: number;
-	readonly sign: -1 | 1 | null;
 	readonly unit: WrittenUnit | null;
 	readonly scale: number | null;
 	readonly decimal: boolean;
@@ -51,9 +49,9 @@ const SPACED_MULTIPLE_UNLESS_A_NUMBER_FOLLOWS = String.raw`(?:[x×]|times\b)(?![
 const UNIT_WORD = String.raw`%|pct\b|percent(?:age points?)?\b|per cent\b|bps?\b|basis points?\b|¢|cents?\b|years?\b|yrs?\b|months?\b|mos?\b|dollars?\b`;
 const UNIT = String.raw`${MULTIPLE_AGAINST_NUMBER_UNLESS_A_NUMBER_TOUCHES}|[^\S\n]*${SPACED_MULTIPLE_UNLESS_A_NUMBER_FOLLOWS}|(?:[^\S\n]*|-)(?:${UNIT_WORD})`;
 const NUMBER = new RegExp([
-	String.raw`([-+][^\S\n]?)?(\$[^\S\n]*)?(-)?`,
-	String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)`,
-	String.raw`(?:[^\S\n]*(k|thousands?|mm|mn|mil|m|millions?|bn|bil|b|billions?|tn|t|trillions?)(?![a-z]))?`,
+	String.raw`([-+][^\S\n]?)?(\$[^\S\n]*)?(?:[-+][^\S\n]?)?`,
+	String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?: \d{3})+(?:\.\d+)?(?!\d)|\d+(?:\.\d+)?|\.\d+)`,
+	String.raw`(?:[^\S\n]*(k|thousands?|mm|mn|mil|m|millions?|bn|bil|b|billions?|tn|t|trillions?)(?![a-z&]|\/[a-z]\b))?`,
 	String.raw`(${UNIT})?`,
 ].join(""), "g");
 const WORD_NUMBERS: ReadonlyArray<readonly [RegExp, number, WrittenUnit | null]> = [
@@ -62,9 +60,16 @@ const WORD_NUMBERS: ReadonlyArray<readonly [RegExp, number, WrittenUnit | null]>
 ];
 const GLUED = /[\p{L}\p{N}_]/u;
 const LETTER = /[\p{L}_]/u;
+const JOINER = /[-+]/;
+const times = (text: string, at: number) => /[x×]/.test(text[at] ?? "") && /\d/.test(text[at - 1] ?? "") && /\d/.test(text[at + 1] ?? "");
 const insideWord = (text: string, at: number, end: number) =>
-	(text[at] !== "$" && LETTER.test(text[at - 1] ?? "")) || GLUED.test(text[end] ?? "");
-const cutsWord = (text: string, at: number) => GLUED.test(text[at - 1] ?? "") && GLUED.test(text[at] ?? "");
+	(text[at] !== "$" && LETTER.test(text[at - 1] ?? "") && !times(text, at - 1)) || (GLUED.test(text[end] ?? "") && !times(text, end));
+const glued = (text: string, at: number) => GLUED.test(text[at] ?? "");
+
+function cutsWord(text: string, at: number): boolean {
+	if (glued(text, at - 1)) return glued(text, at) || (JOINER.test(text[at] ?? "") && glued(text, at + 1));
+	return JOINER.test(text[at - 1] ?? "") && glued(text, at - 2) && glued(text, at);
+}
 
 function unitOf(word: string | undefined, dollar: boolean): WrittenUnit | null {
 	if (!word) return dollar ? "$" : null;
@@ -80,24 +85,22 @@ function unitOf(word: string | undefined, dollar: boolean): WrittenUnit | null {
 function readNumbers(text: string): Written[] {
 	const found: Written[] = [];
 	for (const match of text.matchAll(NUMBER)) {
-		const [whole, sign, dollar, innerSign, digits, scaleWord, unitWord] = match;
+		const [whole, lead = "", dollar, digits, scaleWord, unitWord] = match;
 		const end = match.index + whole.trimEnd().length;
 		if (insideWord(text, match.index, end)) continue;
 		const open = /(\$\s*)?\(\s*$/.exec(text.slice(0, match.index)), close = /^\s*\)/.exec(text.slice(end));
-		const bracketed = !sign && !innerSign && open !== null && close !== null;
-		const attached = sign?.length === 1 ? sign : innerSign;
+		const bracketed = open !== null && close !== null;
 		found.push({
-			size: Number(digits!.replace(/,/g, "")),
-			sign: attached === "-" ? -1 : attached === "+" ? 1 : null,
+			size: Number(digits!.replace(/[, ]/g, "")),
 			unit: unitOf(unitWord?.replace(/^[\s-]+/, ""), Boolean(dollar) || (bracketed && open[1] !== undefined)),
 			scale: scaleWord ? SCALES.find(([pattern]) => pattern.test(scaleWord))![1] : null,
 			decimal: digits!.includes("."),
-			at: bracketed ? open.index : match.index,
+			at: bracketed ? open.index : match.index + lead.length,
 			end: bracketed ? end + close[0].length : end,
 		});
 	}
 	for (const [pattern, size, unit] of WORD_NUMBERS) {
-		for (const match of text.matchAll(pattern)) found.push({ size, sign: null, unit, scale: null, decimal: false, at: match.index, end: match.index + match[0].length });
+		for (const match of text.matchAll(pattern)) found.push({ size, unit, scale: null, decimal: false, at: match.index, end: match.index + match[0].length });
 	}
 	return found.sort((a, b) => a.at - b.at);
 }
@@ -138,9 +141,7 @@ const within = (value: number, answer: NumericAnswer) =>
 
 function grade(answer: NumericAnswer, given: Written, negative: boolean): Grade {
 	if (!fitsUnit(given, answer)) return { status: "wrong", why: "wrong unit" };
-	const sign = negative ? -1 : 1;
-	if (given.sign !== null && given.size !== 0 && given.sign !== sign) return { status: "unclear", why: "sign differs" };
-	const values = sizes(given, answer).map(size => sign * size);
+	const values = sizes(given, answer).map(size => negative ? -size : size);
 	const hit = values.find(value => within(value, answer));
 	if (hit !== undefined) return { status: "right", given: hit };
 	return { status: "wrong", given: values.reduce((a, b) => Math.abs(b - answer.value) < Math.abs(a - answer.value) ? b : a) };

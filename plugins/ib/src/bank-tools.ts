@@ -16,7 +16,7 @@ export type BankHost = Pick<PluginBackendContext, "dataDirectory"> & {
 
 const STARTING_POINTS = "Bank questions are starting points, not scripts. Use a bank question's wording at most once; retests and returning Ideas always get a fresh surface. Never announce a problem's target. Solve and shortcut-check every problem yourself before you pose it, even with a bank model answer: the model answer is a reference to grade against, not your commitment.";
 
-const QUOTE_RULE = `When the learner answers a numeric bank question you posed with its own numbers, call \`${CHECK_NUMERIC}\` once with its id. For each value they gave a final answer for, pass its label, a quote and a sign. The quote is their final answer copied word for word from their latest message: the shortest phrase with the number, its unit and scale, and any sign or direction word, such as "falls by $7.50" or "cash (2.5)". The sign is negative when they say their number is a fall, loss, outflow, hit, dilution, minus or accounting bracket, the way the bank signs a change, so "falls by $7.50", "cash (2.5)" and "6.7% dilutive" are all negative, even for a value labelled Dilution. When a value's label names a loss or cost and the draw lists it as positive, such as Impairment loss = 250, that loss is positive. Read the sign from their words, never from the answer you expect. Leave out a value they rejected, hedged, bounded, asked about, or gave without a direction it needs. Code checks that the quote is theirs, reads its number, unit and scale, and grades it with your sign. A wrong grade is final: never re-quote to change it, and never re-grade a number yourself.`;
+const QUOTE_RULE = `When the learner answers a numeric bank question you posed with its own numbers, call \`${CHECK_NUMERIC}\` with its id. For each value they gave a final answer for, pass its label, a quote and a sign. The quote is their final answer copied word for word from their latest message: the shortest phrase with the number, its unit and scale, and any direction word, such as "falls by $7.50" or "cash (2.5)". The sign is the way their number goes against the value's label, as the bank signs it. A fall, loss, outflow, hit, dilution or accounting bracket is negative, so "falls by $7.50", "cash (2.5)" and "6.7% dilutive" are all negative, even for a value labelled Dilution. When the label names a loss, cost or other quantity that the draw lists as positive, such as Impairment loss = 250 or Annual cash burn = 5, a number they give as that quantity is positive. A number they give as the opposite of what such a label names is negative: overvalued for an undervaluation, generates for a burn, a discount for a premium, a cushion for a shortfall. A minus or plus they typed counts only for what it means against the label: "NI -7.5" is negative, "+$5M" of cash flow is negative against Annual cash burn = 5, and "Impairment loss: -250" is positive. Take the direction from their words, never from the answer you expect. Leave out a value they rejected, hedged, bounded, asked about, or gave without a direction it needs. Code checks that the quote is theirs, reads its number, unit and scale, and grades it with your sign. Code grades each value once per learner message and refuses a second check of it, so after a wrong or unclear value, ask the learner. Never re-grade a number yourself.`;
 
 export const BANK_INSTRUCTIONS = `## The Question Bank
 
@@ -48,7 +48,7 @@ export const checkParameters = {
 				properties: {
 					label: { type: "string", description: "The value's label, as the bank draw lists it." },
 					quote: { type: "string", description: "The learner's final answer for this value, copied word for word from their latest message: the shortest phrase with the number, its unit and scale, and any sign or direction word." },
-					sign: { type: "string", enum: ["positive", "negative"], description: "Negative when the learner's number is a fall, loss, outflow, hit, dilution, minus or accounting bracket, the way the bank signs a change; positive otherwise. A loss or cost that the label names and the draw lists as positive, such as Impairment loss = 250, is positive." },
+					sign: { type: "string", enum: ["positive", "negative"], description: "The way the learner's number goes against the label, as the bank signs it. Negative for a fall, loss, outflow, hit, dilution or accounting bracket, and positive otherwise. A quantity the label names and the draw lists as positive, such as Impairment loss = 250 or Annual cash burn = 5, is positive, and its opposite (a gain, generates, a discount, overvalued) is negative. A typed minus or plus counts only for what it means against the label." },
 				},
 			},
 		},
@@ -71,19 +71,34 @@ function savedDraws(session: ChatRecord): DrawDetails[] {
 	});
 }
 
-function latestAnswer(session: ChatRecord): string | null {
+type Answer = { id: string; text: string };
+
+function latestAnswer(session: ChatRecord): Answer | null {
 	for (const message of session.messages.toReversed()) {
 		if (message.role === "custom" && message.customType === "practice-thinking") {
 			const text = (message.details as { text?: unknown } | undefined)?.text;
-			return typeof text === "string" ? text : message.content;
+			return { id: message.id, text: typeof text === "string" ? text : message.content };
 		}
 		if (message.role === "user") {
 			const text = typeof message.content === "string" ? message.content : message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n");
-			if (text.trim()) return text;
+			if (text.trim()) return { id: message.id, text };
 		}
 	}
 	return null;
 }
+
+type CheckDetails = { item: string; message: string; results: Array<{ label: string } & Grade> };
+
+function savedChecks(session: ChatRecord): CheckDetails[] {
+	return session.messages.flatMap(message => {
+		if (message.role !== "toolResult" || message.toolName !== CHECK_NUMERIC || message.isError) return [];
+		const details = message.details as Partial<CheckDetails> | undefined;
+		return typeof details?.item === "string" && typeof details.message === "string" && Array.isArray(details.results) ? [details as CheckDetails] : [];
+	});
+}
+
+const graded = (checks: readonly CheckDetails[], item: string, message: string) =>
+	new Set(checks.filter(c => c.item === item && c.message === message).flatMap(c => c.results.flatMap(r => "why" in r && r.why === "no quote" ? [] : [r.label])));
 
 type EntriesOrProblem = { entries: (QuoteEntry | null)[] } | { problem: string };
 
@@ -103,13 +118,14 @@ function entriesFor(id: string, numeric: NumericAnswers, raw: unknown): EntriesO
 }
 
 const UNCLEAR: Readonly<Record<Unclear, (quote: string) => string>> = {
-	"no quote": () => "You gave no quote. If they stated a final answer for it, quote it; otherwise ask for one.",
-	"not in message": quote => `${quote} is not in their latest message word for word. Copy their exact words.`,
-	cut: quote => `${quote} starts or ends inside a word or number they wrote. Quote the whole number with its sign, unit and scale.`,
+	"no quote": () => "You gave no quote, so code did not grade it. If they stated a final answer for it, quote it; otherwise ask for one.",
+	"not in message": quote => `${quote} is not in their latest message word for word.`,
+	cut: quote => `${quote} starts or ends inside a word or number they wrote.`,
 	"no number": quote => `${quote} holds no number.`,
-	"several numbers": quote => `${quote} holds more than one number. Quote only their final answer for this value.`,
-	"sign differs": quote => `${quote} has a minus or plus against the number that disagrees with your sign. Pass the sign they wrote.`,
+	"several numbers": quote => `${quote} holds more than one number.`,
 };
+const FINAL = "Each graded value is final for this message: ask the learner about a wrong or unclear one, and check their next message.";
+const alreadyGraded = (labels: readonly string[]) => `${labels.map(l => JSON.stringify(l)).join(", ")} already graded; ask the learner instead.`;
 
 function gradeLine(answer: NumericAnswer, raw: string | null, grade: Grade): string {
 	const quote = JSON.stringify(raw ?? "");
@@ -119,6 +135,7 @@ function gradeLine(answer: NumericAnswer, raw: string | null, grade: Grade): str
 }
 
 const STALE_RISK = /\bSTALE RISK\b/;
+const KEYED_TO_ONE_TIMING: ReadonlySet<string> = new Set(["val-0265"]);
 
 function itemText(item: BankItem, ideaName: (id: string) => string | undefined): string {
 	const topic = TOPICS.topics.find(t => t.id === item.topic)!.label;
@@ -145,6 +162,7 @@ function returnText(back: DueReturn, ideaName: (id: string) => string | undefine
 export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext) {
 	const byId = new Map(bank.items.map(item => [item.id, item]));
 	const thisTurn: DrawDetails[] = [];
+	const checkedThisTurn: CheckDetails[] = [];
 	let names: Map<string, string> | undefined;
 	const ideaName = (id: string) => (names ??= new Map(host.learning.graph().propositions.map(n => [n.id, n.name]))).get(id);
 
@@ -193,6 +211,7 @@ export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext
 			if (!item) return refuse(`${JSON.stringify(id)} is not a bank question id.`);
 			if (!item.numeric) return refuse(`${item.id} has no numeric answers. Grade it against its rubric.`);
 			if (followsGuide(item.numeric)) return refuse(`${item.id}'s numeric answers follow the guide where the bank disputes it, so code does not grade it. Grade it against its rubric.`);
+			if (KEYED_TO_ONE_TIMING.has(item.id)) return refuse(`${item.id}'s numeric answers assume one timing of its cash flow where another fair reading gives other numbers, so code does not grade it. Grade it against its rubric.`);
 			const parsed = entriesFor(item.id, item.numeric, answers);
 			if ("problem" in parsed) return refuse(parsed.problem);
 			const { entries } = parsed;
@@ -200,13 +219,18 @@ export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext
 			if (!session) return refuse("This session no longer exists.");
 			const message = latestAnswer(session);
 			if (message === null) return refuse("The learner has not answered yet.");
-			const grades = gradeQuotes(item.numeric, entries, message);
+			const done = graded([...savedChecks(session), ...checkedThisTurn], item.id, message.id);
+			const again = item.numeric.flatMap((answer, i) => entries[i] && done.has(answer.label) ? [answer.label] : []);
+			if (again.length) return refuse(alreadyGraded(again));
+			const grades = gradeQuotes(item.numeric, entries, message.text);
+			const details: CheckDetails = { item: item.id, message: message.id, results: item.numeric.map((answer, i) => ({ label: answer.label, ...grades[i]! })) };
+			checkedThisTurn.push(details);
 			const right = grades.filter(g => g.status === "right").length;
 			const text = [
-				`Code graded your quotes of the learner's latest message against ${item.id}: ${right} of ${grades.length} right.`,
+				`Code graded your quotes of the learner's latest message against ${item.id}: ${right} of ${grades.length} right.${right < grades.length ? ` ${FINAL}` : ""}`,
 				...item.numeric.map((answer, i) => gradeLine(answer, entries[i]?.quote ?? null, grades[i]!)),
 			].join("\n");
-			return { content: [{ type: "text", text }] as Text, details: { item: item.id, results: item.numeric.map((answer, i) => ({ label: answer.label, ...grades[i]! })) } };
+			return { content: [{ type: "text", text }] as Text, details };
 		},
 	};
 	return [draw, check];
