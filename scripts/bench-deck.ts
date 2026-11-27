@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ideaStates, nextCard, type DeckCard, type DeckInput, type DeckScope } from "../plugins/ib/src/deck.ts";
-import { RECORD_LOG_FILE, addDays, appendRecord, readRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
+import { RECORD_LOG_FILE, addDays, appendRecord, openRecord, readRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
 import { TOPICS, type LevelId } from "../plugins/ib/src/topics.ts";
 
 const BUDGET_MS = 50;
@@ -80,9 +80,12 @@ console.log(`  of which ideaStates: ${stats(time(() => ideaStates(answers)))}`);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bench-deck-"));
 fs.writeFileSync(path.join(dir, RECORD_LOG_FILE), answers.map(answer => `${JSON.stringify({ answer })}\n`).join(""));
 console.log(`record file: ${(fs.statSync(path.join(dir, RECORD_LOG_FILE)).size / 1e6).toFixed(1)} MB`);
-console.log(`readRecord: ${stats(time(() => readRecord(dir), 20))}`);
+console.log(`readRecord, the whole file: ${stats(time(() => readRecord(dir), 20))}`);
 let appended = 0;
 console.log(`appendRecord, one row: ${stats(time(() => appendRecord(dir, { answer: { ...answers[0]!, id: `bench:${appended++}` } }), 20))}`);
+const store = openRecord(dir);
+store.read();
+console.log(`an open record, read again after one appended row: ${stats(time(() => { store.append({ answer: { ...answers[0]!, id: `bench:${appended++}` } }); store.read(); }, 20))}`);
 fs.rmSync(dir, { recursive: true, force: true });
 
 console.log(worst > BUDGET_MS ? `FAIL: a nextCard call took ${worst.toFixed(1)} ms, over ${BUDGET_MS} ms` : `PASS: every nextCard call under ${BUDGET_MS} ms`);

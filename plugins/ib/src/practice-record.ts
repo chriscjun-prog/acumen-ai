@@ -108,51 +108,119 @@ const entrySchema: z.ZodType<RecordEntry> = z.union([
 	z.strictObject({ summary: summarySchema }),
 ]);
 
-/**
- * Read the record. Before its file exists, the record is the version 1
- * Recaps, converted. A line that is not JSON is a torn append and is skipped;
- * a JSON line that is not an entry throws, naming its line.
- */
-export function readRecord(directory: string): PracticeRecord {
-	let raw: string;
-	try { raw = fs.readFileSync(path.join(directory, RECORD_LOG_FILE), "utf8"); }
-	catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-		return { answers: answersFromRecaps(readRecaps(directory)), cards: [], summaries: [] };
-	}
-	const answers = new Map<string, AnswerRow>(), cards = new Map<CardId, OwnCard>(), summaries = new Map<string, RoundSummary>();
-	raw.split("\n").forEach((text, index) => {
-		if (!text) return;
-		let value: unknown;
-		try { value = JSON.parse(text); } catch { return; }
-		const parsed = entrySchema.safeParse(value);
-		if (!parsed.success) throw new Error(`${RECORD_LOG_FILE}:${index + 1}: ${parsed.error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
-		const entry = parsed.data;
-		if ("answer" in entry) answers.set(entry.answer.id, entry.answer);
-		else if ("card" in entry) { if (!cards.has(entry.card.id)) cards.set(entry.card.id, entry.card); }
-		else if (!summaries.has(entry.summary.session)) summaries.set(entry.summary.session, entry.summary);
-	});
-	return { answers: [...answers.values()], cards: [...cards.values()], summaries: [...summaries.values()] };
+export interface RecordStore {
+	/**
+	 * The record. Before its file exists, it is the version 1 Recaps,
+	 * converted. A line that is not JSON is a torn append and is skipped, and
+	 * a last line with no newline is still being written, so it waits. A JSON
+	 * line that is not an entry throws, naming its line.
+	 */
+	read(): PracticeRecord;
+	/**
+	 * Append one entry. The first append creates the file holding the version
+	 * 1 Recaps as rows, so that conversion happens once. After a torn last
+	 * line it starts a new line. Throws, writing nothing, on an invalid entry.
+	 */
+	append(entry: RecordEntry): void;
+}
+
+const NEWLINE = 0x0a;
+
+interface Parsed {
+	readonly inode: number;
+	/** Bytes read so far: whole lines, and then `partial`. */
+	offset: number;
+	partial: Buffer;
+	lines: number;
+	readonly answers: Map<string, AnswerRow>;
+	readonly cards: Map<CardId, OwnCard>;
+	readonly summaries: Map<string, RoundSummary>;
+	record: PracticeRecord | null;
 }
 
 /**
- * Append one entry. The first append creates the file holding the version 1
- * Recaps as rows, so that conversion happens once. Throws, writing nothing,
- * on an invalid entry.
+ * The record of one data directory. The first read parses the whole file;
+ * later reads parse only what was appended since, by this store or anyone
+ * else. A file that shrank or was replaced is read again from the start.
  */
-export function appendRecord(directory: string, entry: RecordEntry): void {
-	const line = `${JSON.stringify(entrySchema.parse(entry))}\n`;
+export function openRecord(directory: string): RecordStore {
 	const file = path.join(directory, RECORD_LOG_FILE);
-	if (fs.existsSync(file)) {
-		fs.appendFileSync(file, line);
-		return;
+	let parsed: Parsed | null = null;
+
+	function take(state: Parsed, bytes: Buffer): void {
+		const buffer = state.partial.length ? Buffer.concat([state.partial, bytes]) : bytes;
+		const end = buffer.lastIndexOf(NEWLINE);
+		state.partial = buffer.subarray(end + 1);
+		if (end < 0) return;
+		for (const text of buffer.subarray(0, end).toString("utf8").split("\n")) {
+			state.lines++;
+			if (!text) continue;
+			let value: unknown;
+			try { value = JSON.parse(text); } catch { continue; }
+			const result = entrySchema.safeParse(value);
+			if (!result.success) throw new Error(`${RECORD_LOG_FILE}:${state.lines}: ${result.error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+			const entry = result.data;
+			if ("answer" in entry) state.answers.set(entry.answer.id, entry.answer);
+			else if ("card" in entry) { if (!state.cards.has(entry.card.id)) state.cards.set(entry.card.id, entry.card); }
+			else if (!state.summaries.has(entry.summary.session)) state.summaries.set(entry.summary.session, entry.summary);
+		}
+		state.record = null;
 	}
-	const converted = answersFromRecaps(readRecaps(directory)).map(answer => `${JSON.stringify({ answer })}\n`).join("");
-	fs.mkdirSync(directory, { recursive: true });
-	const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
-	fs.writeFileSync(temp, converted + line);
-	fs.renameSync(temp, file);
+
+	function read(): PracticeRecord {
+		let stat: fs.Stats;
+		try { stat = fs.statSync(file); }
+		catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			parsed = null;
+			return { answers: answersFromRecaps(readRecaps(directory)), cards: [], summaries: [] };
+		}
+		if (!parsed || parsed.inode !== stat.ino || stat.size < parsed.offset) {
+			parsed = { inode: stat.ino, offset: 0, partial: Buffer.alloc(0), lines: 0, answers: new Map(), cards: new Map(), summaries: new Map(), record: null };
+		}
+		const state = parsed;
+		if (stat.size > state.offset) {
+			const bytes = Buffer.alloc(stat.size - state.offset);
+			const fd = fs.openSync(file, "r");
+			try { fs.readSync(fd, bytes, 0, bytes.length, state.offset); } finally { fs.closeSync(fd); }
+			try { take(state, bytes); }
+			catch (error) { parsed = null; throw error; }
+			state.offset = stat.size;
+		}
+		return state.record ??= { answers: [...state.answers.values()], cards: [...state.cards.values()], summaries: [...state.summaries.values()] };
+	}
+
+	function append(entry: RecordEntry): void {
+		const line = `${JSON.stringify(entrySchema.parse(entry))}\n`;
+		if (fs.existsSync(file)) {
+			fs.appendFileSync(file, endsInNewline(file) ? line : `\n${line}`);
+			return;
+		}
+		const converted = answersFromRecaps(readRecaps(directory)).map(answer => `${JSON.stringify({ answer })}\n`).join("");
+		fs.mkdirSync(directory, { recursive: true });
+		const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+		fs.writeFileSync(temp, converted + line);
+		fs.renameSync(temp, file);
+	}
+
+	return { read, append };
 }
+
+function endsInNewline(file: string): boolean {
+	const fd = fs.openSync(file, "r");
+	try {
+		const size = fs.fstatSync(fd).size;
+		if (!size) return true;
+		const last = Buffer.alloc(1);
+		fs.readSync(fd, last, 0, 1, size - 1);
+		return last[0] === NEWLINE;
+	} finally { fs.closeSync(fd); }
+}
+
+/** Read the record once. A server keeps one {@link openRecord} store instead. */
+export const readRecord = (directory: string): PracticeRecord => openRecord(directory).read();
+/** Append one entry once. A server keeps one {@link openRecord} store instead. */
+export const appendRecord = (directory: string, entry: RecordEntry): void => openRecord(directory).append(entry);
 
 /** Version 1 Recaps as rows (ADR 0004): solid is right, missed and careless are missed, on the Recap's day, with no card. */
 export function answersFromRecaps(recaps: readonly Recap[]): AnswerRow[] {

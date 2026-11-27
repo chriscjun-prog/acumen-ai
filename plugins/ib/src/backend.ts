@@ -6,7 +6,7 @@ import { EMPTY_BANK, loadBank, type Bank } from "./bank.ts";
 import { BANK_INSTRUCTIONS, bankTools } from "./bank-tools.ts";
 import { NO_CURRICULUM, deckCards, nextCard, taughtIdeas, type NextCard, type SubtopicId } from "./deck.ts";
 import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
-import { localIsoDate, readRecord } from "./practice-record.ts";
+import { localIsoDate, openRecord, type RecordStore } from "./practice-record.ts";
 import { RECAP_INSTRUCTIONS, recapTool } from "./recap.ts";
 import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
@@ -20,7 +20,8 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS });
 	if (hasBank) ctx.registerInstructions({ agents: ["practice"], text: BANK_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context), ...(hasBank ? bankTools(ctx, bank, context) : [])] });
-	ctx.handle(DECK_NEXT, raw => deckNext(ctx, bank, raw));
+	const deck: DeckHost = { record: openRecord(ctx.dataDirectory), learning: ctx.learning };
+	ctx.handle(DECK_NEXT, raw => deckNext(deck, bank, raw));
 	const idleMs = idleMilliseconds(process.env[IDLE_ENV]);
 	console.info(`[ib] A Practice session idle for ${idleMs / 1000} s gets an automatic Recap.`);
 	const autoRecap = createAutoRecap(ctx, idleMs);
@@ -53,16 +54,20 @@ const deckRequest = z.strictObject({
 	]),
 });
 
-export type DeckHost = Pick<PluginBackendContext, "dataDirectory"> & {
+export interface DeckHost {
+	record: RecordStore;
 	learning: Pick<PluginBackendContext["learning"], "graph" | "listSessions">;
 	now?: () => Date;
-};
+}
+
+/** An operation error the host answers with 400 Bad Request. */
+const badRequest = (message: string) => Object.assign(new Error(message), { status: 400 });
 
 /** The `deck-next` call: the session's next card in a scope, from the bank, the student's own cards and the Practice Record. */
 export function deckNext(host: DeckHost, bank: Bank, raw: unknown): NextCard | null {
 	const request = deckRequest.safeParse(raw);
-	if (!request.success) throw new Error(`${DECK_NEXT}: ${request.error.issues.map(i => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`);
-	const record = readRecord(host.dataDirectory);
+	if (!request.success) throw badRequest(`${DECK_NEXT}: ${request.error.issues.map(i => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`);
+	const record = host.record.read();
 	const learnDays = new Map(host.learning.listSessions().filter(s => s.kind === "teach").map(s => [s.id, localIsoDate(new Date(s.updatedAt))]));
 	return nextCard({
 		...request.data,
