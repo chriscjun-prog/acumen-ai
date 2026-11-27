@@ -195,6 +195,21 @@ describe("the bank_questions tool", () => {
 		assert.deepEqual(later.details.drawn, ["acc-0003"]);
 	});
 
+	it("offers each due Idea once a session, so later draws reach the other due Ideas and new questions", async () => {
+		const dir = scratch();
+		["First", "Second", "Third", "Fourth"].forEach((name, i) =>
+			writeRecap(dir, `chat_${i}`, [{ idea: { kind: "label", text: name }, name, topic: "accounting" as TopicId, misses: ["execution"] }], `2026-11-2${i}` as IsoDate));
+		const tools = bankTools(host({ topic: "accounting" as TopicId }, dir), testBank, context);
+		const first = await run(tools, BANK_QUESTIONS, {});
+		assert.match(first.content[0].text, /### Due: First[\s\S]*### Due: Second[\s\S]*### Due: Third/);
+		const second = await run(tools, BANK_QUESTIONS, {});
+		assert.doesNotMatch(second.content[0].text, /### Due: (First|Second|Third)/);
+		assert.match(second.content[0].text, /### Due: Fourth[\s\S]*## New questions/);
+		const saved = { topic: "accounting" as TopicId, messages: [toolResult(BANK_QUESTIONS, first.details), toolResult(BANK_QUESTIONS, second.details)] } as unknown as Partial<ChatRecord>;
+		const later = await run(bankTools(host(saved, dir), testBank, context), BANK_QUESTIONS, {});
+		assert.doesNotMatch(later.content[0].text, /### Due:/);
+	});
+
 	it("refuses an unknown level", async () => {
 		const result = await run(bankTools(host({ topic: "accounting" as TopicId }), testBank, context), BANK_QUESTIONS, { level: "expert" });
 		assert.equal(result.isError, true);
