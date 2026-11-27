@@ -4,7 +4,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { PLUGIN_ID_PATTERN, parsePluginManifest } from "../core/plugins.ts";
-import { validatePluginSchema } from "../core/plugin-validation.ts";
+import { checkPluginSchema, validatePluginSchema } from "../core/plugin-validation.ts";
+import type { PracticeDeck } from "../core/practice-cards.ts";
 import { createPluginQuestionParameters, preparePluginQuestionType } from "../core/plugin-questions.ts";
 import type { PluginQuestionVariant } from "../core/plugin-questions.ts";
 import type { NativePluginQuestionDefinition } from "../agent/plugin-question-tools.ts";
@@ -81,6 +82,9 @@ export type PluginQuestionResolution =
 export type PluginProblemResolution =
 	| { status: "available"; definition: NativePluginProblemDefinition; signal: AbortSignal; requireActive(): void }
 	| { status: "incompatible" | "unavailable" };
+export type PracticeDeckResolution =
+	| { status: "available"; pluginId: string; deck: PracticeDeck; definition: NativePluginProblemDefinition; requireActive(): void }
+	| { status: "unavailable" };
 export interface PluginAgentContributions { instructions: string[]; tools: AgentTool<any>[]; questionTypes?: PluginQuestionContribution[]; problemTypes?: NativePluginProblemContribution[] }
 interface Activation {
 	controller: AbortController;
@@ -90,6 +94,7 @@ interface Activation {
 	tools: Set<Tools>;
 	questions: Map<string, QuestionDefinition>;
 	problems: Map<string, NativePluginProblemDefinition>;
+	deck?: PracticeDeck;
 	ready: boolean;
 }
 interface Package {
@@ -230,6 +235,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		activation.tools.clear();
 		activation.questions.clear();
 		activation.problems.clear();
+		activation.deck = undefined;
 		activation.controller.abort();
 		const failures: string[] = [];
 		for (const cleanup of activation.cleanups.splice(0).reverse()) {
@@ -318,6 +324,23 @@ export function createPluginHost(deps: PluginHostDependencies) {
 							if (activation.problems.get(registered.id) !== registered) return;
 							activation.problems.delete(registered.id);
 							controller.abort();
+							if (activation.ready && live(pkg, activation)) change();
+						};
+					},
+					registerPracticeDeck(deck) {
+						requireLive();
+						if (!deck || typeof deck.typeId !== "string" || typeof deck.next !== "function" || typeof deck.skip !== "function") throw new Error("A practice deck needs a typeId, next and skip");
+						const definition = activation.problems.get(deck.typeId);
+						if (!definition) throw new Error(`A practice deck's problem type must be registered first: ${deck.typeId}`);
+						if (!checkPluginSchema(definition.submissionSchema, { answer: "", hints: 0 })) throw new Error(`Problem type ${deck.typeId} must take card submissions ({ answer, hints })`);
+						const holder = [...packages.values()].find(other => other.activation?.deck && live(other, other.activation));
+						if (holder) throw new Error(`A practice deck is already registered by ${holder.info.id}`);
+						const registered: PracticeDeck = Object.freeze({ typeId: deck.typeId, next: deck.next.bind(deck), skip: deck.skip.bind(deck) });
+						activation.deck = registered;
+						if (activation.ready) change();
+						return () => {
+							if (activation.deck !== registered) return;
+							activation.deck = undefined;
 							if (activation.ready && live(pkg, activation)) change();
 						};
 					},
@@ -501,6 +524,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 				}
 				const problemTypes: NativePluginProblemContribution[] = [];
 				if (turn.agent === "practice") for (const definition of problems) {
+					if (activation.deck?.typeId === definition.id) continue; // Posed only by code.
 					const tool = definition.tool;
 					if (names.has(tool.toolName) || packageNames.has(tool.toolName)) throw new Error(`Plugin tool name collision: ${tool.toolName}`);
 					validatePluginSchema(createPluginProblemParameters(definition));
@@ -566,6 +590,22 @@ export function createPluginHost(deps: PluginHostDependencies) {
 				requireActive() {
 					if (!live(pkg, activation) || activation.problems.get(typeId) !== definition) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`);
 				} };
+		},
+		/** The registered deck, with its problem type, while both are live. */
+		resolvePracticeDeck(): PracticeDeckResolution {
+			assertOpen();
+			if (!initialized) return { status: "unavailable" };
+			for (const pkg of packages.values()) {
+				const activation = pkg.activation, deck = activation?.deck;
+				if (!activation || !deck || !pkg.info.enabled || !activation.ready || !live(pkg, activation)) continue;
+				const definition = activation.problems.get(deck.typeId);
+				if (!definition) continue;
+				return { status: "available", pluginId: pkg.info.id, deck, definition,
+					requireActive() {
+						if (!live(pkg, activation) || activation.deck !== deck || activation.problems.get(deck.typeId) !== definition) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`);
+					} };
+			}
+			return { status: "unavailable" };
 		},
 		conflicts(): { id: string; error: string }[] { assertOpen(); return conflicts.map(value => ({ ...value })); },
 		list(): PluginInfo[] {

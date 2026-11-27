@@ -41,6 +41,9 @@ export interface PracticeToolContext {
 	 *  Each absent context (tests) = absent from the registry. */
 	graph?: GraphToolContext;
 	jobs?: JobToolContext;
+	/** A card session (D2): code poses and concludes every card, so the
+	 *  Practitioner gets no problem or conclude tool, only plugin tools. */
+	cards?: boolean;
 }
 
 /** TURN-SCOPED GATE STATE (the BKT incident, 2026-10-05): the gates used
@@ -201,8 +204,7 @@ export function practiceTools(ctx: PracticeToolContext, gate: PracticeGate = cre
 	// keep their own (target-normalizing) prepareArguments as the composed
 	// inner pass; the double heal is idempotent by construction.
 	return healToolRecord({
-		problem: problemTool(gate, ctx.graphNodes),
-		conclude: concludeTool(gate),
+		...(ctx.cards ? {} : { problem: problemTool(gate, ctx.graphNodes), conclude: concludeTool(gate) }),
 		...(jobs?.research ? { research: jobs.research } : {}),
 		...(ctx.graph ? proberGraphTools(ctx.graph) : {}),
 	});

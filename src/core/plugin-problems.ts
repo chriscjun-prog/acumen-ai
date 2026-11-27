@@ -158,6 +158,14 @@ export function validatePluginProblemInput(definition: PluginProblemTypeDefiniti
     return errors.length ? { ok: false, problems: errors } : { ok: true, value: input };
   } catch { return failed("Problem must be finite JSON satisfying its input contract."); }
 }
+/** The contract a pose of `definition` saves on its acknowledgment, for an accepted input. */
+export function newPluginProblemSnapshot(pluginId: string, definition: PluginProblemTypeDefinition | NativePluginProblemDefinition, input: PluginProblemInput, problemId: string): PluginProblemSnapshot {
+  return freezePluginQuestionValue({
+    protocolVersion: 1, problemId, pluginId, typeId: definition.id, label: definition.label,
+    contractVersion: definition.contractVersion, input, problemSchema: definition.problemSchema, submissionSchema: definition.submissionSchema,
+    requiresSubmissionRefinement: !!definition.validateSubmission, requiresProcessing: !!definition.processSubmission,
+  });
+}
 const snapshots = new ImmutableReadCache<PluginProblemSnapshot | null>();
 export function readPluginProblemSnapshot(value: unknown): PluginProblemSnapshot | null {
   const saved = snapshots.read(value, undefined, () => readProblemSnapshot(value));

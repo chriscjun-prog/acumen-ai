@@ -18,6 +18,8 @@ import type { PluginQuestionRenderer, PluginQuestionTypeDefinition } from "./plu
 export type * from "./plugin-questions.ts";
 import type { PluginProblemTypeDefinition, PluginProblemRenderer } from "./plugin-problems.ts";
 export type * from "./plugin-problems.ts";
+import type { PracticeDeck } from "./practice-cards.ts";
+export type * from "./practice-cards.ts";
 import type { PluginSubmissionInterceptor } from "./plugin-submissions.ts";
 export type * from "./plugin-submissions.ts";
 
@@ -181,6 +183,12 @@ export interface PluginBackendContext {
 	 * lifecycle. Invalid/duplicate definitions throw; returned unregister removes
 	 * availability and aborts this definition's scope, not saved history. */
 	registerProblemType<Q extends TSchema, S extends TSchema>(definition: PluginProblemTypeDefinition<Q, S>): () => void;
+	/** Register this plugin's deck of cards for Practice: with it, a new Practice session
+	 * opens on the deck's first card, and Next and Skip pose each card after it from code,
+	 * with no model call. The deck's problem type must be registered first and is never
+	 * offered to the model. One deck per host; a second registration throws. Returns
+	 * unregister, after which Practice sessions start as model-posed problems again. */
+	registerPracticeDeck(deck: PracticeDeck): () => void;
 	/** Register a named operation for this plugin's frontend call bridge. Inputs and
 	 * results must be JSON-compatible; validate input in the handler, and refuse bad
 	 * input by throwing an Error whose `status` is 400, which answers 400 with its

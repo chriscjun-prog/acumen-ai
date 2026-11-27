@@ -1,6 +1,6 @@
 import { chainsForSelection, findTopic, formatChainLine } from "@/src/core";
 import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
-import { compactionInFlight, createChat, isTurnRunning, listChats, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
+import { compactionInFlight, createChat, getCardHost, isTurnRunning, listChats, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
 
 /** The session picker's list: record-derived summaries (phase, pending
@@ -68,6 +68,13 @@ export async function POST(req: Request) {
 			formatChainLine(c, Object.fromEntries(byId)),
 		);
 		stores.chatStore.saveMessages(chat.id, [newGraphContextMessage(picks, chainLines, kind)]);
+	}
+	// Practice as cards (D2): with a deck, a Practice session opens on its
+	// first card, posed by code. With none, or with no card for this
+	// session, the Practitioner poses problems as before.
+	if (kind === "practice" && picks.length === 0) {
+		try { startCardSession(await getCardHost(), chat.id); }
+		catch (error) { console.error(`[chat ${chat.id}] could not pose the first card:`, error); }
 	}
 	return Response.json({ id: chat.id, title: chat.title });
 }

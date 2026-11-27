@@ -73,3 +73,22 @@ test("bad plugin authoring or graph targets never claim the shared problem gate"
   const prepared = tool.prepareArguments!({ ...input, target: ["Node"] });
   assert.deepEqual((prepared as { target: string[] }).target, ["n"]);
 });
+
+test("a practice deck owns a registered card type, is never offered to the model, and is one per host", async t => {
+  const { host, ctx } = await fixture(t);
+  const card = { ...definition(), id: "card", tool: { toolName: "pose_card", description: "Posed by code" }, submissionSchema: Type.Object({ answer: Type.String(), hints: Type.Integer() }) };
+  const deck = { typeId: "card", next: () => null, skip() {} };
+  assert.throws(() => ctx.registerPracticeDeck(deck), /registered first/);
+  ctx.registerProblemType(definition());
+  assert.throws(() => ctx.registerPracticeDeck({ ...deck, typeId: "code" }), /card submissions/);
+  assert.equal(host.resolvePracticeDeck().status, "unavailable");
+  ctx.registerProblemType(card);
+  const off = ctx.registerPracticeDeck(deck);
+  assert.throws(() => ctx.registerPracticeDeck(deck), /already registered by example/);
+  const resolved = host.resolvePracticeDeck();
+  assert.equal(resolved.status === "available" && resolved.definition.id, "card");
+  assert.deepEqual(host.agentContributions({ chatId: "chat", agent: "practice" }, ["problem", "conclude"]).problemTypes?.map(p => p.definition.id), ["code"]);
+  off();
+  assert.equal(host.resolvePracticeDeck().status, "unavailable");
+  assert.deepEqual(host.agentContributions({ chatId: "chat", agent: "practice" }, ["problem", "conclude"]).problemTypes?.map(p => p.definition.id), ["code", "card"]);
+});

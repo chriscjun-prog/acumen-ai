@@ -278,6 +278,17 @@ export const END_SESSION_TEXT =
 
 export const SESSION_ENDED_TEXT = "This session has ended.";
 
+/** The card-session marker's model-facing text: the first message of a
+ *  Practice session whose problems are cards that code poses. */
+export const CARD_SESSION_TEXT =
+	"[Session context] — this Practice session is a deck of cards. Code poses each card, and the learner moves on to the next one themselves. You grade each answer.";
+
+/** A code-posed card's acknowledgment, as the model reads it. */
+export const CARD_POSED_TEXT = "Card posed by code — the learner's answer arrives as a labeled submission.";
+
+/** A card's code-made conclusion, as the model reads it. */
+export const CARD_DONE_TEXT = "Card done — the learner moved on. Code poses the next card; never pose or conclude one yourself.";
+
 /** The compaction marker's model-facing header (owner round 14,
  *  2026-10-05). The marker's content is this header + the summary — the
  *  single text the provider sees in place of the dropped span. Wording

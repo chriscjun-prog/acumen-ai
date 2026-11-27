@@ -1,11 +1,11 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { randomUUID } from "node:crypto";
-import { createPluginProblemParameters, validatePluginProblemInput, readPluginProblemSnapshot,
-  type NativePluginProblemDefinition, type PluginProblemSnapshot } from "../core/plugin-problems.ts";
-import { freezePluginQuestionValue } from "../core/plugin-questions.ts";
+import { createPluginProblemParameters, newPluginProblemSnapshot, validatePluginProblemInput, readPluginProblemSnapshot,
+  type NativePluginProblemDefinition } from "../core/plugin-problems.ts";
 import { resolveTargetId } from "../core/chains.ts";
 import { admitPracticeProblem, type PracticeGate, type PracticeToolContext } from "./tools/practice.ts";
 import { healEncodedArguments } from "./tools/heal.ts";
+import { readPracticeCardFlip } from "../core/practice-cards.ts";
 import { invalidInputResult, problemResult } from "./tool-execute.ts";
 
 export interface NativePluginProblemContribution {
@@ -34,12 +34,7 @@ export function pluginProblemTools(contributions: readonly NativePluginProblemCo
         if (signal?.aborted || contribution.signal.aborted) throw new Error("Operation aborted");
         const accepted = validatePluginProblemInput(definition, { chatId, input });
         if (!accepted.ok) return invalidInputResult(definition.tool.toolName, accepted.problems);
-        const pluginProblem: PluginProblemSnapshot = freezePluginQuestionValue({
-          protocolVersion: 1, problemId: randomUUID(), pluginId, typeId: definition.id, label: definition.label,
-          contractVersion: definition.contractVersion, input: accepted.value,
-          problemSchema: definition.problemSchema, submissionSchema: definition.submissionSchema,
-          requiresSubmissionRefinement: !!definition.validateSubmission, requiresProcessing: !!definition.processSubmission,
-        });
+        const pluginProblem = newPluginProblemSnapshot(pluginId, definition, accepted.value, randomUUID());
         contribution.requireActive();
         const refused = admitPracticeProblem(gate, accepted.value, graphNodes, definition.tool.toolName);
         return refused ?? { ...problemResult(), details: { pluginProblem } };
@@ -51,4 +46,9 @@ export function pluginProblemTools(contributions: readonly NativePluginProblemCo
 export function isPluginProblemPoseAcknowledgment(value: unknown): boolean {
   const result = value as { isError?: boolean; details?: { pluginProblem?: unknown } } | undefined;
   return !!result && !result.isError && !!readPluginProblemSnapshot(result.details?.pluginProblem);
+}
+/** A card's flip ends its grading turn: the learner answers again or moves on. */
+export function isCardFlip(value: unknown): boolean {
+  const result = value as { isError?: boolean; details?: { cardFlip?: unknown } } | undefined;
+  return !!result && !result.isError && !!readPracticeCardFlip(result.details?.cardFlip);
 }
