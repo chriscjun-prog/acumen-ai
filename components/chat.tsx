@@ -1312,9 +1312,18 @@ export function Chat({
 			// transient blip: stats stay on the last known figures
 		}
 	}, [readRecord]);
+	// Browser Back and Forward restore this page from the payload of the
+	// session's last fresh visit, so the seed can be older than the record.
 	useEffect(() => {
-		void syncTurns();
-	}, [syncTurns]);
+		void (async () => {
+			const record = await readRecord().catch(() => undefined);
+			if (!record) return;
+			if (Array.isArray(record.turns)) setTurns(record.turns);
+			setPricing(record.pricing);
+			if (record.endedAt) setEndedAt(record.endedAt);
+			if (record.turnInFlight === true) attachToRunningTurn();
+		})();
+	}, [readRecord, attachToRunningTurn]);
 	// After the learner's own turn ends the log has a fresh entry — and the
 	// Post-turn settle (the SLIMMED watch — push-architecture S3,
 	// 2026-10-02): our own stream just ended. Two instant LOCAL actions
