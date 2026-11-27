@@ -93,6 +93,19 @@ describe("the Practice Record", () => {
 		assert.equal(readRecaps(dir).length, 1);
 	});
 
+	it("writes a left-open summary once per reply it covers, and never over End session's Recap", () => {
+		const dir = scratch();
+		const file = path.join(dir, RECORD_FILE);
+		assert.equal(writeRecap(dir, "chat_a", [label("Tax shield", ["cue"])], DAY, "m1").written, true);
+		const once = fs.readFileSync(file, "utf8");
+		assert.equal(writeRecap(dir, "chat_a", [label("Goodwill")], DAY, "m1").written, false);
+		assert.equal(fs.readFileSync(file, "utf8"), once);
+		assert.equal(writeRecap(dir, "chat_a", [label("Goodwill")], DAY, "m2").written, true);
+		assert.equal(writeRecap(dir, "chat_a", [label("Working capital")], DAY).written, true);
+		assert.equal(writeRecap(dir, "chat_a", [label("Arithmetic")], DAY, "m3").written, false);
+		assert.deepEqual(readRecaps(dir).map(r => [r.session, r.entries.map(e => e.name)]), [["chat_a", ["Working capital"]]]);
+	});
+
 	it("schedules from the Idea's earlier sessions, so solid twice in a row retires it", () => {
 		const dir = scratch();
 		writeRecap(dir, "chat_1", [label("Tax shield", ["execution"])], DAY);
