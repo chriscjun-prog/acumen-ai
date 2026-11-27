@@ -51,7 +51,7 @@ function harness(reply: (request: Request) => unknown = () => recapReply(taxShie
 		endSession: (id: string) => { sessions.get(id)!.endedAt ??= "2026-11-26T21:30:00.000Z"; },
 		learning: {
 			getSession: (id: string) => sessions.get(id) ?? null,
-			listSessions: () => [...sessions.values()].map(s => ({ id: s.id, kind: s.kind === "practice" ? "practice" : "teach", endedAt: s.endedAt, busy: s.busy === true, messageCount: (s.messages as unknown[]).length })),
+			listSessions: () => [...sessions.values()].map(s => ({ id: s.id, kind: s.kind === "practice" ? "practice" : "teach", updatedAt: s.updatedAt ?? "2026-11-26T21:00:00.000Z", endedAt: s.endedAt, busy: s.busy === true, messageCount: (s.messages as unknown[]).length })),
 			graph: () => ({ propositions: [{ id: "n_tax", name: "D&A tax shield" }] }),
 		},
 		inference: { complete: async (request: Request) => { calls.push(request); return reply(request); } },
@@ -121,6 +121,21 @@ describe("the automatic Recap", () => {
 		assert.equal(h.sessions.get("chat_a")!.endedAt, undefined);
 	});
 
+	it("leaves a reply that failed out of the transcript and asks the model of the last completed reply", async () => {
+		const h = harness();
+		const aborted = [
+			{ id: "m7", role: "custom", customType: "practice-thinking", content: "Your thinking:\nnet income falls by 7.50" },
+			{ id: "m8", role: "assistant", provider: "anthropic", model: "claude-x", stopReason: "aborted", content: [
+				{ type: "toolCall", id: "t3", name: "conclude", arguments: { outcome: "solved", verdict: "never executed" } },
+			] },
+		];
+		h.session("chat_a", { messages: [...practiced, ...aborted] });
+		assert.equal(await autoRecap(h.host, "chat_a", live()), "written");
+		const [request] = h.calls;
+		assert.deepEqual(request!.model, { provider: "openrouter", id: "deepseek/flash" });
+		assert.doesNotMatch(request!.context.messages[0]!.content as string, /never executed/);
+	});
+
 	it("shows the model which calls the host rejected", async () => {
 		const h = harness();
 		const rejected = [
@@ -154,6 +169,24 @@ describe("a session left open", () => {
 		assert.deepEqual(h.names(), [["chat_a", ["D&A tax shield"]]]);
 		assert.equal(h.sessions.get("chat_a")!.endedAt, undefined, "the learner can go back and keep working");
 		left.dispose();
+	});
+
+	it("writes the Recaps of several sessions one at a time, the least recently used first", async () => {
+		const answers: Array<(reply: unknown) => void> = [];
+		const h = harness(() => new Promise(resolve => { answers.push(resolve); }));
+		h.session("chat_newer", { messages: answeredMore, updatedAt: "2026-11-26T21:00:00.000Z" });
+		h.session("chat_older", { updatedAt: "2026-11-26T20:00:00.000Z" });
+		const left = createAutoRecap(h.host);
+		left.observe(homeOpened);
+		await until(() => h.calls.length === 1);
+		await W(20);
+		assert.equal(h.calls.length, 1, "one model call at a time");
+		assert.doesNotMatch(h.calls[0]!.context.messages[0]!.content as string, /Right this time/, "the older session goes first");
+		answers[0]!(recapReply([{ proposition: "n_tax", misses: [] }]));
+		await until(() => h.calls.length === 2);
+		answers[1]!(recapReply([{ proposition: "n_tax", misses: ["cue"] }]));
+		await until(() => h.recaps().length === 2);
+		assert.deepEqual(h.recaps().map(r => [r.session, r.entries.map(e => e.outcome)]), [["chat_older", ["solid"]], ["chat_newer", ["missed"]]], "the newest practice is the latest entry for the Idea");
 	});
 
 	it("writes nothing on a later Home open when nothing more was answered", async () => {
