@@ -3,7 +3,7 @@ import * as z from "zod";
 import "./zod-messages.ts";
 import { createAutoRecap } from "./auto-recap.ts";
 import { EMPTY_BANK, loadBank } from "./bank.ts";
-import { cardDeck, cardProblemType, deckInput, isCardSession, type CardDeckHost, type DeckContent, type DeckReader } from "./cards.ts";
+import { cardDeck, cardProblemType, deckInput, isCardSession, taughtCache, type CardDeckHost, type DeckContent, type DeckReader } from "./cards.ts";
 import { EMPTY_CURRICULUM, loadCurriculum, type SubtopicId } from "./curriculum.ts";
 import { nextCard, type NextCard } from "./deck.ts";
 import { CARD_INSTRUCTIONS, gradeCardTool } from "./grade-card.ts";
@@ -17,7 +17,9 @@ export const DECK_NEXT = "deck-next";
 export const activate: PluginBackendModule["activate"] = ctx => {
 	const content = readContent(process.env.LH_CONTENT_DIR);
 	const record = openRecord(ctx.dataDirectory);
-	const deck: CardDeckHost = { record, learning: ctx.learning };
+	const taught = taughtCache(ctx.learning);
+	ctx.events.on(event => taught.observe(event));
+	const deck: CardDeckHost = { record, learning: ctx.learning, taught: taught.read };
 	ctx.registerInstructions({ agents: ["prober"], text: OFF_TOPIC_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["prober"], create: ({ chatId }) => [topicSwitchTool(ctx.learning, chatId)] });
 	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS });
@@ -25,7 +27,9 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	if (content.bank.items.length) {
 		ctx.registerProblemType(cardProblemType);
 		ctx.registerPracticeDeck(cardDeck(deck, content));
-		setTimeout(() => { try { record.read(); } catch (error) { console.warn("[ib] Practice Record:", error); } }, 0).unref();
+		setTimeout(() => {
+			try { record.read(); taught.read(); } catch (error) { console.warn("[ib] The deck could not read ahead:", error); }
+		}, 0).unref();
 		ctx.registerInstructions({ agents: ["practice"], text: CARD_INSTRUCTIONS });
 		const grading = { record, learning: ctx.learning, pluginId: ctx.manifest.id };
 		ctx.registerTools({ agents: ["practice"], create: context => {

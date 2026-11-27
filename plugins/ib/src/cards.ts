@@ -73,11 +73,40 @@ export function cardTag({ card, reason }: NextCard, scope: DeckScope, today: Iso
 
 export interface DeckReader {
 	record: RecordStore;
-	learning: Pick<PluginLearningData, "graph" | "listSessions">;
+	/** Each Idea a Learn session taught, with the last day one did. */
+	taught(): ReadonlyMap<IdeaId, IsoDate>;
 	now?: () => Date;
 }
 export interface CardDeckHost extends DeckReader {
-	learning: Pick<PluginLearningData, "getSession" | "graph" | "listSessions">;
+	learning: Pick<PluginLearningData, "getSession">;
+}
+
+type Learning = Pick<PluginLearningData, "graph" | "listSessions" | "getSession">;
+type DeckEvent = { readonly type: string; readonly chatId?: string };
+const GRAPH_EVENTS = new Set(["activity-changed", "sources-changed", "chats-changed"]);
+
+/**
+ * The Ideas Learn taught, read again only after an event that can change
+ * them. Reading them parses every session that taught one, which takes
+ * seconds at a year of sessions, so Next must not. A Practice turn or card
+ * move changes nothing they read.
+ */
+export function taughtCache(learning: Learning) {
+	let taught: ReadonlyMap<IdeaId, IsoDate> | null = null;
+	return {
+		read(): ReadonlyMap<IdeaId, IsoDate> {
+			if (taught) return taught;
+			const learnDays = new Map(learning.listSessions().filter(s => s.kind === "teach").map(s => [s.id, localIsoDate(new Date(s.updatedAt))]));
+			return taught = taughtIdeas(learning.graph().propositions, learnDays);
+		},
+		observe(event: DeckEvent): void {
+			if (!taught) return;
+			if (event.type === "turn-settled" || event.type === "record-changed") {
+				if (event.chatId && learning.getSession(event.chatId)?.kind === "practice") return;
+			} else if (!GRAPH_EVENTS.has(event.type)) return;
+			taught = null;
+		},
+	};
 }
 
 export function sessionScope(session: Pick<ChatRecord, "topic">): DeckScope {
@@ -88,13 +117,12 @@ export interface DeckContent { readonly curriculum: Curriculum; readonly bank: B
 
 export function deckInput(host: DeckReader, { curriculum, bank }: DeckContent, session: string, scope: DeckScope): DeckInput {
 	const record = host.record.read();
-	const learnDays = new Map(host.learning.listSessions().filter(s => s.kind === "teach").map(s => [s.id, localIsoDate(new Date(s.updatedAt))]));
 	return {
 		scope, session, curriculum,
 		cards: deckCards(bank.items, record.cards),
 		answers: record.answers,
 		levels: TOPICS.levels.map(level => level.id),
-		taught: taughtIdeas(host.learning.graph().propositions, learnDays),
+		taught: host.taught(),
 		today: localIsoDate(host.now?.() ?? new Date()),
 	};
 }

@@ -41,7 +41,7 @@ function fixture() {
 	let chat = session([]);
 	const host: CardDeckHost = {
 		record, now,
-		learning: { getSession: () => chat, graph: () => ({ propositions: [{ id: "n_tax", name: "Tax shield", provenance: [] }] }) as never, listSessions: () => [] },
+		learning: { getSession: () => chat }, taught: () => new Map(),
 	};
 	const deck = cardDeck(host, { curriculum, bank });
 	const pose = () => {
