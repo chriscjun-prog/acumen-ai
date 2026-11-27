@@ -82,14 +82,15 @@ export function ideaStates(answers: readonly AnswerRow[]): IdeaStates {
 	const tracks = new Map<IdeaId, Track>();
 	for (const row of answers) {
 		if (row.result === "skipped") continue;
+		const cause = row.result === "missed" || row.result === "hinted" ? row : null;
 		const missed = missedOn(row);
 		for (const idea of row.ideas) {
 			let track = tracks.get(idea);
 			if (!track) tracks.set(idea, track = { cause: null, run: 0, runDay: null, clean: 0, misses: 0, cleanDays: 0, lastCleanDay: null, lastDay: row.day });
 			track.lastDay = row.day;
-			if (missed.includes(idea)) {
+			if (cause && missed.includes(idea)) {
 				track.misses++;
-				track.cause = row as MissRow;
+				track.cause = cause;
 				track.run = 0;
 				track.runDay = null;
 			} else if (row.result === "right") {
@@ -199,11 +200,11 @@ function compare(a: readonly number[], b: readonly number[]): number {
 	return 0;
 }
 
-function bestIdea(card: DeckCard, picks: ReadonlyMap<IdeaId, Picked>, passOver?: (idea: IdeaId) => boolean): Picked | null {
-	let found: Picked | null = null;
+function bestIdea<P extends Picked>(card: DeckCard, picks: ReadonlyMap<IdeaId, P>, passOver?: (pick: P) => boolean): P | null {
+	let found: P | null = null;
 	for (const idea of card.ideas) {
 		const pick = picks.get(idea);
-		if (pick && !passOver?.(idea) && (!found || compare(pick.rank, found.rank) < 0)) found = pick;
+		if (pick && !passOver?.(pick) && (!found || compare(pick.rank, found.rank) < 0)) found = pick;
 	}
 	return found;
 }
@@ -229,12 +230,13 @@ export function nextCard(input: DeckInput): NextCard | null {
 	const sameIdea = (card: DeckCard) => previous !== undefined && card.ideas.some(idea => previous.ideas.includes(idea));
 	const fresh = cards.filter(card => !facts.get(card.id)?.inSession && !sameIdea(card));
 
-	const due = new Map<IdeaId, Picked & { readonly cause: ReturnCause }>(), carriers = new Map<IdeaId, number>();
+	const due = new Map<IdeaId, Picked & { readonly cause: ReturnCause; carriers: number }>();
 	for (const card of fresh) for (const idea of card.ideas) {
 		const state = states.get(idea);
 		if (state?.kind !== "returning" || state.dueFrom > today) continue;
-		if (!due.has(idea)) due.set(idea, { reason: { group: "due", idea, cause: state.cause }, rank: [dayKey(state.dueFrom), dayKey(state.cause.day)], cause: state.cause });
-		carriers.set(idea, (carriers.get(idea) ?? 0) + 1);
+		const pick = due.get(idea);
+		if (pick) pick.carriers++;
+		else due.set(idea, { reason: { group: "due", idea, cause: state.cause }, rank: [dayKey(state.dueFrom), dayKey(state.cause.day)], cause: state.cause, carriers: 1 });
 	}
 	const taught = new Map<IdeaId, Picked>();
 	for (const [idea, day] of input.taught) {
@@ -248,7 +250,7 @@ export function nextCard(input: DeckInput): NextCard | null {
 
 	const groups: readonly Group[] = [
 		// A different question on a due Idea when one exists, otherwise the same card.
-		card => bestIdea(card, due, idea => due.get(idea)!.cause.card === card.id && carriers.get(idea)! > 1),
+		card => bestIdea(card, due, pick => pick.cause.card === card.id && pick.carriers > 1),
 		card => {
 			const last = facts.get(card.id)?.last;
 			return last?.result === "skipped" && last.session !== session ? { reason: { group: "skipped", day: last.day }, rank: [dayKey(last.day)] } : null;
