@@ -104,6 +104,13 @@ describe("units", () => {
 		assert.equal(gradeOf(ebitda, "400 bps", "+"), "wrong unit");
 	});
 
+	it("reads a unit after a hyphen or a line break, as the quote matches across one (the second Codex review)", () => {
+		assert.equal(gradeOf(margin, "a 20-bp margin", "+", "20-bp"), "wrong");
+		assert.equal(gradeOf(margin, "20\nbps", "+", "20 bps"), "wrong");
+		assert.equal(gradeOf(answer("Payback (years)", 5, "years"), "a 5-year payback", "+", "5-year"), "right");
+		assert.equal(gradeOf(ebitda, "EBITDA is 400\n2025 was a good year", "+", "EBITDA is 400"), "right");
+	});
+
 	it("reads months as twelfths of a year, and as no other unit", () => {
 		const payback = answer("Payback (years)", 5, "years");
 		assert.equal(gradeOf(payback, "60 months", "+"), "right");
