@@ -70,7 +70,7 @@ export interface SessionRecordReadOptions {
 	tolerateHttpFailure?: boolean;
 }
 export interface PluginQuestionDraft { answer: PluginQuestionAnswerState; thinking: string; readingThinking: string }
-export interface PracticeDraft { thinking: string }
+export interface PracticeDraft { thinking: string; revision: number }
 export interface SessionDrafts {
 	questions: Map<string, QuestionDraft>;
 	pluginQuestions: Map<string, PluginQuestionDraft>;
@@ -547,7 +547,7 @@ export class SessionModel {
 
 	practiceDraft(problemCallId: string): PracticeDraft {
 		let draft = this.practiceDrafts.get(problemCallId);
-		if (!draft) { draft = { thinking: "" }; this.practiceDrafts.set(problemCallId, draft); }
+		if (!draft) { draft = { thinking: "", revision: 0 }; this.practiceDrafts.set(problemCallId, draft); }
 		return draft;
 	}
 

@@ -69,6 +69,8 @@ export interface PracticeDockProps {
 	busy?: boolean;
 }
 
+const shownDocks = new WeakMap<PracticeDraft, (thinking: string) => void>();
+
 export function PracticeDock({ viewReader, problemCallId, input, draft, expanded, onExpand, onSubmit, onPrepareSubmission, customInput, hasPendingInput = false, preparing = false, onEscape, compactionRunning = false, busy = false }: PracticeDockProps) {
 	const controller = useOptionalInteractionLayers();
 	const rootRef = useRef<HTMLElement>(null);
@@ -78,14 +80,24 @@ export function PracticeDock({ viewReader, problemCallId, input, draft, expanded
 	const thinking = customInput ? customInput.thinking : nativeThinking;
 	const setThinking = (value: string) => {
 		if (custom.current) return custom.current.onThinkingChange(value);
-		setNativeThinking(value);
-		if (nativeDraft.current) nativeDraft.current.thinking = value;
+		const shared = nativeDraft.current;
+		if (!shared) return setNativeThinking(value);
+		shared.thinking = value;
+		shownDocks.get(shared)?.(value);
 	};
 	// Ref MIRRORS the field ("nothing gets lost", the question-dock
 	// discipline): a submit resuming after `await finishDictation()` reads
 	// the tail, never a stale closure.
 	const thinkingRef = useRef(thinking); thinkingRef.current = thinking;
 	const editRevision = useRef(0);
+	const revision = () => nativeDraft.current?.revision ?? editRevision.current;
+	const edited = () => { if (nativeDraft.current) nativeDraft.current.revision++; else editRevision.current++; };
+	useLayoutEffect(() => {
+		if (!draft) return;
+		const show = (value: string) => { thinkingRef.current = value; setNativeThinking(value); };
+		shownDocks.set(draft, show);
+		return () => { if (shownDocks.get(draft) === show) shownDocks.delete(draft); };
+	}, [draft]);
 	useLayoutEffect(() => {
 		if (!viewReader) return;
 		const read = () => thinkingRef.current;
@@ -97,7 +109,7 @@ export function PracticeDock({ viewReader, problemCallId, input, draft, expanded
 		useCallback(
 			(t: string) => {
 				const v = joinDictation(thinkingRef.current, t);
-				thinkingRef.current = v; editRevision.current++;
+				thinkingRef.current = v; edited();
 				setThinking(v);
 			},
 			[],
@@ -111,9 +123,9 @@ export function PracticeDock({ viewReader, problemCallId, input, draft, expanded
 		const prepare = customInput?.prepare ?? onPrepareSubmission;
 		if (prepare) {
 			if (customInput ? !customInput.ready : (!thinkingRef.current.trim() && !hasPendingInput)) return;
-			let capturedRevision = editRevision.current;
-			prepare(() => { capturedRevision = editRevision.current; return customInput ? thinkingRef.current : thinkingRef.current.trim(); }, captured => {
-				if (editRevision.current === capturedRevision && (customInput ? thinkingRef.current : thinkingRef.current.trim()) === captured) { thinkingRef.current = ""; setThinking(""); }
+			let capturedRevision = revision();
+			prepare(() => { capturedRevision = revision(); return customInput ? thinkingRef.current : thinkingRef.current.trim(); }, captured => {
+				if (revision() === capturedRevision && (customInput ? thinkingRef.current : thinkingRef.current.trim()) === captured) { thinkingRef.current = ""; setThinking(""); }
 			});
 			return;
 		}
@@ -176,7 +188,7 @@ export function PracticeDock({ viewReader, problemCallId, input, draft, expanded
 				<PathInput
 					value={thinking}
 					onValueChange={(value) => {
-						thinkingRef.current = value; editRevision.current++;
+						thinkingRef.current = value; edited();
 						setThinking(value);
 					}}
 					onKeyDown={(e) => {
