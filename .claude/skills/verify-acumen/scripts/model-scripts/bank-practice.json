@@ -22,7 +22,22 @@
 		},
 		{
 			"content": [
+				{ "type": "toolCall", "name": "check_numeric", "arguments": { "item": "acc-0001", "answers": [{ "label": "Change in net income ($)", "quote": "falls by $10" }] } }
+			]
+		},
+		{
+			"content": [
 				{ "type": "text", "text": "Scripted hint: look again at what the tax line does." }
+			]
+		},
+		{
+			"content": [
+				{ "type": "toolCall", "name": "check_numeric", "arguments": { "item": "acc-0001", "answers": [{ "label": "Change in net income ($)", "quote": "falls by $7.50" }] } }
+			]
+		},
+		{
+			"content": [
+				{ "type": "toolCall", "name": "check_numeric", "arguments": { "item": "acc-0001", "answers": [{ "label": "Change in net income ($)", "quote": "$7.50 lower" }] } }
 			]
 		},
 		{
