@@ -18,7 +18,9 @@ fence renderer (`src/main.ts`).
   section's subtotal: Pre-tax income and Net income; Cash from operations, investing
   and financing; Total assets, Total liabilities and Total equity. No other total
   shows. **Show all lines** shows the rest of the lines. A value under 1e-9 counts as
-  unchanged, and values are rounded to two decimals for display (`src/flow.ts`).
+  unchanged. Values show up to four decimals, which is exact for amounts and tax
+  rates of up to two decimals, so every total adds up from the lines above it
+  (`src/flow.ts`).
 - The Teacher repeats the Scenario so far and adds one event per block, with a check
   after each (DECISIONS guard 5). The Practitioner shows it only as the reveal.
 - A refused Scenario falls back to its raw JSON, under the reason the engine gave.

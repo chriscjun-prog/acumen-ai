@@ -35,8 +35,8 @@ export function shownLines(step: Step, statement: Statement, showAll: boolean): 
 export const balances = (year: Statements): boolean =>
 	!moved(year.balance["total-assets"] - year.balance["total-liabilities-and-equity"]);
 
-const changeFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, signDisplay: "exceptZero" });
-const amountFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const changeFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4, signDisplay: "exceptZero" });
+const amountFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
 const rateFormat = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
 
 export const formatChange = (n: number): string => changeFormat.format(moved(n) ? n : 0);
