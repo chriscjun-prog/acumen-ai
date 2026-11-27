@@ -83,7 +83,6 @@ describe("the IB plugin's off-topic check", () => {
 			registerTools: (c: PluginTools) => { tools.push(c); return () => {}; },
 			handle: () => () => {},
 			events: { on: () => () => {} },
-			beforeStop: () => () => {},
 			cleanup: () => {},
 		} as unknown as PluginBackendContext);
 		const prober = <T extends { agents: string[] }>(list: T[]) => list.filter(c => c.agents.includes("prober"));

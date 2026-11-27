@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
-import { RECORD_FILE, addDays, nextReturn, readRecaps, routeMisses, writeRecap, type IsoDate, type PracticeOutcome, type RecapIdea } from "../plugins/ib/src/practice-record.ts";
+import { RECORD_FILE, addDays, nextReturn, readRecaps, routeMisses, writeLeftOpenRecap, writeRecap, type IsoDate, type PracticeOutcome, type RecapIdea } from "../plugins/ib/src/practice-record.ts";
 import { recapParameters, recapTool, type RecapHost } from "../plugins/ib/src/recap.ts";
 import type { TopicId } from "../plugins/ib/src/topics.ts";
 import { renderRecap } from "../plugins/ib/src/main.ts";
@@ -91,6 +91,19 @@ describe("the Practice Record", () => {
 		assert.deepEqual(again.recap, first.recap);
 		assert.equal(fs.readFileSync(path.join(dir, RECORD_FILE), "utf8"), bytes);
 		assert.equal(readRecaps(dir).length, 1);
+	});
+
+	it("writes a left-open summary once per reply it covers, and never over End session's Recap", () => {
+		const dir = scratch();
+		const file = path.join(dir, RECORD_FILE);
+		assert.equal(writeLeftOpenRecap(dir, "chat_a", [label("Tax shield", ["cue"])], DAY, "m1").written, true);
+		const once = fs.readFileSync(file, "utf8");
+		assert.equal(writeLeftOpenRecap(dir, "chat_a", [label("Goodwill")], DAY, "m1").written, false);
+		assert.equal(fs.readFileSync(file, "utf8"), once);
+		assert.equal(writeLeftOpenRecap(dir, "chat_a", [label("Goodwill")], DAY, "m2").written, true);
+		assert.equal(writeRecap(dir, "chat_a", [label("Working capital")], DAY).written, true);
+		assert.equal(writeLeftOpenRecap(dir, "chat_a", [label("Arithmetic")], DAY, "m3").written, false);
+		assert.deepEqual(readRecaps(dir).map(r => [r.session, r.entries.map(e => e.name)]), [["chat_a", ["Working capital"]]]);
 	});
 
 	it("schedules from the Idea's earlier sessions, so solid twice in a row retires it", () => {

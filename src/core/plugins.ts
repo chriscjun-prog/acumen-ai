@@ -150,11 +150,6 @@ export interface PluginBackendContext {
 	/** End a native session: from now on it refuses learner input and shows that it
 	 * ended. A turn already running finishes. Idempotent; an unknown ID throws. */
 	endSession(chatId: string): void;
-	/** Run task when this server is about to stop on SIGTERM or SIGINT, while this
-	 * activation and its inference are still live. The host runs every task at once
-	 * and waits for them up to its stop deadline, which aborts the task's signal.
-	 * Returns unregister; deactivation also unregisters. */
-	beforeStop(task: (signal: AbortSignal) => void | Promise<void>): () => void;
 	/** Host-authenticated raw model requests, scoped to activation; can incur cost. */
 	inference: PluginInference;
 	/** Persistent plugin conversations, not native data/chats sessions. */

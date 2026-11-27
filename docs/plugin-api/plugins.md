@@ -257,7 +257,6 @@ export interface PluginBackendContext {
     cleanup(dispose: PluginCleanup): void;
     learning: PluginLearningData;
     endSession(chatId: string): void;
-    beforeStop(task: (signal: AbortSignal) => void | Promise<void>): () => void;
     inference: PluginInference;
     agents: PluginAgentService;
     workers: PluginWorkerService;
@@ -285,7 +284,6 @@ export interface PluginBackendContext {
 - [cleanup](#pluginbackendcontext-cleanup)
 - [learning](#pluginbackendcontext-learning)
 - [endSession](#pluginbackendcontext-endsession)
-- [beforeStop](#pluginbackendcontext-beforestop)
 - [inference](#pluginbackendcontext-inference)
 - [agents](#pluginbackendcontext-agents)
 - [workers](#pluginbackendcontext-workers)
@@ -367,23 +365,6 @@ endSession(chatId: string): void;
 | `chatId` | `string` |
 
 **Returns:** `void`.
-
-### PluginBackendContext beforeStop
-
-Run task when this server is about to stop on SIGTERM or SIGINT, while this
-activation and its inference are still live. The host runs every task at once
-and waits for them up to its stop deadline, which aborts the task's signal.
-Returns unregister; deactivation also unregisters.
-
-```ts
-beforeStop(task: (signal: AbortSignal) => void | Promise<void>): () => void;
-```
-
-| Parameter | Type |
-| --- | --- |
-| `task` | `(signal: AbortSignal) => void \| Promise<void>` |
-
-**Returns:** `() => void`.
 
 ### PluginBackendContext inference
 

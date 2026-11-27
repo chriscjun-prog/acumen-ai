@@ -1,4 +1,4 @@
-import { chainsForSelection, findTopic, formatChainLine } from "@/src/core";
+import { chainsForSelection, emit, findTopic, formatChainLine } from "@/src/core";
 import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
 import { compactionInFlight, createChat, isTurnRunning, listChats, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
@@ -69,5 +69,6 @@ export async function POST(req: Request) {
 		);
 		stores.chatStore.saveMessages(chat.id, [newGraphContextMessage(picks, chainLines, kind)]);
 	}
+	emit("chat-created", { chatId: chat.id });
 	return Response.json({ id: chat.id, title: chat.title });
 }
