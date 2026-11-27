@@ -3,7 +3,7 @@
 		{
 			"content": [
 				{ "type": "text", "text": "Scripted Practitioner: drawing from the Question Bank." },
-				{ "type": "toolCall", "name": "bank_questions", "arguments": { "level": "basic" } }
+				{ "type": "toolCall", "name": "bank_questions", "arguments": { "level": "easy" } }
 			]
 		},
 		{
@@ -15,7 +15,7 @@
 						"statement": "Scripted bank problem: depreciation rises by 10 dollars and the tax rate is 25%. By how much does net income change?",
 						"mode": "recall",
 						"modelSolution": "Scripted solution: net income falls by 7.50 dollars, the 10 dollar expense less the 2.50 dollar tax saving.",
-						"target": ["n_465398b5356a"]
+						"target": ["seed-tax-shield"]
 					}
 				}
 			]

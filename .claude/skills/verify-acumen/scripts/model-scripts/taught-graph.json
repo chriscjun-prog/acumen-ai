@@ -21,6 +21,19 @@
 					}
 				}
 			]
+		},
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted: reading the map again after your lesson." },
+				{ "type": "toolCall", "name": "list_sessions", "arguments": {} },
+				{ "type": "toolCall", "name": "list_propositions", "arguments": { "session": "chat_mv27rrra_feff23b6" } },
+				{ "type": "toolCall", "name": "list_propositions", "arguments": { "session": "src_curriculum" } }
+			]
+		},
+		{
+			"content": [
+				{ "type": "text", "text": "Scripted hint: look again at what the tax line does." }
+			]
 		}
 	]
 }

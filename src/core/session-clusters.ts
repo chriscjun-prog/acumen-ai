@@ -51,7 +51,8 @@ export function birthSessionOf(node: Pick<GraphNode, "provenance">): string | nu
 	return node.provenance[0]?.chatId ?? null;
 }
 
-const CURRICULUM_SOURCE_ID = "src_curriculum";
+/** The one source id the Curriculum Graph enters every Knowledge Graph under (ADR 0002). */
+export const CURRICULUM_SOURCE_ID = "src_curriculum";
 
 export function withoutCurriculumProvenance(nodes: readonly GraphNode[]): GraphNode[] {
 	return nodes.map((node) => ({ ...node, provenance: node.provenance.filter((point) => point.chatId !== CURRICULUM_SOURCE_ID) }));

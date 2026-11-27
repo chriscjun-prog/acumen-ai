@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { CURRICULUM_SOURCE, TEACH_CHAT, TAUGHT, UNTAUGHT } from "./seed-curriculum.mjs";
 import { CARDS as DECK_CARDS, answerLine, localDay } from "./seed-deck.mjs";
+import { DUE } from "./seed-bank.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skill = path.resolve(here, "..");
@@ -281,7 +282,7 @@ const features = {
 		const quotes = [2, 3, 5].map((i) => steps[i]?.content[0]?.name === "check_numeric" && steps[i].content[0].arguments.answers[0].quote);
 		t.ok(pose && hint && closing && opener && quotes.every(Boolean), "script has the bank-practice shape");
 		if (!(pose && hint && closing && opener && quotes.every(Boolean))) return;
-		t.ok(/\[ib\] Question Bank: 4 items, 0 rejected/.test(fs.readFileSync(path.join(instance, "server.log"), "utf8")), "server log: the IB plugin loaded the seeded bank");
+		t.ok(/\[ib\] Question Bank: 4 items, 0 rejected/.test(fs.readFileSync(path.join(instance, "server.log"), "utf8")), "server log: the IB plugin loaded the seeded bank, every item tagged with a seeded curriculum Idea");
 		const settled = async (id) => {
 			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
 			await W(800);
@@ -307,9 +308,9 @@ const features = {
 		const draw = results(record, "bank_questions")[0];
 		const drawText = draw?.content?.[0]?.text ?? "";
 		t.ok(record.topic === "accounting" && draw && !draw.isError, "Practice on Accounting ran the scripted bank_questions call");
-		t.ok(JSON.stringify(draw?.details?.drawn) === '["acc-0001","acc-0003"]', `the draw is the due item acc-0001, then acc-0003; the solid Idea's acc-0002 and the advanced acc-0004 are left out (${JSON.stringify(draw?.details?.drawn)})`);
+		t.ok(JSON.stringify(draw?.details?.drawn) === '["acc-0001","acc-0003"]', `the draw is the due item acc-0001, then acc-0003; the solid Idea's acc-0002 and the hard acc-0004 are left out (${JSON.stringify(draw?.details?.drawn)})`);
 		t.ok(drawText.startsWith("Bank questions are starting points, not scripts."), "the tool result opens with the starting-points rule");
-		const due = drawText.indexOf("### Due: Relational model (Information Principle) (proposition n_465398b5356a), missed on");
+		const due = drawText.indexOf(`### Due: ${DUE.name} (proposition ${DUE.id}), missed on`);
 		t.ok(due > drawText.indexOf("## Due returns") && due < drawText.indexOf("## New questions"), "the due return comes first, named from the Practice Record");
 		t.ok(drawText.includes("Model answer: Net income falls by $7.50") && drawText.includes("Numeric answers for the question as written: Change in net income ($) = -7.5"), "the Practitioner's result carries the due item's model answer and numeric answer");
 		t.ok((await text(page, '[data-testid="problem-card"]')).includes(pose.statement), "the problem card shows the posed question");
@@ -736,50 +737,92 @@ const features = {
 
 	async "taught-graph"(ctx, t) {
 		const { page, base, dataDir } = ctx;
-		const scriptFile = path.join(dataDir, "..", "script.json");
+		const instance = path.join(dataDir, "..");
+		const scriptFile = path.join(instance, "script.json"), contentDirFile = path.join(instance, "content-dir");
+		t.ok(fs.existsSync(scriptFile) && fs.existsSync(contentDirFile), "instance was launched with --seed content --script taught-graph.json");
+		if (!fs.existsSync(scriptFile) || !fs.existsSync(contentDirFile)) return;
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const pose = steps[1]?.content.find((b) => b.name === "problem")?.arguments;
+		const hint = steps[3]?.content.find((b) => b.type === "text")?.text;
+		t.ok(steps.length === 4 && pose && hint, "script has the taught-graph shape (map reads, a problem, map reads again, a hint)");
+		if (!(pose && hint)) return;
+		const contentDir = fs.readFileSync(contentDirFile, "utf8").trim();
+		const { ideas } = JSON.parse(fs.readFileSync(path.join(contentDir, "curriculum", "curriculum.json"), "utf8"));
+		const lesson = ideas.slice(0, 3), untaught = ideas.slice(3);
+		const settled = async (id) => {
+			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
+			await W(800);
+		};
+		const listed = (out) => out.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+		const leakedFrom = (outs) => untaught.filter((i) => outs.some((out) => listed(out).includes(i.name))).map((i) => i.name);
+
+		const log = fs.readFileSync(path.join(instance, "server.log"), "utf8");
+		const delivered = log.match(/\[curriculum\] (\d+) Ideas in (.+): (\d+) added to the Knowledge Graph in (\d+) ms/);
+		// A launch whose first `next dev` exits on its upgrade notice starts twice, so the logged start can be the rerun that adds nothing.
+		t.ok(delivered && Number(delivered[1]) === ideas.length && delivered[2] === contentDir && [0, ideas.length].includes(Number(delivered[3])), `server start delivered the content checkout's ${ideas.length} Ideas (${delivered?.[0] ?? "no [curriculum] line"})`);
+		const loaded = log.match(/\[ib\] Question Bank: (\d+) items, (\d+) rejected\. Curriculum and bank loaded in (\d+) ms/);
+		t.ok(loaded && Number(loaded[1]) > 0 && loaded[2] === "0", `the IB plugin loaded the bank with no rejects (${loaded?.[0] ?? "no [ib] Question Bank line"})`);
+		const startMs = Number(delivered?.[4]) + Number(loaded?.[3]);
+		t.ok(startMs < 500, `server start spent ${startMs} ms delivering the curriculum and loading the curriculum and bank (bound 500 ms)`);
 		const sources = JSON.parse(fs.readFileSync(path.join(dataDir, "graph", "sources.json"), "utf8"));
-		t.ok(fs.existsSync(scriptFile) && sources[CURRICULUM_SOURCE], "instance was launched with --seed curriculum --script taught-graph.json");
-		if (!fs.existsSync(scriptFile) || !sources[CURRICULUM_SOURCE]) return;
-		const pose = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps[1]?.content.find((b) => b.name === "problem")?.arguments;
-		t.ok(pose, "script has the taught-graph shape (map reads, then a problem)");
-		if (!pose) return;
+		const ideaIds = new Set(ideas.map((i) => i.id));
+		const nodesFile = path.join(dataDir, "graph", "nodes.jsonl");
+		const ideaLines = fs.readFileSync(nodesFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((n) => ideaIds.has(n.id));
+		t.ok(sources[CURRICULUM_SOURCE] && ideaLines.length === ideas.length && ideaLines.every((n) => n.provenance.length === 1 && n.provenance[0].chatId === CURRICULUM_SOURCE), `nodes.jsonl: exactly one line per Idea, keyed by its Idea id, with ${CURRICULUM_SOURCE} as its only source (${ideaLines.length} lines)`);
 
 		await ctx.goHome();
 		await W(2000);
 		await t.shot("1-graph-with-curriculum");
 		const shown = new Set((await api(base, "/api/graph")).propositions.map((p) => p.id));
-		const seeded = [...UNTAUGHT, ...TAUGHT];
-		t.ok(seeded.every((p) => shown.has(p.id)), `GET /api/graph: the graph view shows all ${seeded.length} curriculum propositions, untaught ones included`);
+		t.ok(ideas.every((i) => shown.has(i.id)), `GET /api/graph: the graph view shows all ${ideas.length} Ideas, untaught ones included`);
 
 		await page.click('[data-testid="topic-practice-accounting"]');
 		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
 		const chatId = new URL(page.url()).pathname.split("/").pop();
 		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, pose.statement);
-		for (let i = 0; i < 60 && (await api(base, `/api/chats/${chatId}`)).turnInFlight; i++) await W(500);
-		await W(800);
+		await settled(chatId);
 		await t.shot("2-practice-after-map-reads");
-		t.ok(!(await text(page)).includes("Scripted model error"), "the script still had its steps (relaunch to replay it)");
+		const reads = () => {
+			const record = JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${chatId}.json`), "utf8"));
+			const results = (name) => record.messages.filter((m) => m.role === "toolResult" && m.toolName === name && !m.isError).map((m) => m.content.map((c) => c.text ?? "").join(""));
+			return { sessions: results("list_sessions"), propositions: results("list_propositions") };
+		};
+		let { sessions, propositions } = reads();
+		t.ok(sessions.length === 1 && propositions.length === 2, "the chat file holds the first three map reads (list_sessions, list_propositions x2)");
+		if (sessions.length !== 1 || propositions.length !== 2) return;
+		t.ok(/^9 session\(s\)/.test(sessions[0]) && !sessions[0].includes(CURRICULUM_SOURCE) && !sessions[0].includes("IB curriculum"), `before any lesson, list_sessions lists only the golden seed's 9 sessions, and the Curriculum Graph is not one (${sessions[0].split("\n")[0]})`);
+		t.ok(propositions[0].startsWith(`No propositions born in session "${TEACH_CHAT}"`) && propositions[1].startsWith(`No propositions born in session "${CURRICULUM_SOURCE}"`), "before any lesson, the teach session and the curriculum list no taught proposition");
+		t.ok(!ideas.some((i) => [...sessions, ...propositions].some((out) => listed(out).includes(i.name))), "before any lesson, no Idea reaches the Practitioner");
 
-		const record = JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${chatId}.json`), "utf8"));
-		const results = (name) => record.messages.filter((m) => m.role === "toolResult" && m.toolName === name && !m.isError).map((m) => m.content.map((c) => c.text ?? "").join(""));
-		const [sessions] = results("list_sessions");
-		const [taught, curriculum] = results("list_propositions");
-		t.ok(sessions && taught && curriculum, "the chat file holds the three map reads (list_sessions, list_propositions x2)");
-		if (!(sessions && taught && curriculum)) return;
-		t.ok(/^10 session\(s\)/.test(sessions), `list_sessions: the golden seed's 9 sessions plus the teach session (${sessions.split("\n")[0]})`);
-		t.ok(!sessions.includes(CURRICULUM_SOURCE) && !sessions.includes("IB curriculum"), "list_sessions: the Curriculum Graph is not a session");
-		t.ok(new RegExp(`\\(chat, ${TAUGHT.length} propositions, .*\\) — id: ${TEACH_CHAT}`).test(sessions), `list_sessions: the teach session lists the ${TAUGHT.length} propositions it touched`);
-		t.ok(taught === `${TAUGHT.length} proposition(s) covered in this session:\n${TAUGHT.map((p) => `- ${p.name}`).join("\n")}`, "list_propositions(teach session): exactly the touched curriculum propositions");
-		t.ok(curriculum.startsWith(`No propositions born in session "${CURRICULUM_SOURCE}"`), "list_propositions(src_curriculum): nothing, the curriculum alone teaches nothing");
-		const leaked = UNTAUGHT.filter((p) => [sessions, taught, curriculum].some((out) => out.includes(p.name)));
-		t.ok(leaked.length === 0, `no untaught curriculum proposition reaches the Practitioner (${leaked.map((p) => p.name).join(", ") || "none"})`);
-		t.ok(record.messages.some((m) => m.role === "toolResult" && m.toolName === "problem" && !m.isError), "the turn went on to pose its problem");
+		const taughtAt = new Date().toISOString();
+		const teachSessionMergeLines = lesson.map((i) => ({ id: i.id, name: i.name, statement: i.statement, aliases: [], createdAt: taughtAt, provenance: [{ chatId: TEACH_CHAT, messageId: "" }] }));
+		fs.appendFileSync(nodesFile, teachSessionMergeLines.map((line) => JSON.stringify(line) + "\n").join(""));
+		await page.click('[data-testid="practice-thinking-field"] [contenteditable]');
+		await page.keyboard.type("net income falls by $10");
+		await W(300);
+		await page.click('[data-testid="practice-send"]');
+		await page.waitForFunction((s) => document.body.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 60000 }, hint);
+		await settled(chatId);
+		await t.shot("3-practice-after-lesson-reads");
+		t.ok(!(await text(page)).includes("Scripted model error"), "the script still had its steps (relaunch to replay it)");
+		({ sessions, propositions } = reads());
+		t.ok(sessions.length === 2 && propositions.length === 4, "the chat file holds the second three map reads");
+		if (sessions.length !== 2 || propositions.length !== 4) return;
+		const [, after] = sessions, [, , taught, curriculum] = propositions;
+		t.ok(/^10 session\(s\)/.test(after) && new RegExp(`\\(chat, ${lesson.length} propositions, .*\\) — id: ${TEACH_CHAT}`).test(after), `after the lesson, list_sessions adds the teach session with the ${lesson.length} Ideas it touched (${after.split("\n")[0]})`);
+		t.ok(taught.startsWith(`${lesson.length} proposition(s) covered in this session:\n`) && isDeepStrictEqual(listed(taught).sort(), lesson.map((i) => i.name).sort()), `list_propositions(teach session): exactly the ${lesson.length} taught Ideas (${listed(taught).join(", ")})`);
+		t.ok(curriculum.startsWith(`No propositions born in session "${CURRICULUM_SOURCE}"`), "list_propositions(src_curriculum): still nothing, the curriculum alone teaches nothing");
+		const leaked = leakedFrom([...sessions, ...propositions]);
+		t.ok(leaked.length === 0, `none of the ${untaught.length} untaught Ideas reaches the Practitioner (${leaked.join(", ") || "none"})`);
+		const shownAfter = new Set((await api(base, "/api/graph")).propositions.map((p) => p.id));
+		t.ok(ideas.every((i) => shownAfter.has(i.id)), "GET /api/graph still shows every Idea");
 
 		await page.$$eval('[data-testid="tool-call-card"] > summary', (summaries) => summaries.forEach((s) => s.click()));
 		await W(800);
-		await t.shot("3-map-reads-expanded");
+		await t.shot("4-map-reads-expanded");
 		const cards = await page.$$eval('[data-testid="tool-call-card"]', (els) => els.map((e) => e.innerText).join("\n"));
-		t.ok(TAUGHT.every((p) => cards.includes(p.name)) && !UNTAUGHT.some((p) => cards.includes(p.name)), "the expanded tool cards show the taught propositions and no untaught one");
+		const cardNames = cards.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+		t.ok(lesson.every((i) => cardNames.includes(i.name)) && !untaught.some((i) => cardNames.includes(i.name)), "the expanded tool cards show the taught Ideas and no untaught one");
 	},
 
 	async topics(ctx, t) {

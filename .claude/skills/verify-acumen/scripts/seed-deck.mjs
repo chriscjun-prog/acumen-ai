@@ -1,19 +1,24 @@
 #!/usr/bin/env node
-// Seed an instance for the deck-next feature: the curriculum seed, a synthetic
-// Accounting bank in <instance>/content (never real bank text), and a Practice
-// Record with a missed card and a skipped card from yesterday.
+// Seed an instance for the deck-next feature: a synthetic four-Idea curriculum
+// and Accounting bank in <instance>/content (never real bank text), the Ideas
+// already delivered into the graph with one taught by the golden teach session,
+// and a Practice Record with a missed card and a skipped card from yesterday.
 //   node .claude/skills/verify-acumen/scripts/seed-deck.mjs <instance dir>
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { TAUGHT, UNTAUGHT, seedCurriculum } from "./seed-curriculum.mjs";
+import { seedCurriculum } from "./seed-curriculum.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const topics = JSON.parse(fs.readFileSync(path.resolve(here, "../../../../content/topics.json"), "utf8"));
 
 export const EARLIER_SESSION = "chat_deck_earlier";
-const [taxShield, accrual, , , freeCashFlow] = UNTAUGHT.map((p) => p.id);
-const workingCapital = TAUGHT[2].id;
+const SUBTOPIC = "accounting.deck-seed";
+const idea = (id, name) => ({ id, subtopic: SUBTOPIC, name, statement: `Seeded statement for ${name}.`, prereqs: [] });
+const UNTAUGHT_IDEAS = [idea("seed-tax-shield", "Depreciation tax shield"), idea("seed-accrual", "Accrual accounting"), idea("seed-free-cash-flow", "Unlevered free cash flow")];
+const TAUGHT_IDEAS = [idea("seed-working-capital", "Working capital")];
+const [taxShield, accrual, freeCashFlow] = UNTAUGHT_IDEAS.map((i) => i.id);
+const workingCapital = TAUGHT_IDEAS[0].id;
 export const CARDS = [
 	{ id: "acc-9004", ideas: [freeCashFlow], role: "unseen" },
 	{ id: "acc-9003", ideas: [workingCapital], role: "taught in Learn, never practiced" },
@@ -44,7 +49,11 @@ const item = (card, level) => ({
 
 export function seedDeck(instance) {
 	const data = path.join(instance, "data");
-	seedCurriculum(data);
+	const ideas = [...UNTAUGHT_IDEAS, ...TAUGHT_IDEAS];
+	seedCurriculum(data, UNTAUGHT_IDEAS.map(({ id, name, statement }) => ({ id, name, statement })), TAUGHT_IDEAS.map(({ id, name, statement }) => ({ id, name, statement })));
+	const curriculum = path.join(instance, "content", "curriculum");
+	fs.mkdirSync(curriculum, { recursive: true });
+	fs.writeFileSync(path.join(curriculum, "curriculum.json"), JSON.stringify({ version: 1, subtopics: [{ id: SUBTOPIC, topic: "accounting", label: "Deck seed" }], ideas }, null, "\t"));
 	const bank = path.join(instance, "content", "bank");
 	fs.mkdirSync(bank, { recursive: true });
 	for (const topic of topics.topics) {

@@ -1,44 +1,36 @@
-# Taught-only graph reads
+# Taught-only graph reads, on the delivered Curriculum Graph
 
-The Prober and the Practitioner read the Knowledge Graph through `list_sessions` and `list_propositions`. Those tools list only taught propositions: ones a student's own session contributed to. A proposition whose only provenance is the Curriculum Graph source (`src_curriculum`) is left out ([ADR 0002](../../../../docs/adr/0002-curriculum-graph-never-counts-as-taught.md)). The graph view on Home still shows every node.
+With `LH_CONTENT_DIR` set, server start writes every Curriculum Graph Idea from the content checkout into the student's Knowledge Graph, as a proposition whose only source is `src_curriculum` and whose ID is the Idea ID (`src/server/curriculum.ts`). The Prober and the Practitioner read the graph through `list_sessions` and `list_propositions`, and those tools list only taught propositions: ones a student's own session contributed to ([ADR 0002](../../../../docs/adr/0002-curriculum-graph-never-counts-as-taught.md)). The graph view on Home still shows every node, so in development it draws every Idea until D5 takes the canvas off Home.
 
 ## Sub-features
 
-- `taught-graph-view`: `GET /api/graph` lists all 9 seeded curriculum propositions, untaught ones included.
-- `taught-graph-reads`: a scripted Practice turn calls `list_sessions`, then `list_propositions` for the teach session and for `src_curriculum`. The chat file holds the real tool results:
-  - `list_sessions` lists 10 sessions (the golden seed's 9 plus the teach session) and no curriculum line.
-  - The teach session lists the 3 curriculum propositions it touched.
-  - `src_curriculum` lists nothing.
-  - None of the 6 untaught curriculum propositions appears in any result.
-  - Expanded, the session's tool cards show the same output on screen.
+- `curriculum-delivered`: the server log shows every Idea in the checkout added at start, the IB plugin loading the bank with no rejects, and the delivery plus the curriculum and bank load under 500 ms. `nodes.jsonl` holds one line per Idea with `src_curriculum` as its only source, and `GET /api/graph` lists every Idea.
+- `taught-graph-reads`: a scripted Practice turn on Accounting calls `list_sessions`, then `list_propositions` for the golden teach session and for `src_curriculum`. Before any lesson, `list_sessions` lists only the golden seed's 9 sessions, both `list_propositions` calls list nothing, and no Idea appears.
+- `taught-after-lesson`: the drive appends the link lines a teach session's merge would write for the curriculum's first three Ideas, then answers the problem. The second scripted turn repeats the reads: `list_sessions` lists 10 sessions, the teach session with those 3 Ideas; the teach session lists exactly their names; `src_curriculum` still lists nothing; no untaught Idea appears in any result or in the expanded tool cards.
 
 ## How to get to it (user POV)
 
-- The student sees no new control. The agents' map reads happen inside a turn. Open `/` and click **Practice** on the Accounting card.
+- The student sees no new control. The agents' map reads happen inside a turn. Open `/` and click **Practice** on the Accounting card, then answer in **Your thinking**.
 
 ## Driving it with scripts/drive.mjs
 
-Preconditions: an instance launched with the curriculum seed and the taught-graph script. `all` skips this feature, so run it by name:
+Preconditions: an instance launched with the content seed and the taught-graph script. `all` skips this feature, so run it by name:
 
 ```bash
-.claude/skills/verify-acumen/scripts/launch.sh --port 3011 --seed curriculum --script .claude/skills/verify-acumen/scripts/model-scripts/taught-graph.json
+LH_CONTENT_DIR="/path/to/content" .claude/skills/verify-acumen/scripts/launch.sh --port 3011 --seed content --script .claude/skills/verify-acumen/scripts/model-scripts/taught-graph.json
 node .claude/skills/verify-acumen/scripts/drive.mjs taught-graph --port 3011
-node .claude/skills/verify-acumen/scripts/drive.mjs graph --port 3011   # the graph view still renders with the curriculum seeded
+node .claude/skills/verify-acumen/scripts/drive.mjs graph --port 3011   # the graph view still renders with the curriculum delivered
 ```
 
-Screenshots: `1-graph-with-curriculum.png` (the "IB curriculum" cluster on the canvas), `2-practice-after-map-reads.png`, `3-map-reads-expanded.png`.
+Screenshots: `1-graph-with-curriculum.png` (the "IB curriculum" cluster on the canvas), `2-practice-after-map-reads.png`, `3-practice-after-lesson-reads.png`, `4-map-reads-expanded.png`.
 
-## The curriculum seed
+## The content seed
 
-`--seed curriculum` copies the golden seed, then runs `scripts/seed-curriculum.mjs` on the scratch copy:
-
-- `graph/sources.json` gains the `src_curriculum` source ("IB curriculum").
-- `graph/nodes.jsonl` gains 9 curriculum create lines, as the content server would deliver them, then 3 link lines from the golden teach session (`chat_mv27rrra_feff23b6`), as its merge would append them.
-
-The script exports the propositions, and `drive.mjs` reads its expected names from them. The golden fixtures are never edited.
+`--seed content` copies the golden seed and serves it with the content checkout in `LH_CONTENT_DIR`, which must hold `curriculum/curriculum.json`. The launcher writes that path to `.run/instances/<port>/content-dir`, and the drive reads its expected Ideas from the same file, so it hard-codes no Idea ID, name or count. The golden fixtures and the content checkout are never edited.
 
 ## Gotchas
 
 - The feature uses up the script. Relaunch before you run it again.
-- The golden teach session contributed no propositions in the golden seed, so on a plain golden seed it is not in `list_sessions`. Here it is, with 3.
-- Main's code fails this feature: there `list_sessions` shows "IB curriculum (file, 9 propositions)" and the teach session lists nothing.
+- The lesson is three link lines appended to the scratch `nodes.jsonl` mid-run, because a link line written before server start would define the node ahead of the curriculum's line. It stands in for a teach session's extraction merge, which needs a real model.
+- The golden teach session contributed no propositions in the golden seed, so before the lesson it is not in `list_sessions`. After it, it is, with 3.
+- Main before CG2 fails this feature: nothing delivers the curriculum, so there is no `[curriculum]` line and no Idea in the graph.

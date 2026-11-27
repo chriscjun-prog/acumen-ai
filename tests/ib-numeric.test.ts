@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { loadBank, type NumericAnswer, type NumericAnswers } from "../plugins/ib/src/bank.ts";
+import { loadCurriculum } from "../plugins/ib/src/curriculum.ts";
 import { gradeQuotes, labelScale, type Grade, type Unclear } from "../plugins/ib/src/numeric.ts";
 
 type Verdict = "right" | "wrong" | "wrong unit" | Unclear;
@@ -510,7 +511,7 @@ const MODEL_ANSWER_NEVER_STATES = [
 ];
 
 describe("the Question Bank", { skip: process.env.LH_CONTENT_DIR ? false : "set LH_CONTENT_DIR to the content checkout" }, () => {
-	const numeric = () => loadBank(process.env.LH_CONTENT_DIR!).items.filter(item => item.numeric !== null);
+	const numeric = () => loadBank(process.env.LH_CONTENT_DIR!, loadCurriculum(process.env.LH_CONTENT_DIR!)).items.filter(item => item.numeric !== null);
 	const values = () => numeric().flatMap(item => item.numeric!);
 
 	it("holds the probed items' numeric answers as the table above has them", () => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start ONE isolated Acumen (learnharness) dev server in browser-only mode.
-#   scripts/launch.sh [--port 3010] [--seed golden|none|curriculum|bank|deck] [--hosted] [--script FILE]
+#   scripts/launch.sh [--port 3010] [--seed golden|none|curriculum|bank|deck|content] [--hosted] [--script FILE]
 # --hosted: start with LH_HOSTED=1 (Acumen hosted mode); drive it with the `hosted` feature.
 # --script FILE: start with LH_SCRIPTED_MODEL (every model call answers from FILE, no key);
 #   drive it with the `practice-scripted` feature. The server refuses it beside --hosted.
@@ -10,8 +10,10 @@
 # --seed curriculum: golden plus a Curriculum Graph source (scripts/seed-curriculum.mjs).
 # --seed bank: golden plus a synthetic Question Bank (LH_CONTENT_DIR), a Practice Record
 #   with a due Idea, and two propositions taught in Accounting (scripts/seed-bank.mjs).
-# --seed deck: curriculum plus a synthetic bank (LH_CONTENT_DIR) and a Practice Record
-#   with a missed and a skipped card (scripts/seed-deck.mjs).
+# --seed deck: golden plus a synthetic curriculum and bank (LH_CONTENT_DIR), its Ideas delivered with one
+#   taught, and a Practice Record with a missed and a skipped card (scripts/seed-deck.mjs).
+# --seed content: golden, served with the content checkout in LH_CONTENT_DIR (which must be set),
+#   so server start loads its Curriculum Graph into the golden graph and the IB plugin loads its bank.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 SEED=golden
@@ -29,7 +31,10 @@ while [ $# -gt 0 ]; do
 	esac
 done
 parse_port "${ARGS[@]+"${ARGS[@]}"}"
-case "$SEED" in golden | none | curriculum | bank | deck) ;; *) echo "error: --seed golden|none|curriculum|bank|deck" >&2; exit 2 ;; esac
+case "$SEED" in golden | none | curriculum | bank | deck | content) ;; *) echo "error: --seed golden|none|curriculum|bank|deck|content" >&2; exit 2 ;; esac
+if [ "$SEED" = content ] && [ ! -f "${LH_CONTENT_DIR:-}/curriculum/curriculum.json" ]; then
+	echo "error: --seed content needs LH_CONTENT_DIR set to a content checkout with curriculum/curriculum.json" >&2; exit 2
+fi
 if [ -n "$SCRIPT" ]; then
 	[ -f "$SCRIPT" ] || { echo "error: --script $SCRIPT: no such file" >&2; exit 2; }
 	SCRIPT="$(cd "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")"
@@ -63,6 +68,7 @@ rm -rf "$RUN"; mkdir -p "$RUN/data" "$SKILL/.run/evidence"
 [ "$SEED" = curriculum ] && node "$SKILL/scripts/seed-curriculum.mjs" "$RUN/data"
 if [ "$SEED" = bank ]; then node "$SKILL/scripts/seed-bank.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
 if [ "$SEED" = deck ]; then node "$SKILL/scripts/seed-deck.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
+[ "$SEED" = content ] && echo "$LH_CONTENT_DIR" >"$RUN/content-dir"
 echo '{}' >"$RUN/auth.json"
 [ -n "$HOSTED" ] && touch "$RUN/hosted"
 # The server reads this copy, and drive.mjs asserts against the same copy.
