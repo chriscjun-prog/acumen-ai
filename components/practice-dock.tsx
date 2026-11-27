@@ -11,6 +11,7 @@ import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { PathInput } from "@/components/path-input";
 import type { PrepareThinkingSubmission } from "./plugin-submission-adapters";
+import type { PracticeDraft } from "./session-core";
 import { cn } from "@/lib/utils";
 
 /**
@@ -40,6 +41,8 @@ export interface PracticeDockProps {
 	/** The pose's arguments — only the statement is the learner's (the
 	 *  mode badge would edge toward announcing the target; dropped). */
 	input: { statement: string };
+	/** The session's draft of the native thinking field, kept while the student is away. */
+	draft?: PracticeDraft;
 	/** Collapse state, owned by the DockOverlay. */
 	expanded: boolean;
 	onExpand: () => void;
@@ -67,13 +70,18 @@ export interface PracticeDockProps {
 	busy?: boolean;
 }
 
-export function PracticeDock({ viewReader, problemCallId, input, expanded, onExpand, onSubmit, onPrepareSubmission, customInput, hasPendingInput = false, preparing = false, onEscape, compactionRunning = false, busy = false }: PracticeDockProps) {
+export function PracticeDock({ viewReader, problemCallId, input, draft, expanded, onExpand, onSubmit, onPrepareSubmission, customInput, hasPendingInput = false, preparing = false, onEscape, compactionRunning = false, busy = false }: PracticeDockProps) {
 	const controller = useOptionalInteractionLayers();
 	const rootRef = useRef<HTMLElement>(null);
-	const [nativeThinking, setNativeThinking] = useState("");
+	const [nativeThinking, setNativeThinking] = useState(draft?.thinking ?? "");
 	const custom = useRef(customInput); custom.current = customInput;
+	const nativeDraft = useRef(draft); nativeDraft.current = draft;
 	const thinking = customInput ? customInput.thinking : nativeThinking;
-	const setThinking = (value: string) => { if (custom.current) custom.current.onThinkingChange(value); else setNativeThinking(value); };
+	const setThinking = (value: string) => {
+		if (custom.current) return custom.current.onThinkingChange(value);
+		setNativeThinking(value);
+		if (nativeDraft.current) nativeDraft.current.thinking = value;
+	};
 	// Ref MIRRORS the field ("nothing gets lost", the question-dock
 	// discipline): a submit resuming after `await finishDictation()` reads
 	// the tail, never a stale closure.

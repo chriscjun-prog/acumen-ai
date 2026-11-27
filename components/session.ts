@@ -16,7 +16,19 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import type { ChatInput, LhMessage, QuestionAnswerData } from "@/src/core";
-import { SessionModel, type SessionState } from "@/components/session-core";
+import { newSessionDrafts, SessionModel, type SessionDrafts, type SessionState } from "@/components/session-core";
+
+const pageDrafts = new WeakMap<Document, Map<string, SessionDrafts>>();
+
+/** One page load keeps each session's half-typed answers while the student is away from it. */
+function pageSessionDrafts(chatId: string): SessionDrafts | undefined {
+	if (typeof document === "undefined") return undefined;
+	let sessions = pageDrafts.get(document);
+	if (!sessions) pageDrafts.set(document, sessions = new Map());
+	let drafts = sessions.get(chatId);
+	if (!drafts) sessions.set(chatId, drafts = newSessionDrafts());
+	return drafts;
+}
 
 export interface UseChatSessionOptions {
 	chatId: string;
@@ -33,7 +45,7 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 	// re-render. The ref pattern keeps it stable across renders.
 	const modelRef = useRef<SessionModel | null>(null);
 	if (modelRef.current === null) {
-		modelRef.current = new SessionModel({ chatId, initialMessages, initialError });
+		modelRef.current = new SessionModel({ chatId, initialMessages, initialError, drafts: pageSessionDrafts(chatId) });
 	}
 	const model = modelRef.current;
 	// The render VERSION — bumped by every model change, so the state memo
@@ -124,6 +136,7 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 	const reconcile = useCallback(() => model.reconcile(), [model]);
 	const readRecord = useCallback((options?: Parameters<SessionModel["readRecord"]>[0]) => model.readRecord(options), [model]);
 	const pluginProblemDraft = useCallback((snapshot: Parameters<SessionModel["pluginProblemDraft"]>[0]) => model.pluginProblemDraft(snapshot), [model]);
+	const practiceDraft = useCallback((problemCallId: string) => model.practiceDraft(problemCallId), [model]);
 	const pluginQuestionDraft = useCallback((snapshot: Parameters<SessionModel["pluginQuestionDraft"]>[0]) => model.pluginQuestionDraft(snapshot), [model]);
 	const dismissPluginQuestion = useCallback((occurrence: Parameters<SessionModel["dismissPluginQuestion"]>[0], questionId?: string) => model.dismissPluginQuestion(occurrence, questionId), [model]);
 	const adoptRecord = useCallback((record: LhMessage[]) => model.adoptRecord(record), [model]);
@@ -141,6 +154,7 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 		pluginQuestionAvailability: state.pluginQuestionAvailability,
 		pluginProblemAvailability: state.pluginProblemAvailability,
 		pluginProblemDraft,
+		practiceDraft,
 		pluginQuestionDraft,
 		dismissPluginQuestion,
 		hasConfirmedConversation: state.hasConfirmedConversation,
