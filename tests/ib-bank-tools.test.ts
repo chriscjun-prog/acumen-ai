@@ -13,7 +13,7 @@ import { loadBank, type Bank, type BankItem, type NumericAnswers } from "../plug
 import { BANK_QUESTIONS, BANK_INSTRUCTIONS, CHECK_NUMERIC, bankTools, type BankHost } from "../plugins/ib/src/bank-tools.ts";
 import { activate } from "../plugins/ib/src/backend.ts";
 import { DRAW_SIZE, drawFromBank, type DrawRequest } from "../plugins/ib/src/draw.ts";
-import { readRecaps, writeRecap, type IdeaId, type IsoDate, type MissClass, type Recap } from "../plugins/ib/src/practice-record.ts";
+import { readRecaps, writeRecap, type IsoDate, type MissClass, type Recap, type RecapIdeaRef } from "../plugins/ib/src/practice-record.ts";
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 
 (globalThis as Record<string, unknown>).React = React;
@@ -35,8 +35,8 @@ function item(id: string, topic: string, level: string, ideas: string[] = [], ex
 const numeric = (id: string, answers: NumericAnswers, ideas: string[] = []): BankItem =>
 	({ ...item(id, "accounting", "basic", ideas), kind: "numeric", numeric: answers }) as BankItem;
 
-const proposition = (id: string): IdeaId => ({ kind: "proposition", id });
-type Session = [at: string, ideas: Array<[IdeaId, string, MissClass[]]>, topic?: string];
+const proposition = (id: string): RecapIdeaRef => ({ kind: "proposition", id });
+type Session = [at: string, ideas: Array<[RecapIdeaRef, string, MissClass[]]>, topic?: string];
 function record(...sessions: Session[]): readonly Recap[] {
 	const dir = scratch();
 	for (const [at, ideas, topic = "accounting"] of sessions) writeRecap(dir, `chat_${at}`, ideas.map(([idea, name, misses]) => ({ idea, name, topic: topic as TopicId, misses })), at as IsoDate);
@@ -317,6 +317,7 @@ describe("plugin activation", () => {
 				endSession() {},
 				registerInstructions(c: { agents: string[]; text: string }) { if (c.agents.includes("practice")) instructions.push(c.text); return () => {}; },
 				registerTools(c: { agents: string[]; create: (context: PluginToolContext) => { name: string }[] }) { if (c.agents.includes("practice")) tools.push(c.create(context).map(t => t.name)); return () => {}; },
+				handle: () => () => {},
 				events: { on: () => () => {} },
 				beforeStop() {},
 				cleanup() {},
