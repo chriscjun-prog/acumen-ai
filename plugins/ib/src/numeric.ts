@@ -29,7 +29,7 @@ interface Written {
 	readonly unit: WrittenUnit | null;
 	/** The multiplier of a written scale word (k, M, bn). */
 	readonly scale: number | null;
-	/** A sign, accounting parentheses, or a word that names the value. */
+	/** An attached sign, accounting parentheses, a direction word in the quote, or a word number such as "no change" fixes the sign. */
 	readonly signed: boolean;
 	/** Written with a decimal point, so a percent may mean it as a fraction. */
 	readonly decimal: boolean;
@@ -44,9 +44,9 @@ interface Written {
  */
 export function normalize(text: string): string {
 	return text.normalize("NFKC")
-		.replace(/[‐-–−﹣－]/g, "-")
-		.replace(/[‘’‛′]/g, "'")
-		.replace(/[“”‟″]/g, "\"")
+		.replace(/[\u2010-\u2013\u2212\uFE63\uFF0D]/g, "-")
+		.replace(/[\u2018\u2019\u201B\u2032]/g, "'")
+		.replace(/[\u201C\u201D\u201F\u2033]/g, "\"")
 		.replace(/\s+/g, run => run.includes("\n") ? "\n" : " ")
 		.trim()
 		.toLowerCase();

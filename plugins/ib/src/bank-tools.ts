@@ -102,7 +102,7 @@ function quotesFor(id: string, numeric: NumericAnswers, raw: unknown): (string |
 }
 
 const UNCLEAR: Readonly<Record<Unclear, (quote: string) => string>> = {
-	"no quote": () => "you gave no quote. If they stated a final answer for it, quote it; otherwise ask for one.",
+	"no quote": () => "You gave no quote. If they stated a final answer for it, quote it; otherwise ask for one.",
 	"not in message": quote => `${quote} is not in their latest message word for word. Copy their exact words.`,
 	cut: quote => `${quote} starts or ends inside a word or number they wrote. Quote the whole number with its sign, unit and scale.`,
 	"no number": quote => `${quote} holds no number.`,
@@ -202,7 +202,7 @@ export function bankTools(host: BankHost, bank: Bank, context: PluginToolContext
 			const right = grades.filter(g => g.status === "right").length;
 			const text = [
 				`Code graded your quotes of the learner's latest message against ${item.id}: ${right} of ${grades.length} right.`,
-				...item.numeric.map((answer, i) => gradeLine(answer, quotes[i]!, grades[i]!)),
+				...item.numeric.map((answer, i) => gradeLine(answer, quotes[i] ?? null, grades[i]!)),
 			].join("\n");
 			return { content: [{ type: "text", text }] as Text, details: { item: item.id, results: item.numeric.map((answer, i) => ({ label: answer.label, ...grades[i]! })) } };
 		},

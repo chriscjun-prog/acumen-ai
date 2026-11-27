@@ -248,7 +248,7 @@ describe("the check_numeric tool", () => {
 			{ label: "Change in net income ($)", status: "unclear", why: "no quote" },
 			{ label: "Net change in cash ($)", status: "wrong", given: 3 },
 		]);
-		assert.match(result.content[0].text, /- Change in net income \(\$\): unclear\. you gave no quote/);
+		assert.match(result.content[0].text, /- Change in net income \(\$\): unclear\. You gave no quote/);
 	});
 
 	it("refuses an unknown or conceptual item, an unknown or repeated label, and a call before the learner answers", async () => {
