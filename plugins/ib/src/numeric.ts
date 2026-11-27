@@ -49,7 +49,7 @@ const SCALES: ReadonlyArray<readonly [RegExp, number]> = [
 const MULTIPLE_AGAINST_NUMBER_UNLESS_A_NUMBER_TOUCHES = String.raw`[x×](?![a-z\d$(])`;
 const SPACED_MULTIPLE_UNLESS_A_NUMBER_FOLLOWS = String.raw`(?:[x×]|times\b)(?![a-z])(?![^\S\n]*[\d$(])`;
 const UNIT_WORD = String.raw`%|pct\b|percent(?:age points?)?\b|per cent\b|bps?\b|basis points?\b|¢|cents?\b|years?\b|yrs?\b|months?\b|mos?\b|dollars?\b`;
-const UNIT = String.raw`${MULTIPLE_AGAINST_NUMBER_UNLESS_A_NUMBER_TOUCHES}|[^\S\n]*(?:${SPACED_MULTIPLE_UNLESS_A_NUMBER_FOLLOWS}|${UNIT_WORD})`;
+const UNIT = String.raw`${MULTIPLE_AGAINST_NUMBER_UNLESS_A_NUMBER_TOUCHES}|[^\S\n]*${SPACED_MULTIPLE_UNLESS_A_NUMBER_FOLLOWS}|(?:[^\S\n]*|-)(?:${UNIT_WORD})`;
 const NUMBER = new RegExp([
 	String.raw`([-+][^\S\n]?)?(\$[^\S\n]*)?(-)?`,
 	String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)`,
@@ -89,7 +89,7 @@ function readNumbers(text: string): Written[] {
 		found.push({
 			size: Number(digits!.replace(/,/g, "")),
 			sign: attached === "-" ? -1 : attached === "+" ? 1 : null,
-			unit: unitOf(unitWord?.trim(), Boolean(dollar) || (bracketed && open[1] !== undefined)),
+			unit: unitOf(unitWord?.replace(/^[\s-]+/, ""), Boolean(dollar) || (bracketed && open[1] !== undefined)),
 			scale: scaleWord ? SCALES.find(([pattern]) => pattern.test(scaleWord))![1] : null,
 			decimal: digits!.includes("."),
 			at: bracketed ? open.index : match.index,

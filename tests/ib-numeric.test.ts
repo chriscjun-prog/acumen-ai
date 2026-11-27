@@ -104,11 +104,11 @@ describe("units", () => {
 		assert.equal(gradeOf(ebitda, "400 bps", "+"), "wrong unit");
 	});
 
-	it("reads a unit after a hyphen or a line break, as the quote matches across one (the second Codex review)", () => {
+	it("reads a unit after a hyphen (the second Codex review), but not across a line break", () => {
 		assert.equal(gradeOf(margin, "a 20-bp margin", "+", "20-bp"), "wrong");
-		assert.equal(gradeOf(margin, "20\nbps", "+", "20 bps"), "wrong");
 		assert.equal(gradeOf(answer("Payback (years)", 5, "years"), "a 5-year payback", "+", "5-year"), "right");
 		assert.equal(gradeOf(ebitda, "EBITDA is 400\n2025 was a good year", "+", "EBITDA is 400"), "right");
+		assert.equal(gradeOf(answer("A enterprise value", 1200), "A EV: $1,200\nB EBITDA: $50", "+", "$1,200"), "right");
 	});
 
 	it("reads months as twelfths of a year, and as no other unit", () => {
@@ -167,11 +167,12 @@ describe("signs", () => {
 		assert.equal(gradeOf(netIncome, "a $7 increase", "+"), "wrong");
 	});
 
-	it("reads the sign in the value's own terms, so a loss the label names is positive", () => {
+	it("grades the bank's own signs: dilution and a change that falls are negative, and a loss the bank lists as a positive size is positive", () => {
+		assert.equal(gradeOf(answer("Dilution", -6.7, "%"), "it's 6.7% dilutive", "-", "6.7% dilutive"), "right");
+		assert.equal(gradeOf(answer("Change in net income", -200), "net income falls by $200", "-"), "right");
 		const impairment = answer("Impairment loss", 250);
 		assert.equal(gradeOf(impairment, "an impairment loss of $250", "+"), "right");
 		assert.equal(gradeOf(impairment, "an impairment loss of $250", "-"), "wrong");
-		assert.equal(gradeOf(answer("Change in net income", -200), "net income falls by $200", "-"), "right");
 	});
 
 	it("takes a minus or a plus against the number as the learner's sign, and is unclear when the Practitioner's disagrees", () => {

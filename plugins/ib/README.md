@@ -52,7 +52,7 @@ With a bank loaded, the Practitioner gets two tools and an instruction block
   due Idea from an earlier draw in the session comes back (`src/draw.ts`).
 - `check_numeric` grades a numeric question in code (`src/numeric.ts`). For each value
   the Practitioner passes a quote of the learner's final answer from their latest
-  message and the sign it reads there, in the value's own terms. Code checks that the
+  message and the sign it reads there, as the bank signs the value. Code checks that the
   quote is there word for word and holds one number, and that a minus or plus against
   it agrees with that sign. It then reads the number's unit and scale and grades it with
   the sign within tolerance: right, wrong, or unclear with the reason. The Practitioner
