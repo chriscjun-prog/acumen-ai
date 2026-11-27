@@ -1488,7 +1488,7 @@ const features = {
 		}
 		const refused = await call({ session, scope: { kind: "topic", topic: "poetry" } });
 		log.push(refused);
-		t.ok(refused.status === 500 && /scope\.topic: unknown topic/.test(refused.body.error ?? ""), `an unknown Topic is refused: ${refused.status} ${refused.body.error}`);
+		t.ok(refused.status === 400 && /scope\.topic: unknown topic/.test(refused.body.error ?? ""), `an unknown Topic is refused as a bad request: ${refused.status} ${refused.body.error}`);
 		const lines = fs.readFileSync(record, "utf8").trimEnd().split("\n");
 		t.ok(lines.length === 6, `practice-record.jsonl holds the 2 seeded rows and the 4 written: ${lines.join(" | ")}`);
 		await page.setContent(`<pre style="font:12px monospace;white-space:pre-wrap">${JSON.stringify(log, null, 2).replace(/</g, "&lt;")}</pre>`);

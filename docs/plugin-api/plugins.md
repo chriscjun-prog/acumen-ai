@@ -493,8 +493,10 @@ registerProblemType<Q extends TSchema, S extends TSchema>(definition: PluginProb
 ### PluginBackendContext handle
 
 Register a named operation for this plugin's frontend call bridge. Inputs and
-results must be JSON-compatible; validate input in the handler. Invalid or
-duplicate names throw. Returns unregister; this is not an arbitrary HTTP API.
+results must be JSON-compatible; validate input in the handler, and refuse bad
+input by throwing an Error whose `status` is 400, which answers 400 with its
+message. Any other throw is a server error. Invalid or duplicate names throw.
+Returns unregister; this is not an arbitrary HTTP API.
 
 ```ts
 handle(name: string, handler: (input: unknown) => unknown | Promise<unknown>): () => void;

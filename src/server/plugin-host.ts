@@ -23,6 +23,10 @@ export class PluginHostError extends Error {
 		Object.defineProperty(this, Symbol.for("learnharness.plugin-host-error"), { value: true });
 	}
 }
+/** A plugin operation's own refusal of its input: an error whose `status` is 400. */
+function isBadRequest(error: unknown): error is { message: string } {
+	return error instanceof Error && (error as { status?: unknown }).status === 400;
+}
 /** Works across Next module instances holding the same process-global host. */
 export function isPluginHostError(error: unknown): error is { status: number; message: string } {
 	if (!error || typeof error !== "object") return false;
@@ -603,7 +607,11 @@ export function createPluginHost(deps: PluginHostDependencies) {
 			if (!operationId.test(operation)) throw new PluginHostError(400, "Invalid plugin operation id");
 			const handler = activation.handlers.get(operation);
 			if (!handler) throw new PluginHostError(404, `Unknown plugin operation: ${operation}`);
-			return handler(input);
+			try { return await handler(input); }
+			catch (error) {
+				if (isBadRequest(error)) throw new PluginHostError(400, error.message);
+				throw error;
+			}
 		},
 		async convertDocument(id: string, request: Request): ReturnType<PluginFrontendContext["documents"]["toMarkdown"]> {
 			assertOpen();

@@ -518,8 +518,10 @@ per-plugin process or forced termination of uncooperative code.
 
 Register JSON-compatible operations with `ctx.handle(name, handler)` and call them
 from the frontend with `await ctx.call(name, input)`. This routes only to that plugin,
-not arbitrary HTTP endpoints. Validate inputs, expose genuine errors, and use atomic
-writes for important plugin-owned state under `ctx.dataDirectory`.
+not arbitrary HTTP endpoints. Validate inputs and refuse bad ones by throwing an `Error`
+whose `status` is 400: the call answers 400 with its message. Any other throw is a
+server error. Expose genuine errors, and use atomic writes for important plugin-owned
+state under `ctx.dataDirectory`.
 
 `ctx.learning` is read-only:
 
