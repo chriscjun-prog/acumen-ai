@@ -1,13 +1,3 @@
-/**
- * The development curriculum loader. Until the content server delivers the
- * Curriculum Graph per account (ROADMAP step 21), the server writes it into
- * the student's Knowledge Graph at start, from the content checkout in
- * LH_CONTENT_DIR. Plugins cannot write the graph, so this is core (ADR 0002).
- *
- * Each Idea becomes one proposition whose only source is the curriculum.
- * An Idea already in the graph is left alone, so a rerun writes nothing and
- * the provenance that marks an Idea as taught survives.
- */
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { GraphNode } from "../core/contracts.ts";
@@ -18,7 +8,6 @@ const CURRICULUM_FILE = path.join("curriculum", "curriculum.json");
 
 type Proposition = Pick<GraphNode, "id" | "name" | "statement">;
 
-// The content repo's Idea ID rule. With no underscore, an Idea ID never collides with a minted `n_` proposition or an `arg_` chain.
 const IDEA_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const blank = (value: unknown) => typeof value !== "string" || !value.trim();
 

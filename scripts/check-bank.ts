@@ -36,9 +36,10 @@ for (let run = 0; run < RUNS; run++) {
 	times.push(performance.now() - started);
 }
 
-// config.ts reads LH_DATA_DIR when it is first imported, so the graph store binds to the scratch dir.
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "check-curriculum-"));
+const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "check-curriculum-")));
 process.env.LH_DATA_DIR = scratch;
+const { PATHS } = await import("../config.ts");
+if (PATHS.data !== scratch) throw new Error(`The graph store would write to ${PATHS.data}, not the scratch dir ${scratch}. Import config.ts only after setting LH_DATA_DIR.`);
 const { graphStore } = await import("../src/store/graph.ts");
 const { deliverCurriculum } = await import("../src/server/curriculum.ts");
 const nodesFile = path.join(scratch, "graph", "nodes.jsonl");

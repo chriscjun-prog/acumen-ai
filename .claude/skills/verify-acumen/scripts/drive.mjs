@@ -774,9 +774,9 @@ const features = {
 		t.ok(propositions[0].startsWith(`No propositions born in session "${TEACH_CHAT}"`) && propositions[1].startsWith(`No propositions born in session "${CURRICULUM_SOURCE}"`), "before any lesson, the teach session and the curriculum list no taught proposition");
 		t.ok(!ideas.some((i) => [...sessions, ...propositions].some((out) => listed(out).includes(i.name))), "before any lesson, no Idea reaches the Practitioner");
 
-		// A teach session that covered the first three Ideas: its merge appends one link line per Idea.
 		const taughtAt = new Date().toISOString();
-		fs.appendFileSync(nodesFile, lesson.map((i) => JSON.stringify({ id: i.id, name: i.name, statement: i.statement, aliases: [], createdAt: taughtAt, provenance: [{ chatId: TEACH_CHAT, messageId: "" }] }) + "\n").join(""));
+		const teachSessionMergeLines = lesson.map((i) => ({ id: i.id, name: i.name, statement: i.statement, aliases: [], createdAt: taughtAt, provenance: [{ chatId: TEACH_CHAT, messageId: "" }] }));
+		fs.appendFileSync(nodesFile, teachSessionMergeLines.map((line) => JSON.stringify(line) + "\n").join(""));
 		await page.click('[data-testid="practice-thinking-field"] [contenteditable]');
 		await page.keyboard.type("net income falls by $10");
 		await W(300);

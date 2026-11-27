@@ -68,7 +68,6 @@ rm -rf "$RUN"; mkdir -p "$RUN/data" "$SKILL/.run/evidence"
 [ "$SEED" = curriculum ] && node "$SKILL/scripts/seed-curriculum.mjs" "$RUN/data"
 if [ "$SEED" = bank ]; then node "$SKILL/scripts/seed-bank.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
 if [ "$SEED" = deck ]; then node "$SKILL/scripts/seed-deck.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
-# drive.mjs reads what the server loaded from the same checkout.
 [ "$SEED" = content ] && echo "$LH_CONTENT_DIR" >"$RUN/content-dir"
 echo '{}' >"$RUN/auth.json"
 [ -n "$HOSTED" ] && touch "$RUN/hosted"
