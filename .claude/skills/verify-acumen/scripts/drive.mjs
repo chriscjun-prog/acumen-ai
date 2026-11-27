@@ -517,7 +517,7 @@ const features = {
 			actions: [...e.querySelectorAll("a, button")].map((b) => b.textContent.trim()),
 		})));
 		t.ok(cards.length === 9 && cards.every((c, i) => c.id === topics[i].id && c.label === topics[i].label), `nine Topic cards in content/topics.json order and labels (${cards.map((c) => c.label).join(", ")})`);
-		t.ok(cards.every((c) => c.actions.join() === "Learn,Practice"), "every Topic card has Learn and Practice");
+		t.ok(cards.every((c) => c.actions.join() === "Learn,Practice,Pick ideas"), "every Topic card has Learn, Practice and Pick ideas");
 		const free = await page.$$eval('[data-testid="free-for-all"] :is(a, button)', (els) => els.map((e) => e.textContent.trim()));
 		t.ok(free.join() === "Practice", `Free for all offers Practice only (${free.join(", ")})`);
 		await page.evaluate(() => document.activeElement?.blur());

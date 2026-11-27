@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
 import { Conversation, ConversationContent, ConversationEmptyState } from "@/components/ai-elements/conversation";
@@ -18,7 +18,7 @@ import { ComposerActions, NodePickerControl } from "@/components/composer-action
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { readDraftGoal } from "@/components/draft-goal";
 import { SessionStarter } from "@/components/start-session";
-import type { ChatSettings, GraphSnapshot, Topic } from "@/src/core";
+import { taughtInTopic, type ChatSettings, type GraphSnapshot, type Topic } from "@/src/core";
 
 export type DraftPick = { id: string; name: string; statement: string };
 
@@ -83,6 +83,7 @@ export function DraftShell({
 	onClearPicks,
 	overlay,
 	topic,
+	pickable,
 }: {
 	busy: boolean;
 	text: string;
@@ -111,6 +112,8 @@ export function DraftShell({
 	 *  Passed as a node so the pick state stays in NewSession. */
 	overlay?: ReactNode;
 	topic?: Topic;
+	/** Pick ideas: how many ideas the Topic's picker lists, once the graph is read. */
+	pickable?: number;
 }) {
 	const controller = useOptionalInteractionLayers();
 	const pathname = usePathname();
@@ -135,6 +138,10 @@ export function DraftShell({
 	// buffer — Enter must reach the finish-first send, not be gated out by
 	// an empty textarea. Nothing said → the send no-ops.
 	const canSend = text.trim().length > 0 || dictation.active || topic !== undefined;
+	const pickIdeas = mode === "practice" && topic !== undefined;
+	const pickerLabel = !pickIdeas ? undefined
+		: picks.length > 0 ? `${picks.length} ${picks.length === 1 ? "idea" : "ideas"} picked`
+		: pickable === 0 ? `No ideas learned in ${topic.label} yet` : "Pick ideas";
 	/* FINISH DICTATION FIRST (owner, 2026-10-01): stop the run, let the
 	 * last finals land through onChange, THEN call the parent's send —
 	 * which reads its REF mirror, so the post-await timing of React's
@@ -180,9 +187,11 @@ export function DraftShell({
 						<Conversation className="h-full min-w-0 flex-1" initial="instant">
 							<ConversationContent className="min-h-full gap-0 p-0">
 								<ConversationEmptyState
-									title={mode === "practice" ? "New practice session" : topic ? `Learn ${topic.label}` : "New session"}
+									title={pickIdeas ? `Practice ${topic.label}` : mode === "practice" ? "New practice session" : topic ? `Learn ${topic.label}` : "New session"}
 									description={
-										mode === "practice"
+										pickIdeas
+											? `Pick ideas you learned in ${topic.label} to narrow the session, or press Enter to start now.`
+											: mode === "practice"
 											? "Pick nodes from your knowledge graph, describe what you want to practice, or bring your own problem."
 											: topic
 												? picks.length > 0
@@ -198,7 +207,7 @@ export function DraftShell({
 							<div className={DOCK}>
 								<ComposerActions
 									picker={(picks.length > 0 || mode === "practice") && (
-										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} />
+										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} label={pickerLabel} disabled={pickIdeas && pickable === 0} />
 									)}
 									setup={setupCta}
 								/>
@@ -245,11 +254,13 @@ export function DraftShell({
 	);
 }
 
-export function NewSession({ initialConfigured, mode = "teach", topic, draft, attached = [] }: {
+export function NewSession({ initialConfigured, mode = "teach", topic, draft, topicSessions, attached = [] }: {
 	initialConfigured: boolean;
 	mode?: "teach" | "practice";
 	topic?: Topic;
 	draft?: string;
+	/** Pick ideas: the Topic's session ids. The picker then lists only the ideas they taught. */
+	topicSessions?: readonly string[];
 	attached?: DraftPick[];
 }) {
 	const router = useRouter();
@@ -284,13 +295,13 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, at
 	};
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
+	const readGraph = useCallback(() => fetch("/api/graph").then((r) => r.json() as Promise<GraphSnapshot>), []);
 	const openPicker = () => {
 		if (snapshot) {
 			setPickerOpen(true);
 			return;
 		}
-		void fetch("/api/graph")
-			.then((r) => r.json() as Promise<GraphSnapshot>)
+		void readGraph()
 			.then((snap) => {
 				setSnapshot(snap);
 				setPickerOpen(true);
@@ -299,6 +310,11 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, at
 				/* an unreachable graph leaves the draft usable — pickless */
 			});
 	};
+	useEffect(() => {
+		if (!topicSessions) return;
+		void readGraph().then(setSnapshot).catch(() => {});
+	}, [topicSessions, readGraph]);
+	const shown = useMemo(() => snapshot && topicSessions ? taughtInTopic(snapshot, new Set(topicSessions)) : snapshot, [snapshot, topicSessions]);
 
 	// First-run gate (model-slots wave, owner 2026-09-20): the send
 	// INTERCEPTS into the setup flow while unconfigured — no defaults for
@@ -341,6 +357,7 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, at
 				mode={mode}
 				topic={topic}
 				picks={picks}
+				pickable={topicSessions && shown ? shown.propositions.length : undefined}
 				onOpenPicker={openPicker}
 				onClearPicks={() => applyPicks([])}
 				overlay={
@@ -350,15 +367,16 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, at
 					// never over the sidebar or the traffic lights.
 					<ChainTableOverlay
 						open={pickerOpen}
-						nodes={snapshot?.propositions ?? []}
-						chains={snapshot?.chains ?? []}
+						nodes={shown?.propositions ?? []}
+						chains={shown?.chains ?? []}
 						sessions={snapshot?.sessions ?? {}}
 						fileSources={snapshot?.fileSources ?? {}}
 						onClose={() => setPickerOpen(false)}
 						selectMode
+						hideEmptySources={topicSessions !== undefined}
 						controlledSelection={new Set(picks.map((p) => p.id))}
 						onSelectionChange={(ids) => {
-							const byId = new Map((snapshot?.propositions ?? []).map((n) => [n.id, n]));
+							const byId = new Map((shown?.propositions ?? []).map((n) => [n.id, n]));
 							const next: DraftPick[] = [];
 							for (const id of ids) {
 								const n = byId.get(id);
