@@ -71,12 +71,16 @@ and a written label, which has no proposition, goes into the goal. Free for all 
 session Topic, so its Learn next is grouped by Topic with one button each.
 
 A Practice session left without End session still gets a Recap (`src/auto-recap.ts`).
-When the learner opens Home (`home-opened`) or starts a session (`chat-created`), the
-plugin finds every Practice session left open: at least one answered turn, not ended,
-no turn running, and not the session just started. For each, one background call to
-the model that ran the session's last turn lists the session's Ideas with no retests,
-and the Recap tool writes them, so End session and the automatic Recap share one
-write-once path. The session ends, but no Recap card is added to the transcript. A
-turn that starts in the session cancels a Recap still being written, and a failed call
-is tried again on the next Home open or session start. There is no idle timer and no
-server stop hook. Learn sessions are never Recapped this way.
+When the learner opens Home (`home-opened`, which Home posts each time it shows, browser
+Back included) or starts a session (`chat-created`), the plugin finds every Practice
+session left open: a completed reply (not one that errored or was aborted), not ended,
+no turn running, and not the session just started. For each, one background call to the
+model that ran the session's last turn lists the session's Ideas with no retests, and
+the Recap is written with the ID of the last completed reply it covers. The session
+stays open, so a learner who only glanced at Home goes back and keeps working. The next
+time they leave it, the Recap is rewritten once if they answered more, and not at all if
+they did not. End session writes the final Recap over it and ends the session; only End
+session ends a Practice session. A turn that starts in the session cancels a Recap still
+being written, and a failed call is tried again on the next Home open or session start.
+There is no idle timer and no server stop hook. Learn sessions are never Recapped this
+way.

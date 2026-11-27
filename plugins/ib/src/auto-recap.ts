@@ -1,8 +1,9 @@
 import type { ChatRecord, PluginBackendContext, PluginModelSpec } from "learnharness-plugin-api";
-import { IDEA_RULES, WRITE_RECAP, recapParameters, recapTool, type RecapHost } from "./recap.ts";
+import { readRecaps } from "./practice-record.ts";
+import { IDEA_RULES, WRITE_RECAP, recapParameters, saveRecap, type RecapHost } from "./recap.ts";
 import { TOPICS } from "./topics.ts";
 
-export const AUTO_RECAP_PROMPT = `You write the Recap for a Practice session the learner left without pressing End session. The session's transcript follows. No retest will happen, so a miss that was not retested stays a miss.
+export const AUTO_RECAP_PROMPT = `You write the Recap for a Practice session the learner left without pressing End session. The session's transcript follows. A miss that was not retested stays a miss.
 
 Call the \`${WRITE_RECAP}\` tool once and write nothing else.
 
@@ -18,9 +19,11 @@ type Message = ChatRecord["messages"][number];
 export function leftOpen(host: AutoRecapHost, except?: string): string[] {
 	return host.learning.listSessions()
 		.filter(s => s.kind === "practice" && !s.endedAt && !s.busy && s.messageCount > 0 && s.id !== except)
-		.map(s => s.id)
-		.filter(id => host.learning.getSession(id)?.messages.some(m => m.role === "assistant"));
+		.map(s => s.id);
 }
+
+const COMPLETED = new Set(["stop", "length", "toolUse"]);
+const completedReply = (message: Message) => message.role === "assistant" && COMPLETED.has(message.stopReason);
 
 export function createAutoRecap(host: AutoRecapHost) {
 	const writing = new Map<string, AbortController>();
@@ -75,28 +78,35 @@ function transcriptOf(session: Pick<ChatRecord, "topic" | "messages">): string {
 
 type Outcome = "written" | "skipped" | "failed";
 
+/**
+ * Write the Recap of a session left open, covering it through its last
+ * completed reply, and leave the session open. Only End session ends it.
+ */
 export async function autoRecap(host: AutoRecapHost, chatId: string, signal: AbortSignal): Promise<Outcome> {
 	const session = host.learning.getSession(chatId);
 	if (session?.kind !== "practice" || session.endedAt) return "skipped";
-	const model = sessionModel(session.messages);
-	let ideas: unknown = { ideas: [] };
-	if (model) {
-		const reply = await host.inference.complete({
-			model, purpose: "background", signal,
-			context: {
-				systemPrompt: AUTO_RECAP_PROMPT,
-				messages: [{ role: "user", content: transcriptOf(session), timestamp: Date.now() }],
-				tools: [{ name: WRITE_RECAP, description: "Write this Practice session's Recap to the Practice Record.", parameters: recapParameters as never }],
-			},
-		});
-		if (signal.aborted) return "skipped";
-		const call = reply.content.find(b => b.type === "toolCall" && b.name === WRITE_RECAP);
-		if (reply.stopReason !== "toolUse" || call?.type !== "toolCall") throw new Error(reply.errorMessage ?? `the model did not call ${WRITE_RECAP}`);
-		ideas = call.arguments;
+	const existing = readRecaps(host.dataDirectory).find(r => r.session === chatId);
+	if (existing && existing.through === undefined) {
+		host.endSession(chatId);
+		return "skipped";
 	}
+	const through = session.messages.findLast(completedReply)?.id;
+	const model = sessionModel(session.messages);
+	if (!through || !model || existing?.through === through) return "skipped";
+	const reply = await host.inference.complete({
+		model, purpose: "background", signal,
+		context: {
+			systemPrompt: AUTO_RECAP_PROMPT,
+			messages: [{ role: "user", content: transcriptOf(session), timestamp: Date.now() }],
+			tools: [{ name: WRITE_RECAP, description: "Write this Practice session's Recap to the Practice Record.", parameters: recapParameters as never }],
+		},
+	});
 	if (signal.aborted) return "skipped";
-	const result = await recapTool(host, { chatId, agent: "practice" }).execute("auto-recap", ideas);
-	if (result.isError) throw new Error(result.content[0].text);
-	console.info(`[ib] auto-Recap for ${chatId}: ${result.content[0].text.split("\n")[0]}`);
+	const call = reply.content.find(b => b.type === "toolCall" && b.name === WRITE_RECAP);
+	if (reply.stopReason !== "toolUse" || call?.type !== "toolCall") throw new Error(reply.errorMessage ?? `the model did not call ${WRITE_RECAP}`);
+	const saved = saveRecap(host, chatId, call.arguments, through);
+	if ("problems" in saved) throw new Error(`The Recap was not written: ${saved.problems.join("; ")}`);
+	if (!saved.written) return "skipped";
+	console.info(`[ib] auto-Recap for ${chatId} written through ${through}. The session stays open.`);
 	return "written";
 }
