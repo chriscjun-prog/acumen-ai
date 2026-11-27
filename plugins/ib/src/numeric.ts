@@ -37,13 +37,17 @@ interface Written {
 	readonly end: number;
 }
 
-/** Characters that mean the same thing for a number, so a quote that copies a message with others still matches it. */
+/**
+ * Map characters that mean the same thing for a number to one form, so a
+ * quote that copies a message with others still matches it. A run of
+ * whitespace becomes one space, or one line break when it holds one.
+ */
 export function normalize(text: string): string {
 	return text.normalize("NFKC")
 		.replace(/[‐-–−﹣－]/g, "-")
 		.replace(/[‘’‛′]/g, "'")
 		.replace(/[“”‟″]/g, "\"")
-		.replace(/\s+/g, " ")
+		.replace(/\s+/g, run => run.includes("\n") ? "\n" : " ")
 		.trim()
 		.toLowerCase();
 }
@@ -54,13 +58,14 @@ const SCALES: ReadonlyArray<readonly [RegExp, number]> = [
 	[/^(?:b|bn|billions?)$/i, 1e9],
 	[/^(?:t|tn|trillions?)$/i, 1e12],
 ];
-const NOT_A_UNIT_IF_A_NUMBER_FOLLOWS = String.raw`(?!\s*[\d$(])`;
+/** An "x" written against the number is a multiple unless a number touches it ("7x100"); a spaced one is a multiple unless a number follows ("7 x 100"). */
+const UNIT = String.raw`[x×](?![a-z\d$(])|[^\S\n]*(?:(?:[x×]|times\b)(?![a-z])(?![^\S\n]*[\d$(])|%|pct\b|percent(?:age points?)?\b|per cent\b|bps?\b|basis points?\b|¢|cents?\b|years?\b|yrs?\b|dollars?\b)`;
 const NUMBER = new RegExp([
-	String.raw`([-+])?(\$\s*)?(-)?`,
+	String.raw`([-+][^\S\n]?)?(\$[^\S\n]*)?(-)?`,
 	String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)`,
-	String.raw`(?:\s*(k|thousands?|mm|mn|m|millions?|bn|b|billions?|tn|t|trillions?)(?![a-z]))?`,
-	String.raw`(?:\s*(%|pct\b|percent(?:age points?)?\b|per cent\b|bps?\b|basis points?\b|¢|cents?\b|x(?![a-z])${NOT_A_UNIT_IF_A_NUMBER_FOLLOWS}|×${NOT_A_UNIT_IF_A_NUMBER_FOLLOWS}|times\b${NOT_A_UNIT_IF_A_NUMBER_FOLLOWS}|years?\b|yrs?\b|dollars?\b))?`,
-].join(""), "gi");
+	String.raw`(?:[^\S\n]*(k|thousands?|mm|mn|m|millions?|bn|b|billions?|tn|t|trillions?)(?![a-z]))?`,
+	String.raw`(${UNIT})?`,
+].join(""), "g");
 const WORD_NUMBERS: ReadonlyArray<readonly [RegExp, number, WrittenUnit | null]> = [
 	[/\b(?:no (?:net )?(?:change|impact|effect)|unchanged|(?:does ?not|doesn't|did ?not|didn't|will ?not|won't) change|(?:stays?|remains?) the same|neither accretive nor dilutive|zero)\b/g, 0, null],
 	[/\bat par\b/g, 100, "%"],
@@ -93,11 +98,13 @@ function readNumbers(text: string): Written[] {
 		const dollarOutside = bracketed && /\$\s*\(\s*$/.test(before);
 		const paren = before.lastIndexOf("(");
 		const magnitude = Number(digits!.replace(/,/g, ""));
+		// "Net income - 35" may be a minus or a dash, so it can confirm a negative answer but never contradicts a positive one.
+		const spaced = sign !== undefined && sign.length > 1;
 		found.push({
-			value: (sign === "-" || innerSign || bracketed) ? -magnitude : magnitude,
-			unit: unitOf(unitWord?.toLowerCase(), Boolean(dollar) || dollarOutside),
+			value: (sign?.startsWith("-") || innerSign || bracketed) ? -magnitude : magnitude,
+			unit: unitOf(unitWord?.trim(), Boolean(dollar) || dollarOutside),
 			scale: scaleWord ? SCALES.find(([pattern]) => pattern.test(scaleWord))![1] : null,
-			signed: Boolean(sign || innerSign || bracketed),
+			signed: Boolean((sign && !spaced) || innerSign || bracketed),
 			decimal: digits!.includes("."),
 			at: !bracketed ? match.index : dollarOutside ? before.lastIndexOf("$", paren) : paren,
 			end: bracketed ? end + close[0].length : end,
@@ -131,12 +138,11 @@ export function labelScale(label: string): number | null {
 
 /**
  * The values `given` can mean for `answer`, in its label's scale, or null when
- * its unit cannot mean it. A written scale converts when the label has one
- * too, and so do full digits. When the label has none, a written scale reads
- * in plain units, or also in millions when no label of the item names a scale
- * (`millions`). A bare decimal for a percent may be a fraction.
+ * its unit cannot mean it. A written scale converts to the label's scale, or
+ * to plain units when the label names none, and so do full digits. A bare
+ * decimal for a percent may be a fraction.
  */
-function readings(given: Written, answer: NumericAnswer, millions: boolean): number[] | null {
+function readings(given: Written, answer: NumericAnswer): number[] | null {
 	let value = given.value;
 	if (given.unit === "bps") {
 		if (answer.unit !== "%") return null;
@@ -150,16 +156,14 @@ function readings(given: Written, answer: NumericAnswer, millions: boolean): num
 		const plain = scale === null ? [value] : [value, value / scale];
 		return answer.unit === "%" && given.unit === null && given.decimal ? [...plain, value * 100] : plain;
 	}
-	if (scale !== null) return [value * given.scale / scale];
-	const absolute = value * given.scale;
-	return millions ? [absolute, absolute / 1e6] : [absolute];
+	return [value * given.scale / (scale ?? 1)];
 }
 
 const within = (value: number, answer: NumericAnswer) =>
 	Math.abs(value - answer.value) <= answer.tolerance + 1e-9 * Math.max(1, Math.abs(answer.value));
 
-function grade(answer: NumericAnswer, millions: boolean, given: Written): Grade {
-	const values = readings(given, answer, millions);
+function grade(answer: NumericAnswer, given: Written): Grade {
+	const values = readings(given, answer);
 	if (!values) return { status: "wrong", given: null };
 	const hit = values.find(value => within(value, answer));
 	if (hit !== undefined) return { status: "right", given: hit };
@@ -170,9 +174,15 @@ function grade(answer: NumericAnswer, millions: boolean, given: Written): Grade 
 
 const cutsWord = (text: string, at: number) => GLUED.test(text[at - 1] ?? "") && GLUED.test(text[at] ?? "");
 
-/** The one number a quote holds, read where the quote sits in the message, with a direction word in the quote applied. */
+const flat = (text: string) => text.replace(/\n/g, " ");
+
+/**
+ * The one number a quote holds, read where the quote sits in the message,
+ * with a direction word in the quote applied. `message` is flattened, so a
+ * quote may copy a line break as a space; `numbers` were read with the lines.
+ */
 function quoted(message: string, numbers: readonly Written[], quote: string): Written | Unclear {
-	const q = normalize(quote);
+	const q = flat(normalize(quote));
 	if (!q) return "no quote";
 	let cut = false;
 	for (let s = message.indexOf(q); s !== -1; s = message.indexOf(q, s + 1)) {
@@ -204,11 +214,10 @@ function quoted(message: string, numbers: readonly Written[], quote: string): Wr
  */
 export function gradeQuotes(answers: NumericAnswers, quotes: readonly (string | null)[], message: string): Grade[] {
 	const text = normalize(message);
-	const numbers = readNumbers(text);
-	const millions = !answers.some(a => labelScale(a.label) !== null);
+	const numbers = readNumbers(text), searchable = flat(text);
 	return answers.map((answer, i) => {
 		const quote = quotes[i];
-		const given = quote ? quoted(text, numbers, quote) : "no quote";
-		return typeof given === "string" ? { status: "unclear", why: given } : grade(answer, millions, given);
+		const given = quote ? quoted(searchable, numbers, quote) : "no quote";
+		return typeof given === "string" ? { status: "unclear", why: given } : grade(answer, given);
 	});
 }
