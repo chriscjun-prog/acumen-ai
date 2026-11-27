@@ -4,6 +4,7 @@ import "./zod-messages.ts";
 import { IDLE_ENV, createAutoRecap, idleMilliseconds } from "./auto-recap.ts";
 import { EMPTY_BANK, loadBank, type Bank } from "./bank.ts";
 import { BANK_INSTRUCTIONS, bankTools } from "./bank-tools.ts";
+import { EMPTY_CURRICULUM, loadCurriculum, type Curriculum } from "./curriculum.ts";
 import { NO_CURRICULUM, deckCards, nextCard, taughtIdeas, type NextCard, type SubtopicId } from "./deck.ts";
 import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
 import { localIsoDate, readRecord } from "./practice-record.ts";
@@ -13,7 +14,7 @@ import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 export const DECK_NEXT = "deck-next";
 
 export const activate: PluginBackendModule["activate"] = ctx => {
-	const bank = readBank(process.env.LH_CONTENT_DIR);
+	const { bank } = readContent(process.env.LH_CONTENT_DIR);
 	const hasBank = bank.items.length > 0;
 	ctx.registerInstructions({ agents: ["prober"], text: OFF_TOPIC_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["prober"], create: ({ chatId }) => [topicSwitchTool(ctx.learning, chatId)] });
@@ -29,17 +30,19 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	ctx.cleanup(() => autoRecap.dispose());
 };
 
-export function readBank(contentDirectory: string | undefined): Bank {
+export function readContent(contentDirectory: string | undefined): { curriculum: Curriculum; bank: Bank } {
 	if (!contentDirectory) {
-		console.info("[ib] LH_CONTENT_DIR is not set; the Question Bank is empty.");
-		return EMPTY_BANK;
+		console.info("[ib] LH_CONTENT_DIR is not set; the Curriculum Graph and the Question Bank are empty.");
+		return { curriculum: EMPTY_CURRICULUM, bank: EMPTY_BANK };
 	}
 	const started = performance.now();
-	const bank = loadBank(contentDirectory);
+	const curriculum = loadCurriculum(contentDirectory);
+	const bank = loadBank(contentDirectory, curriculum);
 	const ms = Math.round(performance.now() - started);
-	console.info(`[ib] Question Bank: ${bank.items.length} items, ${bank.rejects.length} rejected, loaded in ${ms} ms from ${contentDirectory}`);
+	console.info(`[ib] Curriculum Graph v${curriculum.version}: ${curriculum.subtopics.length} Subtopics, ${curriculum.ideas.length} Ideas, from ${contentDirectory}`);
+	console.info(`[ib] Question Bank: ${bank.items.length} items, ${bank.rejects.length} rejected. Curriculum and bank loaded in ${ms} ms.`);
 	for (const r of bank.rejects) console.warn(`[ib] rejected ${r.file}:${r.line} ${r.id ?? "(no id)"}: ${r.errors.join("; ")}`);
-	return bank;
+	return { curriculum, bank };
 }
 
 const topicId = z.custom<TopicId>(TOPICS.isTopicId, "unknown topic");

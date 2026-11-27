@@ -216,7 +216,7 @@ describe("the progress counts", () => {
 
 	it("own cards count in their Topic", () => {
 		const own = { id: "own-1" as CardId, session: "chat_a", day: TODAY, topic: accounting, level: "easy" as LevelId, question: "Q?", ideas: ["n_a" as IdeaId] as [IdeaId] };
-		const deck = deckCards([{ id: "acc-1", topic: accounting, level: "easy" as LevelId, ideas: ["n_a"] }], [own]);
+		const deck = deckCards([{ id: "acc-1", topic: accounting, level: "easy" as LevelId, ideas: ["n_a" as IdeaId] as [IdeaId] }], [own]);
 		assert.deepEqual(deck.map(c => [c.id, c.own]), [["acc-1", false], ["own-1", true]]);
 		assert.equal(progress({ scope: { kind: "topic", topic: accounting }, cards: deck, answers: [], curriculum: NO_CURRICULUM }).total, 2);
 	});

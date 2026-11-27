@@ -8,6 +8,7 @@
  * (the one plugin start pays) takes longer than 500 ms.
  */
 import { EMPTY_BANK, loadBank, type Bank } from "../plugins/ib/src/bank.ts";
+import { loadCurriculum } from "../plugins/ib/src/curriculum.ts";
 import { TOPICS } from "../plugins/ib/src/topics.ts";
 
 const BUDGET_MS = 500;
@@ -15,7 +16,7 @@ const RUNS = 7;
 
 const directory = process.env.LH_CONTENT_DIR;
 if (!directory) {
-	console.error("Set LH_CONTENT_DIR to the content checkout (the folder that holds bank/).");
+	console.error("Set LH_CONTENT_DIR to the content checkout (the folder that holds bank/ and curriculum/).");
 	process.exit(2);
 }
 
@@ -23,7 +24,7 @@ const times: number[] = [];
 let bank: Bank = EMPTY_BANK;
 for (let run = 0; run < RUNS; run++) {
 	const started = performance.now();
-	bank = loadBank(directory);
+	bank = loadBank(directory, loadCurriculum(directory));
 	times.push(performance.now() - started);
 }
 

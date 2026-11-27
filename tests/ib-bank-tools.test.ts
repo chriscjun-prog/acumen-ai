@@ -33,7 +33,7 @@ function item(id: string, topic: string, level: string, ideas: string[] = [], ex
 	} as BankItem;
 }
 const numeric = (id: string, answers: NumericAnswers, ideas: string[] = []): BankItem =>
-	({ ...item(id, "accounting", "basic", ideas), kind: "numeric", numeric: answers }) as BankItem;
+	({ ...item(id, "accounting", "easy", ideas), kind: "numeric", numeric: answers }) as BankItem;
 
 const proposition = (id: string): RecapIdeaRef => ({ kind: "proposition", id });
 type Session = [at: string, ideas: Array<[RecapIdeaRef, string, MissClass[]]>, topic?: string];
@@ -48,13 +48,13 @@ const ids = (list: readonly { id: string }[]) => list.map(i => i.id).sort();
 
 describe("drawing from the bank", () => {
 	const bank = [
-		item("acc-0001", "accounting", "basic"), item("acc-0002", "accounting", "advanced"), item("acc-0003", "accounting", "basic"),
-		item("dcf-0001", "dcf", "basic"), item("lbo-0001", "lbo", "advanced"),
+		item("acc-0001", "accounting", "easy"), item("acc-0002", "accounting", "hard"), item("acc-0003", "accounting", "easy"),
+		item("dcf-0001", "dcf", "easy"), item("lbo-0001", "lbo", "hard"),
 	];
 
 	it("draws a Topic session's questions from its Topic, at the asked level", () => {
 		assert.deepEqual(ids(drawFromBank(bank, [], request()).items), ["acc-0001", "acc-0002", "acc-0003"]);
-		assert.deepEqual(ids(drawFromBank(bank, [], request({ level: "basic" as LevelId })).items), ["acc-0001", "acc-0003"]);
+		assert.deepEqual(ids(drawFromBank(bank, [], request({ level: "easy" as LevelId })).items), ["acc-0001", "acc-0003"]);
 	});
 
 	it("draws from every Topic in Free for all", () => {
@@ -68,7 +68,7 @@ describe("drawing from the bank", () => {
 	});
 
 	it("never draws more than a few, and never what this session already drew", () => {
-		const big = Array.from({ length: 40 }, (_, i) => item(`acc-${1000 + i}`, "accounting", "basic"));
+		const big = Array.from({ length: 40 }, (_, i) => item(`acc-${1000 + i}`, "accounting", "easy"));
 		const first = drawFromBank(big, [], request());
 		assert.equal(first.items.length, DRAW_SIZE);
 		const drawn = new Set(first.items.map(i => i.id));
@@ -81,31 +81,31 @@ describe("drawing from the bank", () => {
 	it("puts due returns first, least recently practiced first, each with a question tagged with its Idea", () => {
 		const tagged = [
 			...bank,
-			item("acc-0010", "accounting", "advanced", ["n_older"]), item("acc-0011", "accounting", "basic", ["n_older"]),
-			item("acc-0012", "accounting", "basic", ["n_newer"]),
+			item("acc-0010", "accounting", "hard", ["n_older"]), item("acc-0011", "accounting", "easy", ["n_older"]),
+			item("acc-0012", "accounting", "easy", ["n_newer"]),
 		];
 		const recaps = record(
 			["2026-11-20", [[proposition("n_older"), "Older miss", ["structural"]]]],
 			["2026-11-24", [[proposition("n_newer"), "Newer miss", ["execution"]], [{ kind: "label", text: "Sign of the cash change" }, "Sign of the cash change", ["cue"]]]],
 		);
-		const draw = drawFromBank(tagged, recaps, request({ level: "basic" as LevelId }));
+		const draw = drawFromBank(tagged, recaps, request({ level: "easy" as LevelId }));
 		assert.deepEqual(draw.returns.map(r => [r.entry.name, r.item?.id ?? null]), [
 			["Older miss", "acc-0011"],
 			["Newer miss", "acc-0012"],
 			["Sign of the cash change", null],
 		]);
 		assert.deepEqual(draw.items, [], "three due returns fill the draw");
-		assert.equal(drawFromBank(tagged, recaps, request({ level: "advanced" as LevelId })).returns[0]!.item?.id, "acc-0010");
+		assert.equal(drawFromBank(tagged, recaps, request({ level: "hard" as LevelId })).returns[0]!.item?.id, "acc-0010");
 		assert.equal(drawFromBank(tagged, recaps, request({ drawn: new Set(["acc-0010", "acc-0011"]) })).returns[0]!.item, null);
 	});
 
 	it("skips questions whose Ideas are all in the record and not due yet", () => {
 		const tagged = [
-			item("acc-0020", "accounting", "basic", ["n_solid"]),
-			item("acc-0021", "accounting", "basic", ["n_solid", "n_new"]),
-			item("acc-0022", "accounting", "basic", ["n_missed_today"]),
-			item("acc-0023", "accounting", "basic", ["n_retired"]),
-			item("acc-0024", "accounting", "basic"),
+			item("acc-0020", "accounting", "easy", ["n_solid"]),
+			item("acc-0021", "accounting", "easy", ["n_solid", "n_new"]),
+			item("acc-0022", "accounting", "easy", ["n_missed_today"]),
+			item("acc-0023", "accounting", "easy", ["n_retired"]),
+			item("acc-0024", "accounting", "easy"),
 		];
 		const recaps = record(
 			["2026-11-01", [[proposition("n_retired"), "Retired", []]]],
@@ -147,9 +147,9 @@ const cash: NumericAnswers = [{ label: "Change in net income ($)", value: -7.5, 
 const testBank: Bank = {
 	items: [
 		numeric("acc-0002", cash, ["n_due"]),
-		item("acc-0003", "accounting", "basic"),
-		item("mkt-0001", "market", "basic", [], { review: { status: "draft", drafted: [], reviewer: null, notes: "STALE RISK: depends on current rates." } }),
-		item("acc-0004", "accounting", "advanced", [], { review: { status: "draft", drafted: [], reviewer: null, notes: "STALE RISK: a personal answer." } }),
+		item("acc-0003", "accounting", "easy"),
+		item("mkt-0001", "market", "easy", [], { review: { status: "draft", drafted: [], reviewer: null, notes: "STALE RISK: depends on current rates." } }),
+		item("acc-0004", "accounting", "hard", [], { review: { status: "draft", drafted: [], reviewer: null, notes: "STALE RISK: a personal answer." } }),
 	],
 	rejects: [],
 };
@@ -169,11 +169,11 @@ describe("the bank_questions tool", () => {
 	it("returns a due item first, with its model answer, rubric, wrong answers and numeric answers", async () => {
 		const dir = scratch();
 		writeRecap(dir, "chat_earlier", [{ idea: proposition("n_due"), name: "Depreciation lowers net income", topic: "accounting" as TopicId, misses: ["execution"] }], "2026-11-24" as IsoDate);
-		const result = await run(bankTools(host({ topic: "accounting" as TopicId }, dir), testBank, context), BANK_QUESTIONS, { level: "basic" });
+		const result = await run(bankTools(host({ topic: "accounting" as TopicId }, dir), testBank, context), BANK_QUESTIONS, { level: "easy" });
 		const text = result.content[0].text;
 		assert.ok(text.indexOf("## Due returns") < text.indexOf("## New questions"));
 		assert.match(text, /### Due: Depreciation lowers net income \(proposition n_due\), missed on 2026-11-24\nA bank question on this Idea\. Ask a new question on the same Idea/);
-		assert.match(text, /acc-0002 · Accounting · basic · numeric\nQuestion: Question acc-0002\?\nModel answer: Model answer acc-0002\.\nRubric:\n- Required: Point acc-0002\nCommon wrong answers:\n- "Wrong acc-0002": Why acc-0002/);
+		assert.match(text, /acc-0002 · Accounting · easy · numeric\nQuestion: Question acc-0002\?\nModel answer: Model answer acc-0002\.\nRubric:\n- Required: Point acc-0002\nCommon wrong answers:\n- "Wrong acc-0002": Why acc-0002/);
 		assert.match(text, /Numeric answers for the question as written: Change in net income \(\$\) = -7\.5 \(\$, within 0\); Net change in cash \(\$\) = 2\.5 \(\$, within 0\)\./);
 		assert.match(text, /Ideas: n_due \(Depreciation lowers net income\)\./);
 		assert.deepEqual(result.details, { drawn: ["acc-0002", "acc-0003"], due: ["p:n_due"] });
@@ -226,9 +226,9 @@ describe("a tool row the learner opens", () => {
 	const answers = /-?7\.5|2\.5|tolerance|Model answer/i;
 
 	it("shows no expected value, tolerance or model answer while the problem is open", async () => {
-		const draw = await run(bankTools(host({ topic: "accounting" as TopicId }), testBank, context), BANK_QUESTIONS, { level: "basic" });
+		const draw = await run(bankTools(host({ topic: "accounting" as TopicId }), testBank, context), BANK_QUESTIONS, { level: "easy" });
 		assert.match(draw.content[0].text, /Change in net income \(\$\) = -7\.5/, "the Practitioner still gets the answers");
-		const row = openedRow(BANK_QUESTIONS, { level: "basic" }, draw);
+		const row = openedRow(BANK_QUESTIONS, { level: "easy" }, draw);
 		assert.match(row, /acc-0002/);
 		assert.doesNotMatch(row, answers);
 	});
@@ -277,7 +277,7 @@ describe("draw time", () => {
 	it("draws from 1,877 questions with a 1,000-entry Practice Record in under 50 ms a call", async () => {
 		const prefixes: Record<string, string> = { accounting: "acc", "ev-equity": "eve", valuation: "val", dcf: "dcf", "merger-model": "mrg", lbo: "lbo", restructuring: "rst", market: "mkt", "tech-banking": "tec" };
 		const topics = Object.keys(prefixes);
-		const items = Array.from({ length: 1877 }, (_, i) => item(`${prefixes[topics[i % 9]!]}-${i}`, topics[i % 9]!, i % 2 ? "advanced" : "basic", i % 3 ? [`n_${i % 500}`] : []));
+		const items = Array.from({ length: 1877 }, (_, i) => item(`${prefixes[topics[i % 9]!]}-${i}`, topics[i % 9]!, i % 2 ? "hard" : "easy", i % 3 ? [`n_${i % 500}`] : []));
 		const dir = scratch();
 		for (let s = 0; s < 200; s++) {
 			const ideas = Array.from({ length: 5 }, (_, i) => ({ idea: proposition(`n_${(s * 5 + i) % 500}`), name: `Idea ${i}`, topic: topics[s % 9] as TopicId, misses: i % 2 ? ["execution" as const] : [] }));

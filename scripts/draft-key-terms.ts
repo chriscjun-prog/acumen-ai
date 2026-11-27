@@ -6,6 +6,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { loadCurriculum } from "../plugins/ib/src/curriculum.ts";
 import { loadBank, type BankItem } from "../plugins/ib/src/bank.ts";
 import { TOPICS } from "../plugins/ib/src/topics.ts";
 
@@ -60,7 +61,7 @@ function main() {
 		console.error("Set LH_CONTENT_DIR to the content checkout (the folder that holds bank/).");
 		process.exit(2);
 	}
-	const bank = loadBank(directory);
+	const bank = loadBank(directory, loadCurriculum(directory));
 	if (bank.rejects.length) console.warn(`${bank.rejects.length} rejected item(s) left out; run scripts/check-bank.ts`);
 	const bankCounts = countItems(bank.items);
 

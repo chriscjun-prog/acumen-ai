@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "subtopics": [
+    {"id": "accounting.fixture-statements", "topic": "accounting", "label": "Fixture statements"},
+    {"id": "accounting.fixture-working-capital", "topic": "accounting", "label": "Fixture working capital"},
+    {"id": "dcf.fixture-free-cash-flow", "topic": "dcf", "label": "Fixture free cash flow"}
+  ],
+  "ideas": [
+    {"id": "fx-three-statements", "subtopic": "accounting.fixture-statements", "name": "Fixture three statements", "statement": "Fixture statement: the three statements link through net income and cash.", "prereqs": []},
+    {"id": "fx-cash-direction", "subtopic": "accounting.fixture-working-capital", "name": "Fixture cash direction", "statement": "Fixture statement: a rise in an operating current asset uses cash.", "prereqs": ["fx-three-statements"]},
+    {"id": "fx-unlevered-fcf", "subtopic": "dcf.fixture-free-cash-flow", "name": "Fixture unlevered free cash flow", "statement": "Fixture statement: unlevered free cash flow is the cash a business makes before paying any capital provider.", "prereqs": ["fx-cash-direction"]}
+  ]
+}
