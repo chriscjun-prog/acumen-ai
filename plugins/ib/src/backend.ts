@@ -1,9 +1,16 @@
-import type { PluginBackendModule } from "learnharness-plugin-api";
+import type { PluginBackendContext, PluginBackendModule } from "learnharness-plugin-api";
+import * as z from "zod";
+import "./zod-messages.ts";
 import { createAutoRecap } from "./auto-recap.ts";
 import { EMPTY_BANK, loadBank, type Bank } from "./bank.ts";
 import { BANK_INSTRUCTIONS, bankTools } from "./bank-tools.ts";
+import { NO_CURRICULUM, deckCards, nextCard, taughtIdeas, type NextCard, type SubtopicId } from "./deck.ts";
 import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
+import { localIsoDate, readRecord } from "./practice-record.ts";
 import { RECAP_INSTRUCTIONS, recapTool } from "./recap.ts";
+import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
+
+export const DECK_NEXT = "deck-next";
 
 export const activate: PluginBackendModule["activate"] = ctx => {
 	const bank = readBank(process.env.LH_CONTENT_DIR);
@@ -13,6 +20,7 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS });
 	if (hasBank) ctx.registerInstructions({ agents: ["practice"], text: BANK_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context), ...(hasBank ? bankTools(ctx, bank, context) : [])] });
+	ctx.handle(DECK_NEXT, raw => deckNext(ctx, bank, raw));
 	const autoRecap = createAutoRecap(ctx);
 	ctx.events.on(event => autoRecap.observe(event));
 	ctx.cleanup(() => autoRecap.dispose());
@@ -29,4 +37,37 @@ export function readBank(contentDirectory: string | undefined): Bank {
 	console.info(`[ib] Question Bank: ${bank.items.length} items, ${bank.rejects.length} rejected, loaded in ${ms} ms from ${contentDirectory}`);
 	for (const r of bank.rejects) console.warn(`[ib] rejected ${r.file}:${r.line} ${r.id ?? "(no id)"}: ${r.errors.join("; ")}`);
 	return bank;
+}
+
+const topicId = z.custom<TopicId>(TOPICS.isTopicId, "unknown topic");
+const deckRequest = z.strictObject({
+	session: z.string().min(1),
+	scope: z.discriminatedUnion("kind", [
+		z.strictObject({ kind: z.literal("topic"), topic: topicId }),
+		z.strictObject({ kind: z.literal("level"), topic: topicId, level: z.custom<LevelId>(TOPICS.isLevelId, "unknown level") }),
+		z.strictObject({ kind: z.literal("subtopics"), subtopics: z.array(z.string().min(1).transform(id => id as SubtopicId)).min(1) }),
+		z.strictObject({ kind: z.literal("mixed") }),
+	]),
+});
+
+export type DeckHost = Pick<PluginBackendContext, "dataDirectory"> & {
+	learning: Pick<PluginBackendContext["learning"], "graph" | "listSessions">;
+	now?: () => Date;
+};
+
+/** The `deck-next` call: the session's next card in a scope, from the bank, the student's own cards and the Practice Record. */
+export function deckNext(host: DeckHost, bank: Bank, raw: unknown): NextCard | null {
+	const request = deckRequest.safeParse(raw);
+	if (!request.success) throw new Error(`${DECK_NEXT}: ${request.error.issues.map(i => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`);
+	const record = readRecord(host.dataDirectory);
+	const learnDays = new Map(host.learning.listSessions().filter(s => s.kind === "teach").map(s => [s.id, localIsoDate(new Date(s.updatedAt))]));
+	return nextCard({
+		...request.data,
+		cards: deckCards(bank.items, record.cards),
+		answers: record.answers,
+		curriculum: NO_CURRICULUM,
+		levels: TOPICS.levels.map(level => level.id),
+		taught: taughtIdeas(host.learning.graph().propositions, learnDays),
+		today: localIsoDate(host.now?.() ?? new Date()),
+	});
 }

@@ -1,7 +1,7 @@
 import type { PluginBackendContext, PluginToolContext } from "learnharness-plugin-api";
 import * as z from "zod";
 import "./zod-messages.ts";
-import { MISS_CLASSES, localIsoDate, ideaKey, writeRecap, type IdeaId, type Recap, type RecapIdea } from "./practice-record.ts";
+import { MISS_CLASSES, localIsoDate, ideaKey, writeRecap, type Recap, type RecapIdeaRef, type RecapIdea } from "./practice-record.ts";
 import { TOPICS, type TopicId } from "./topics.ts";
 import { learnThese, type LearnThese } from "./learn-these.ts";
 
@@ -78,7 +78,7 @@ export function readIdeas(raw: unknown, sessionTopic: TopicId | undefined, propo
 	parsed.data.ideas.forEach((item, index) => {
 		const at = `ideas.${index}`;
 		if ((item.proposition === undefined) === (item.label === undefined)) { problems.push(`${at}: give a proposition id or a label, not both`); return; }
-		let idea: IdeaId, name: string;
+		let idea: RecapIdeaRef, name: string;
 		if (item.proposition !== undefined) {
 			const found = propositionName(item.proposition);
 			if (found === undefined) { problems.push(`${at}: ${JSON.stringify(item.proposition)} is not a known proposition id; use a label instead`); return; }
