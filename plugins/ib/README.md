@@ -54,7 +54,9 @@ With a bank loaded, the Practitioner gets two tools and an instruction block
   the Practitioner passes a quote of the learner's final answer from their latest
   message. Code checks that the quote is there word for word and holds one number, then
   grades it within tolerance: right, wrong, or unclear with the reason. Code never
-  picks which number in a message is the answer.
+  picks which number in a message is the answer. A question with a value labelled
+  "per guide", which the bank kept from the guide while disputing it, is left to the
+  rubric.
 
 Time a draw on the whole bank with a heavy Practice Record. It exits 1 when a call
 takes longer than 50 ms:
