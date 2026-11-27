@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ChatRecord, PluginBackendContext } from "../src/core/plugins.ts";
+import { loadCurriculum } from "../plugins/ib/src/curriculum.ts";
 import { loadBank } from "../plugins/ib/src/bank.ts";
 import { BANK_QUESTIONS, bankTools } from "../plugins/ib/src/bank-tools.ts";
 import { drawFromBank } from "../plugins/ib/src/draw.ts";
@@ -26,7 +27,7 @@ if (!directory) {
 	process.exit(2);
 }
 
-const bank = loadBank(directory);
+const bank = loadBank(directory, loadCurriculum(directory));
 const record = fs.mkdtempSync(path.join(os.tmpdir(), "bench-draw-"));
 const start = "2026-05-01" as IsoDate;
 for (let s = 0; s < RECAPS; s++) {

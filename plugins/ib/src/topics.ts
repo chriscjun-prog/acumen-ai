@@ -4,7 +4,7 @@ import topicsJson from "../../../content/topics.json";
 
 /** A Topic ID from `content/topics.json`, such as `accounting`. Permanent. */
 export type TopicId = string & { readonly __brand: "TopicId" };
-/** A Level ID from `content/topics.json`: `basic` or `advanced`. Permanent. */
+/** A Level ID from `content/topics.json`: `easy`, `medium` or `hard`. Permanent. */
 export type LevelId = string & { readonly __brand: "LevelId" };
 
 export interface Topic { readonly id: TopicId; readonly label: string }

@@ -54,7 +54,7 @@ export function drawFromBank(bank: readonly BankItem[], recaps: readonly Recap[]
 	const returns = due.map((entry): DueReturn => {
 		const { idea } = entry;
 		if (idea.kind !== "proposition") return { entry, item: null };
-		const tagged = (item: BankItem) => item.ideas.includes(idea.id);
+		const tagged = (item: BankItem) => item.ideas.some(id => id === idea.id);
 		return { entry, item: take(item => tagged(item) && (level === null || item.level === level)) ?? take(tagged) };
 	});
 

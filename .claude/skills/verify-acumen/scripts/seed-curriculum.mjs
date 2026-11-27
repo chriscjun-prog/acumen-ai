@@ -26,7 +26,7 @@ export const TAUGHT = [
 const DELIVERED_AT = "2026-09-01T00:00:00.000Z";
 const TAUGHT_AT = "2026-10-10T10:23:02.643Z";
 
-export function seedCurriculum(dataDir) {
+export function seedCurriculum(dataDir, untaught = UNTAUGHT, taught = TAUGHT) {
 	const graph = path.join(dataDir, "graph");
 	const sourcesFile = path.join(graph, "sources.json");
 	const sources = JSON.parse(fs.readFileSync(sourcesFile, "utf8"));
@@ -34,8 +34,8 @@ export function seedCurriculum(dataDir) {
 	sources[CURRICULUM_SOURCE] = { id: CURRICULUM_SOURCE, filePath: "IB curriculum", importedAt: DELIVERED_AT };
 	fs.writeFileSync(sourcesFile, JSON.stringify(sources, null, "\t"));
 	const line = (p, chatId, createdAt) => JSON.stringify({ ...p, aliases: [], createdAt, provenance: [{ chatId, messageId: "" }] });
-	const deliveryCreateLines = [...UNTAUGHT, ...TAUGHT].map((p) => line(p, CURRICULUM_SOURCE, DELIVERED_AT));
-	const teachLinkLines = TAUGHT.map((p) => line(p, TEACH_CHAT, TAUGHT_AT));
+	const deliveryCreateLines = [...untaught, ...taught].map((p) => line(p, CURRICULUM_SOURCE, DELIVERED_AT));
+	const teachLinkLines = taught.map((p) => line(p, TEACH_CHAT, TAUGHT_AT));
 	fs.appendFileSync(path.join(graph, "nodes.jsonl"), [...deliveryCreateLines, ...teachLinkLines].join("\n") + "\n");
 }
 

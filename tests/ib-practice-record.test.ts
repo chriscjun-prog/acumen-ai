@@ -7,7 +7,7 @@ import {
 	RECORD_FILE, RECORD_LOG_FILE, appendRecord, labelIdea, readRecord, writeRecap,
 	type AnswerRow, type CardId, type IdeaId, type IsoDate, type OwnCard, type RoundSummary,
 } from "../plugins/ib/src/practice-record.ts";
-import type { SubtopicId } from "../plugins/ib/src/deck.ts";
+import type { SubtopicId } from "../plugins/ib/src/curriculum.ts";
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 
 const accounting = "accounting" as TopicId;
@@ -20,7 +20,7 @@ const right = (id: string, card: string, day = "2026-11-27"): AnswerRow =>
 const missed = (id: string, card: string): Extract<AnswerRow, { result: "missed" }> =>
 	({ id, session: "chat_a", card: card as CardId, ideas: ["n_a" as IdeaId], topic: accounting, day: "2026-11-27" as IsoDate, result: "missed", hints: 1, missClass: "execution", missedIdeas: [] });
 const ownCard = (id: string, question: string): OwnCard =>
-	({ id: id as CardId, session: "chat_a", day: "2026-11-27" as IsoDate, topic: accounting, level: "basic" as LevelId, question, ideas: [labelIdea(question)] });
+	({ id: id as CardId, session: "chat_a", day: "2026-11-27" as IsoDate, topic: accounting, level: "easy" as LevelId, question, ideas: [labelIdea(question)] });
 const summary = (session: string, improved: string[]): RoundSummary =>
 	({ session, day: "2026-11-27" as IsoDate, improved: improved as SubtopicId[], revisit: [] });
 
