@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { after, describe, it } from "node:test";
+import { deckNext, type DeckHost } from "../plugins/ib/src/backend.ts";
+import type { BankItem } from "../plugins/ib/src/bank.ts";
 import {
 	NO_CURRICULUM, deckCards, ideaStates, nextCard, progress, roundSummary, stateOf, subtopicLabels, taughtIdeas,
 	type Curriculum, type DeckCard, type DeckInput, type DeckScope, type SubtopicId,
 } from "../plugins/ib/src/deck.ts";
-import type { AnswerRow, CardId, IdeaId, IsoDate } from "../plugins/ib/src/practice-record.ts";
+import { appendRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 
 const accounting = "accounting" as TopicId, dcf = "dcf" as TopicId;
@@ -279,3 +284,39 @@ describe("Ideas taught in Learn", () => {
 	});
 });
 
+describe("the deck-next call", () => {
+	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ib-deck-next-"));
+	after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+	const item = (id: string, ideas: string[]) => ({ id, topic: accounting, level: "basic", ideas }) as unknown as BankItem;
+	const bank = { items: [item("acc-2", ["n_practiced"]), item("acc-1", ["n_learned"]), item("acc-3", ["n_other"])], rejects: [] };
+	const host: DeckHost = {
+		dataDirectory: scratch,
+		now: () => new Date(2026, 10, 27, 9),
+		learning: {
+			listSessions: () => [
+				{ id: "chat_learn", kind: "teach", updatedAt: "2026-11-26T10:00:00Z" },
+				{ id: "chat_practice", kind: "practice", updatedAt: "2026-11-26T10:00:00Z" },
+			] as ReturnType<DeckHost["learning"]["listSessions"]>,
+			graph: () => ({ propositions: [
+				{ id: "n_practiced", provenance: [{ chatId: "chat_practice", messageId: "" }] },
+				{ id: "n_learned", provenance: [{ chatId: "src_curriculum", messageId: "" }, { chatId: "chat_learn", messageId: "" }] },
+			] }) as unknown as ReturnType<DeckHost["learning"]["graph"]>,
+		},
+	};
+	appendRecord(scratch, { answer: answer("acc-3", ["n_other"], "2026-11-20" as IsoDate, "right") });
+
+	it("serves a card on an Idea a Learn session taught, not one a Practice session added", () => {
+		const next = deckNext(host, bank, { session: "chat_now", scope: { kind: "topic", topic: "accounting" } });
+		assert.deepEqual([next?.card.id, next?.reason], ["acc-1", { group: "taught", idea: "n_learned" }]);
+	});
+
+	const bad: Array<[unknown, RegExp]> = [
+		[{ session: "chat_now", scope: { kind: "topic", topic: "poetry" } }, /scope\.topic: unknown topic/],
+		[{ session: "chat_now", scope: { kind: "everything" } }, /scope\.kind/],
+		[{ session: "", scope: { kind: "mixed" } }, /session/],
+		[{ session: "chat_now", scope: { kind: "subtopics", subtopics: [] } }, /scope\.subtopics/],
+	];
+	for (const [request, message] of bad) {
+		it(`refuses ${JSON.stringify(request)}`, () => assert.throws(() => deckNext(host, bank, request), message));
+	}
+});
