@@ -41,7 +41,7 @@ describe("the round summary", () => {
 		record.append({ answer: row("chat_a", ["dt-origin"], "missed") });
 		assert.equal(writeRoundSummary({ record, curriculum, now }, "chat_a"), true);
 		const [summary] = record.read().summaries;
-		assert.deepEqual(summary, { session: "chat_a", day: TODAY, improved: ["accounting.working-capital"], revisit: [{ subtopic: "accounting.deferred-taxes", ideas: ["dt-origin"] }] });
+		assert.deepEqual(summary, { session: "chat_a", day: TODAY, improved: ["accounting.working-capital"], revisit: ["accounting.deferred-taxes"] });
 		assert.deepEqual(roundSummaryView({ record, curriculum }, "chat_a"), {
 			improved: ["Accounting · Working capital"],
 			revisit: [{ label: "Accounting · Deferred taxes", learn: { topic: "accounting", propositions: ["dt-origin"] } }],
@@ -65,8 +65,20 @@ describe("the round summary", () => {
 		record.append({ answer: row("chat_a", ["dcf-rate"], "right") });
 		record.append({ answer: row("chat_a", ["dt-reversal"], "missed") });
 		assert.equal(writeRoundSummary({ record, curriculum, now }, "chat_a"), true);
-		assert.deepEqual(record.read().summaries.map(s => [s.improved, s.revisit]), [[["dcf.discounting"], [{ subtopic: "accounting.deferred-taxes", ideas: ["dt-origin", "dt-reversal"] }]]]);
-		assert.deepEqual(roundSummaryView({ record, curriculum }, "chat_a")?.improved, ["DCF · Discounting"], "a Subtopic from another Topic is named with its own Topic");
+		assert.deepEqual(record.read().summaries.map(s => [s.improved, s.revisit]), [[["dcf.discounting"], ["accounting.deferred-taxes"]]]);
+		const view = roundSummaryView({ record, curriculum }, "chat_a");
+		assert.deepEqual(view?.improved, ["DCF · Discounting"], "a Subtopic from another Topic is named with its own Topic");
+		assert.deepEqual(view?.revisit.map(r => r.learn.propositions), [["dt-origin", "dt-reversal"]], "Learn this attaches every Idea of the Subtopic the session left coming back");
+	});
+
+	it("shows none once the session answers again, so a moved-on or failed final write never shows an older one", () => {
+		const { record } = scratchRecord();
+		record.append({ answer: row("chat_a", ["dt-origin"], "missed") });
+		writeRoundSummary({ record, curriculum, now }, "chat_a");
+		record.append({ answer: row("chat_a", ["wc-cash"], "skipped") });
+		assert.equal(roundSummaryView({ record, curriculum }, "chat_a"), null);
+		assert.equal(writeRoundSummary({ record, curriculum, now }, "chat_a"), true, "the same lists are written again, since more was answered");
+		assert.deepEqual(roundSummaryView({ record, curriculum }, "chat_a")?.revisit.map(r => r.label), ["Accounting · Deferred taxes"]);
 	});
 
 	it("writes nothing for a session with nothing to show, and shows none", () => {
@@ -81,7 +93,7 @@ describe("the round summary", () => {
 
 	it("drops a Subtopic the curriculum no longer has", () => {
 		const { record } = scratchRecord();
-		record.append({ summary: { session: "chat_a", day: TODAY, improved: ["accounting.retired" as SubtopicId], revisit: [{ subtopic: "accounting.retired" as SubtopicId, ideas: ["dt-origin" as IdeaId] }] } });
+		record.append({ summary: { session: "chat_a", day: TODAY, improved: ["accounting.retired" as SubtopicId], revisit: ["accounting.retired" as SubtopicId] } });
 		assert.deepEqual(roundSummaryView({ record, curriculum }, "chat_a"), { improved: [], revisit: [] });
 	});
 

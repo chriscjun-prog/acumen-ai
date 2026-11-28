@@ -50,6 +50,27 @@ describe("the Practice Record file", () => {
 		assert.deepEqual(record.summaries.map(s => [s.session, s.improved]), [["chat_a", ["st_other"]], ["chat_b", ["st_b"]]], "a left-open summary rewritten later keeps the rewrite");
 	});
 
+	it("keeps a round summary only until its session answers again, and a later one makes it current", () => {
+		const dir = scratch();
+		const store = openRecord(dir);
+		store.append({ summary: summary("chat_a", ["st_wc"]) });
+		store.append({ answer: right("chat_b:1", "acc-0001") });
+		assert.deepEqual(store.read().summaries.map(s => s.session), ["chat_a"], "another session's answer leaves it");
+		store.append({ answer: right("chat_a:9", "acc-0009") });
+		assert.deepEqual(store.read().summaries, [], "an answer after it, by this store or another, means the session moved on");
+		assert.deepEqual(readRecord(dir).summaries, []);
+		store.append({ summary: summary("chat_a", ["st_wc"]) });
+		assert.deepEqual(store.read().summaries.map(s => s.improved), [["st_wc"]]);
+	});
+
+	it("writes a summary line the version before this one can still read", () => {
+		const line = JSON.stringify({ summary: summary("chat_a", ["st_wc"]) });
+		assert.deepEqual(JSON.parse(line).summary.revisit, []);
+		const dir = scratch();
+		appendRecord(dir, { summary: { ...summary("chat_a", []), revisit: ["st_dt" as SubtopicId] } });
+		assert.match(fs.readFileSync(path.join(dir, RECORD_LOG_FILE), "utf8"), /"revisit":\["st_dt"\]/, "a revisit entry is a Subtopic ID, as D1's reader expects");
+	});
+
 	it("keeps the last round summary when a store that read the first one reads again", () => {
 		const dir = scratch();
 		const store = openRecord(dir);
