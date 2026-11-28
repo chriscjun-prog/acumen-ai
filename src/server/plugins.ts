@@ -127,6 +127,14 @@ export async function getPluginHost(): Promise<Host> {
 export async function getPluginAgentContributions(): Promise<NonNullable<AgentBuildOptions["pluginContributions"]>> {
 	return (await getPluginHost()).agentContributions;
 }
+export async function getTopicLines(topicIds: readonly string[]): Promise<Record<string, string>> {
+	try { return (await getPluginHost()).topicLines(topicIds); }
+	catch (error) { console.error("[plugins] Topic card lines are unavailable:", error); return {}; }
+}
+export async function hasPracticeDeck(): Promise<boolean> {
+	try { return (await getPluginHost()).resolvePracticeDeck().status === "available"; }
+	catch (error) { console.error("[plugins] The practice deck is unavailable:", error); return false; }
+}
 /** Await startup before reading canonical truth; the returned resolver itself is synchronous. */
 export async function getPluginQuestionTypeResolver(): Promise<Host["resolveQuestionType"]> {
 	return (await getPluginHost()).resolveQuestionType;

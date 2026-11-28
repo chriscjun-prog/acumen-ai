@@ -136,6 +136,16 @@ export interface PluginTools {
 	 * than replacing host tools. Honor each tool execution's cancellation signal. */
 	create(context: PluginToolContext): AgentTool<any>[];
 }
+/** One short line of text under each home-page Topic card, such as the student's progress. */
+export interface PluginTopicLines {
+	/** Return a line for each Topic ID the plugin has one for, keyed by Topic ID. The host
+	 * calls this synchronously on every home-page render with the IDs of the cards it
+	 * shows, so read only what is fast to read. Whitespace collapses to one line; IDs not
+	 * asked for, blank lines and non-string values are dropped. A throw, a promise or a
+	 * non-object result drops this plugin's lines for that render only. When several
+	 * plugins give a line for one Topic, the card shows the first by plugin ID. */
+	lines(topicIds: readonly string[]): Readonly<Record<string, string>>;
+}
 /** Backend activation scope, once per enabled plugin per server, not per window.
  * Trusted Node code must cooperate with cancellation; no forced process isolation. */
 export interface PluginBackendContext {
@@ -173,6 +183,9 @@ export interface PluginBackendContext {
 	 * Invalid registration throws; per-turn factory/collision errors omit this
 	 * plugin's contribution. Returned unregister affects future turns. */
 	registerTools(contribution: PluginTools): () => void;
+	/** Supply the line under each home-page Topic card. Invalid registration throws;
+	 * returned unregister affects later renders. */
+	registerTopicLines(provider: PluginTopicLines): () => void;
 	/** Register a type in the host-owned native probe/teach lifecycle with optional
 	 * plugin validation/grading. Invalid/duplicate definitions throw; returned
 	 * unregister removes availability and aborts this definition's scope. */

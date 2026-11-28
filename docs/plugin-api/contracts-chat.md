@@ -13,6 +13,7 @@
 - [ExtractionRunUsage](#extractionrunusage) — supporting declaration
 - [ExtractionStageUsage](#extractionstageusage) — supporting declaration
 - [ImageSnapshot](#imagesnapshot) — supporting declaration
+- [LevelId](#levelid) — supporting declaration
 - [SideChatAnchor](#sidechatanchor) — supporting declaration
 - [SideChatMessage](#sidechatmessage) — supporting declaration
 - [SideChatThread](#sidechatthread) — supporting declaration
@@ -160,6 +161,7 @@ export interface ChatRecord {
     imageSnapshots?: Record<string, ImageSnapshot>;
     kind?: ChatKind;
     topic?: TopicId;
+    level?: LevelId;
     endedAt?: string;
     tree?: PlanTree;
     turns?: TurnUsage[];
@@ -170,7 +172,7 @@ export interface ChatRecord {
 }
 ```
 
-**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LhMessage](native-messages.md#lhmessage), [PlanTree](contracts-plan.md#plantree), [SideChatThread](contracts-chat.md#sidechatthread), [TopicId](contracts-chat.md#topicid), [TurnUsage](contracts-chat.md#turnusage).
+**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [ExtractionRunUsage](contracts-chat.md#extractionrunusage), [ImageSnapshot](contracts-chat.md#imagesnapshot), [LevelId](contracts-chat.md#levelid), [LhMessage](native-messages.md#lhmessage), [PlanTree](contracts-plan.md#plantree), [SideChatThread](contracts-chat.md#sidechatthread), [TopicId](contracts-chat.md#topicid), [TurnUsage](contracts-chat.md#turnusage).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -182,6 +184,7 @@ export interface ChatRecord {
 - [imageSnapshots](#chatrecord-imagesnapshots)
 - [kind](#chatrecord-kind)
 - [topic](#chatrecord-topic)
+- [level](#chatrecord-level)
 - [endedAt](#chatrecord-endedat)
 - [tree](#chatrecord-tree)
 - [turns](#chatrecord-turns)
@@ -243,6 +246,15 @@ changed. Absent on Free for all sessions and on older sessions.
 
 ```ts
 topic?: TopicId;
+```
+
+### ChatRecord level
+
+The Level a Topic's Practice deck was narrowed to, set at creation with
+the topic and never changed. Absent on a full deck and every other session.
+
+```ts
+level?: LevelId;
 ```
 
 ### ChatRecord endedAt
@@ -386,6 +398,7 @@ export interface ChatSummary {
     updatedAt: string;
     kind: ChatKind;
     topic?: TopicId;
+    level?: LevelId;
     endedAt?: string;
     messageCount: number;
     phase: Phase3;
@@ -399,7 +412,7 @@ export interface ChatSummary {
 }
 ```
 
-**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [Phase3](phases.md#phase3), [TopicId](contracts-chat.md#topicid).
+**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [LevelId](contracts-chat.md#levelid), [Phase3](phases.md#phase3), [TopicId](contracts-chat.md#topicid).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -409,6 +422,7 @@ export interface ChatSummary {
 - [updatedAt](#chatsummary-updatedat)
 - [kind](#chatsummary-kind)
 - [topic](#chatsummary-topic)
+- [level](#chatsummary-level)
 - [endedAt](#chatsummary-endedat)
 - [messageCount](#chatsummary-messagecount)
 - [phase](#chatsummary-phase)
@@ -457,6 +471,14 @@ The record's Topic, when it has one.
 
 ```ts
 topic?: TopicId;
+```
+
+### ChatSummary level
+
+The record's Level, when its deck was narrowed to one.
+
+```ts
+level?: LevelId;
 ```
 
 ### ChatSummary endedAt
@@ -696,6 +718,28 @@ width: number;
 
 ```ts
 height: number;
+```
+
+## LevelId
+
+Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
+
+A Level ID from content/topics.json: "easy", "medium" or "hard". Permanent.
+
+```ts
+export type LevelId = string & {
+    readonly __brand: "LevelId";
+};
+```
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [__brand](#levelid-__brand)
+
+### LevelId __brand
+
+```ts
+readonly __brand: "LevelId";
 ```
 
 ## SideChatAnchor

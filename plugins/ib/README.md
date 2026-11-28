@@ -77,6 +77,17 @@ A retry's answer is bound to the side of the card it was written on: the host re
 an answer with no hints opened once the retry shows its first hint, and one with hints
 before it, so a stale tab cannot spend the retry.
 
+A session started from a Level on a Topic card carries `level` next to its `topic`,
+and its deck is that Level's cards in the Topic (`sessionScope`). Its progress counts
+only them.
+
+Each Topic card on Home shows the deck's progress through the host's
+`registerTopicLines` (`src/progress-line.ts`): "142 / 380 cards · 12 to revisit". The
+first number counts the Topic's cards answered at least once, skips not counted; the
+second counts its bank and own cards; "to revisit" counts the Ideas on them that are
+coming back, and is left off at zero. A Topic with no cards gets no line, and without a
+bank the plugin registers none.
+
 The Practice Record is `practice-record.jsonl` in the plugin's data folder, one entry
 per line (ADR 0004). The plugin keeps one open store (`openRecord`): after the first
 read it parses only the lines appended since, and an append after a torn line starts

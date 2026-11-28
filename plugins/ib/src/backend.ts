@@ -9,6 +9,7 @@ import { nextCard, type NextCard } from "./deck.ts";
 import { CARD_INSTRUCTIONS, gradeCardTool } from "./grade-card.ts";
 import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
 import { openRecord } from "./practice-record.ts";
+import { progressLines } from "./progress-line.ts";
 import { RECAP_INSTRUCTIONS, recapTool } from "./recap.ts";
 import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
@@ -28,6 +29,7 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	if (content.bank.items.length) {
 		ctx.registerProblemType(cardProblemType);
 		ctx.registerPracticeDeck(cardDeck(deck, content));
+		ctx.registerTopicLines({ lines: topicIds => progressLines(record.read(), content, topicIds) });
 		setTimeout(() => {
 			try { record.read(); taught.read(); } catch (error) { console.warn("[ib] The deck could not read ahead:", error); }
 		}, 0).unref();

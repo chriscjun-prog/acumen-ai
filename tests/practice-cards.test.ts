@@ -232,6 +232,19 @@ describe("Practice on a Topic card", () => {
 		const plain = chatStore.createChat("Accounting", "practice");
 		assert.equal(chatStore.listChats().find(c => c.id === plain.id)?.cardProgress, undefined);
 	});
+
+	it("a Level reopens only its own open session, and the full deck never reopens a Level's", () => {
+		const f = fixture();
+		const hard = chatStore.createChat("Accounting · Hard", "practice", "accounting" as never, "hard" as never);
+		startCardSession(f.host, hard.id);
+		assert.equal(openCardSession(f.host, "accounting" as never, "hard" as never)?.id, hard.id);
+		assert.equal(openCardSession(f.host, "accounting" as never, "easy" as never), undefined, "another Level has its own session");
+		assert.notEqual(openCardSession(f.host, "accounting" as never)?.id, hard.id, "the full deck is not the Hard deck");
+		startCardSession(f.host, f.chat.id);
+		assert.equal(openCardSession(f.host, "accounting" as never)?.id, f.chat.id);
+		chatStore.endChat(hard.id);
+		chatStore.endChat(f.chat.id);
+	});
 });
 
 describe("the Practitioner in a card session", () => {

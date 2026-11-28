@@ -1,13 +1,13 @@
 import { Home } from "@/components/home";
-import { readSettingsRecord } from "@/src/server";
-import { resolveSettings, slotsConfigured } from "@/src/core";
+import { getTopicLines, hasPracticeDeck, readSettingsRecord } from "@/src/server";
+import { LEVELS, TOPICS, resolveSettings, slotsConfigured } from "@/src/core";
 
 // Dynamic: the configured state is server-rendered into the page (the
 // setup CTA's truth on the first frame), and every navigation re-reads
 // the record (dynamic routes aren't cached client-side).
 export const dynamic = "force-dynamic";
 
-export default function HomePage() {
+export default async function HomePage() {
 	// First-run gate (model-slots wave): chats cannot start until the user
 	// has picked all three slots — the dock shows the CTA while the raw
 	// record's models section lacks any slot pin.
@@ -16,7 +16,8 @@ export default function HomePage() {
 	// the chains view. Resolved through the one core resolver (missing
 	// section / absent key → factory default on); re-read per navigation.
 	const rendering = resolveSettings(record ?? null).graph.rendering;
+	const [topicLines, deck] = await Promise.all([getTopicLines(TOPICS.map((t) => t.id)), hasPracticeDeck()]);
 	return (
-		<Home initialConfigured={slotsConfigured(record?.models)} rendering={rendering} />
+		<Home initialConfigured={slotsConfigured(record?.models)} rendering={rendering} topicLines={topicLines} levels={deck ? LEVELS : []} />
 	);
 }
