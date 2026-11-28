@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
 	SESSION_ENDED_TEXT, cardConclusionPair, cardPosePair, emit, isCardSession, newCardSessionMessage, practiceCardOf,
-	type CardOutcome, type ChatRecord, type ChatSummary, type LhMessage, type TopicId,
+	type CardOutcome, type ChatRecord, type ChatSummary, type LearnThisDraft, type LhMessage, type TopicId,
 } from "../core";
 import { newPluginProblemSnapshot, validatePluginProblemInput } from "../core/plugin-problems.ts";
 import { readPracticeCardFace, readPracticeRoundSummary, type PracticeRoundSummary } from "../core/practice-cards.ts";
@@ -83,6 +83,11 @@ export function roundSummaryOf(deck: PracticeDeckResolution, chatId: string): Pr
 	if (deck.status !== "available") return null;
 	try { return readPracticeRoundSummary(deck.deck.summary({ chatId })); }
 	catch (error) { console.warn(`[practice] ${deck.pluginId} could not read the round summary of ${chatId}:`, error); return null; }
+}
+
+export function revisitLearnDraft(deck: PracticeDeckResolution, chatId: string, label: string): LearnThisDraft | undefined {
+	const revisit = roundSummaryOf(deck, chatId)?.revisit.find(item => item.label === label);
+	return revisit && { ...revisit, session: chatId };
 }
 
 export function endCardSession(host: Pick<CardHost, "chatStore" | "resolveDeck">, chatId: string): { endedAt: string | undefined; summary: PracticeRoundSummary | null } {

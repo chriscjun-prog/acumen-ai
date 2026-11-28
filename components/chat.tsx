@@ -67,7 +67,7 @@ import { PlanBlock, PlanPopup, latestTree } from "@/components/plan-block";
 import { PlanMarginalia, planExists } from "@/components/plan-window";
 import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
-import { ArrowRightIcon, DumbbellIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, DumbbellIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { PluginQuestionDock } from "./plugin-question-dock";
@@ -90,7 +90,7 @@ import { useRouter } from "next/navigation";
 import { PracticeDock } from "@/components/practice-dock";
 import { PracticeCardScreen } from "@/components/practice-card";
 import { PluginProblemDock, type PluginProblemDockProps } from "./plugin-problem-dock";
-import { isCardSession, practiceCardOf, practiceProblemForCall } from "@/src/core";
+import { cardReturnOf, isCardSession, practiceCardOf, practiceProblemForCall } from "@/src/core";
 import { PluginProblemSubmitted } from "./plugin-problem-submitted";
 import { readPluginProblemSubmission, pluginProblemById } from "@/src/core";
 import { ThinkingCard, ProblemCard, type PracticeThinkingData } from "@/components/practice-cards";
@@ -315,7 +315,7 @@ export function Chat({
 	// (core/view.ts projectView); sends are ONE explicit input event each
 	// ({chatId, input} — the stash indirection died with the SDK), and the
 	// turn stream is the VERBATIM AgentEvent passthrough the server emits.
-	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, practiceDraft, dismissPluginQuestion, readRecord, messages, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, moveCard, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
+	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, practiceDraft, cardDraft, dismissPluginQuestion, readRecord, messages, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, moveCard, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
 		useChatSession({ chatId, initialMessages, initialError, initiallyInFlight, initialPluginProblemAvailability });
 
 	const controller = useOptionalInteractionLayers();
@@ -586,6 +586,7 @@ export function Chat({
 	const activeProblem = activeProblemOf(nativeMessages);
 	const cardSession = kind === "practice" && isCardSession(nativeMessages);
 	const card = cardSession ? practiceCardOf(nativeMessages) : null;
+	const backToCard = kind === "teach" ? cardReturnOf(nativeMessages) : null;
 	const activeProblemOccurrence = activeProblemOccurrenceOf(nativeMessages);
 	const activeProblemRef = useRef(activeProblem);
 	activeProblemRef.current = cardSession ? null : activeProblem;
@@ -1788,6 +1789,20 @@ export function Chat({
 					) : (
 						<PhaseChip phase={phases.at(-1) ?? "probe"} />
 					)}
+					{backToCard && (
+						<button
+							type="button"
+							data-testid="back-to-card"
+							onClick={(e) => {
+								blurAfterPointerClick(e);
+								router.push(`/chat/${encodeURIComponent(backToCard)}`);
+							}}
+							className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-primary/40 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-primary outline-none transition-colors hover:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"
+						>
+							<ArrowLeftIcon className="size-3" />
+							Back to your card
+						</button>
+					)}
 					{!ended && (
 						<button
 							type="button"
@@ -1810,6 +1825,7 @@ export function Chat({
 				{cardSession ? (
 					<PracticeCardScreen
 						card={card}
+						draft={card ? cardDraft(card.snapshot.problemId) : null}
 						busy={busy || compacting}
 						ended={ended}
 						available={!!card && pluginProblemAvailability?.problemId === card.snapshot.problemId && pluginProblemAvailability.status === "available"}
@@ -1817,7 +1833,9 @@ export function Chat({
 						sendError={error && !parseModelsRefusal(error.message) && !parseProviderKeyRefusal(error.message) ? error.message : undefined}
 						send={send}
 						move={moveAndCloseSummary}
+						learnThis={() => router.push(`/chat/new?cardSession=${encodeURIComponent(chatId)}`)}
 						summary={roundSummary}
+						learnRevisit={label => router.push(`/chat/new?cardSession=${encodeURIComponent(chatId)}&revisit=${encodeURIComponent(label)}`)}
 					/>
 				) : (
 				<Conversation className="h-full min-w-0 flex-1" initial="instant" contextRef={scrollContextRef}>

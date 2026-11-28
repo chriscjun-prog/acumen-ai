@@ -213,13 +213,16 @@ describe("grading a card", () => {
 });
 
 describe("the deck the host poses from", () => {
-	it("poses the bank's question with its model answer and rubric, and a face with the Level, tag and progress", () => {
+	it("poses the bank's question with its model answer and rubric, and a face with the Level, tag, progress and Learn this", () => {
 		const f = fixture();
 		const { card } = f.pose();
 		assert.equal(card.input.statement, "Question acc-0001?");
 		assert.equal(card.input.modelSolution, "Model answer acc-0001.");
 		assert.deepEqual((card.input.payload as { ideas: unknown }).ideas, [{ id: "n_tax", name: "Tax shield" }]);
-		assert.deepEqual(card.face, { tags: ["Easy", "From the bank · Accounting"], progress: { done: 0, total: 2 } });
+		assert.deepEqual(card.face, {
+			tags: ["Easy", "From the bank · Accounting"], progress: { done: 0, total: 2 },
+			learn: { topic: "accounting", propositions: ["n_tax"], label: "Accounting" },
+		});
 	});
 
 	it("Skip writes one skipped row, and skipping a retry keeps the first try's miss", async () => {

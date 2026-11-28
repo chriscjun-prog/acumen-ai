@@ -84,7 +84,7 @@ export interface PluginHost {
 export function pluginViewPath(pluginId: string, viewId: string): string {
 	return `/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(viewId)}`;
 }
-export function newSessionPath(options: { topic?: unknown; goal?: unknown; propositions?: unknown } = {}): string {
+function newSessionPath(options: { topic?: unknown; goal?: unknown; propositions?: unknown } = {}): string {
 	const query = new URLSearchParams();
 	if (typeof options.topic === "string" && options.topic) query.set("topic", options.topic);
 	if (options.propositions !== undefined) {

@@ -234,12 +234,23 @@ posed only by code and is never offered to the model. One deck per host.
   `skip()`. Either one concludes the card with a synthetic `conclude`, as a dismissal
   does, and poses `next()`'s card, in one synchronous write. A running turn, an ended
   session or a plugin that is off refuses the move.
+- **Chat.** On a flipped card the learner can type to the tutor. The message is an
+  ordinary `text` input, and the card stays where it was: the turn neither grades nor
+  moves it. `PracticeCardView.chat` lists the learner's messages since the pose and the
+  tutor's text replies to them.
+- **Learn this.** A face's optional `learn` (`PracticeCardLearn`: a Topic, proposition
+  IDs and the label the learner sees for them) puts **Learn this** on the flipped
+  card. It opens `/chat/new?cardSession=<session>`, the Learn draft in that Topic with those
+  propositions attached and named by the label. The Learn session it starts carries
+  `card: { session, label }` on its graph-context marker, and its header shows **Back
+  to your card**, which reopens the Practice session on its active card.
 - **Done for now.** `POST /api/chats/:id/end` ends a card session at once, then calls
   `end()` so the deck can write its round summary, and answers `{ endedAt, summary }`.
   A deck that is off or throws never keeps the session open; it only shows no summary.
 - **Round summary.** `summary()` returns the `PracticeRoundSummary` the deck last wrote
-  for the session, or null: labels for what improved, and labels to revisit, each with
-  the `topic` and `propositions` its **Learn this** opens. The host reads it at the
+  for the session, or null: labels for what improved, and a `PracticeCardLearn` for each
+  Subtopic to revisit. Its **Learn this** opens `/chat/new?cardSession=<session>&revisit=<label>`,
+  which the host fills from the deck's summary as it fills a flipped card's. The host reads it at the
   boundary and serves it with the session (`roundSummary` on `GET /api/chats/:id`, and
   the page render). The card screen shows it in place of the card once the session has
   ended. A deck may also write one for a session the learner left open; the card

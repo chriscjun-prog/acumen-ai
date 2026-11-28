@@ -33,7 +33,8 @@ export function roundSummaryView(host: Pick<RoundSummaryHost, "record" | "curric
 		improved: summary.improved.flatMap(id => { const subtopic = subtopics.get(id); return subtopic ? [label(subtopic)] : []; }),
 		revisit: summary.revisit.flatMap(id => {
 			const subtopic = subtopics.get(id);
-			return subtopic ? [{ label: label(subtopic), learn: { topic: subtopic.topic, propositions: [...(gaps.get(id) ?? [])] } }] : [];
+			const ideas = gaps.get(id);
+			return subtopic && ideas ? [{ topic: subtopic.topic, propositions: [...ideas], label: label(subtopic) }] : [];
 		}),
 	};
 }

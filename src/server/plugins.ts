@@ -17,7 +17,8 @@ import { registerPluginWorkerActivity } from "./plugin-worker-activity.ts";
 import { deliverJobResult, setPluginJobRecovery } from "./jobs.ts";
 import { createPluginHost } from "./plugin-host.ts";
 import { createPluginTransport } from "./plugin-transport.ts";
-import type { CardHost } from "./practice-cards.ts";
+import { learnThisDraft, type LearnThisDraft } from "../core/native-messages.ts";
+import { revisitLearnDraft, type CardHost } from "./practice-cards.ts";
 import { createPluginDocumentConverter } from "./plugin-documents.ts";
 import type { AgentBuildOptions } from "../agent/teacher-agent.ts";
 import { stores } from "./stores.ts";
@@ -132,6 +133,14 @@ export async function getPluginQuestionTypeResolver(): Promise<Host["resolveQues
 	return (await getPluginHost()).resolveQuestionType;
 }
 export const pluginTransport = createPluginTransport({ getHost: getPluginHost });
+/** What Learn this opens from a card session: its flipped card's Ideas, or with `revisit`, those of the round summary's Subtopic with that label. */
+export async function cardLearnDraft(cardSession: unknown, revisit: unknown): Promise<LearnThisDraft | undefined> {
+	if (typeof cardSession !== "string") return undefined;
+	if (revisit === undefined) return learnThisDraft(stores.chatStore.getChat(cardSession));
+	if (typeof revisit !== "string") return undefined;
+	return revisitLearnDraft((await getPluginHost()).resolvePracticeDeck(), cardSession, revisit);
+}
+
 export async function getCardHost(): Promise<CardHost> {
 	const host = await getPluginHost();
 	return { chatStore: stores.chatStore, isTurnRunning, resolveDeck: () => host.resolvePracticeDeck() };

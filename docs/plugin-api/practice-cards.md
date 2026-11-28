@@ -6,11 +6,11 @@
 
 - [PracticeCardFace](#practicecardface)
 - [PracticeCardFlip](#practicecardflip)
+- [PracticeCardLearn](#practicecardlearn)
 - [PracticeCardSubmission](#practicecardsubmission)
 - [PracticeDeck](#practicedeck)
 - [PracticeDeckCard](#practicedeckcard)
 - [PracticeDeckContext](#practicedeckcontext)
-- [PracticeLearnThis](#practicelearnthis)
 - [PracticeRoundSummary](#practiceroundsummary)
 
 ## PracticeCardFace
@@ -26,8 +26,11 @@ export interface PracticeCardFace {
         readonly done: number;
         readonly total: number;
     } | null;
+    readonly learn?: PracticeCardLearn;
 }
 ```
+
+**Related types:** [PracticeCardLearn](practice-cards.md#practicecardlearn).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -35,6 +38,7 @@ export interface PracticeCardFace {
 - [progress](#practicecardface-progress)
 - [progress.done](#practicecardface-progressdone)
 - [progress.total](#practicecardface-progresstotal)
+- [learn](#practicecardface-learn)
 
 ### PracticeCardFace tags
 
@@ -65,6 +69,14 @@ readonly done: number;
 
 ```ts
 readonly total: number;
+```
+
+### PracticeCardFace learn
+
+What Learn this opens from the flipped card. A card without it has no Learn this.
+
+```ts
+readonly learn?: PracticeCardLearn;
 ```
 
 ## PracticeCardFlip
@@ -136,6 +148,50 @@ readonly hints: readonly string[];
 
 ```ts
 readonly misconception: string | null;
+```
+
+## PracticeCardLearn
+
+Public SDK type, exported as `PracticeCardLearn`. Import with `import type`; the SDK has no runtime exports.
+
+A Learn session on what a card tests: its Topic, the propositions it attaches, and the name the learner sees for them.
+
+```ts
+export interface PracticeCardLearn {
+    readonly topic: string;
+    readonly propositions: readonly string[];
+    readonly label: string;
+}
+```
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [topic](#practicecardlearn-topic)
+- [propositions](#practicecardlearn-propositions)
+- [label](#practicecardlearn-label)
+
+### PracticeCardLearn topic
+
+The Topic the Learn session opens in.
+
+```ts
+readonly topic: string;
+```
+
+### PracticeCardLearn propositions
+
+Knowledge Graph proposition IDs, attached to the Learn session and never shown to the learner.
+
+```ts
+readonly propositions: readonly string[];
+```
+
+### PracticeCardLearn label
+
+What the learner sees for them, such as "Accounting · Working capital".
+
+```ts
+readonly label: string;
 ```
 
 ## PracticeCardSubmission
@@ -319,55 +375,23 @@ export interface PracticeDeckContext {
 readonly chatId: string;
 ```
 
-## PracticeLearnThis
-
-Public SDK type, exported as `PracticeLearnThis`. Import with `import type`; the SDK has no runtime exports.
-
-The Learn session a round summary's Learn this opens: a Topic, with propositions attached.
-
-```ts
-export interface PracticeLearnThis {
-    readonly topic: string;
-    readonly propositions: readonly string[];
-}
-```
-
-**Member index** (including nested object members; inherited members are defined in the linked base types):
-
-- [topic](#practicelearnthis-topic)
-- [propositions](#practicelearnthis-propositions)
-
-### PracticeLearnThis topic
-
-```ts
-readonly topic: string;
-```
-
-### PracticeLearnThis propositions
-
-```ts
-readonly propositions: readonly string[];
-```
-
 ## PracticeRoundSummary
 
 Public SDK type, exported as `PracticeRoundSummary`. Import with `import type`; the SDK has no runtime exports.
 
 A session's round summary, as the card screen shows it: what this
-session's answers improved, and what to revisit, each with Learn this.
-Labels are what students see, such as "Accounting · Working capital".
+session's answers improved, and what to revisit, each with the Learn
+session its Learn this opens. Labels are what students see, such as
+"Accounting · Working capital".
 
 ```ts
 export interface PracticeRoundSummary {
     readonly improved: readonly string[];
-    readonly revisit: readonly {
-        readonly label: string;
-        readonly learn: PracticeLearnThis;
-    }[];
+    readonly revisit: readonly PracticeCardLearn[];
 }
 ```
 
-**Related types:** [PracticeLearnThis](practice-cards.md#practicelearnthis).
+**Related types:** [PracticeCardLearn](practice-cards.md#practicecardlearn).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -383,8 +407,5 @@ readonly improved: readonly string[];
 ### PracticeRoundSummary revisit
 
 ```ts
-readonly revisit: readonly {
-    readonly label: string;
-    readonly learn: PracticeLearnThis;
-}[];
+readonly revisit: readonly PracticeCardLearn[];
 ```
