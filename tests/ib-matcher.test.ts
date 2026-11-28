@@ -56,7 +56,11 @@ describe("matching a pasted question", () => {
 		assert.equal(placed.level, "medium");
 	});
 
-	it("places nothing that shares no word with any bank question", () => {
+	it("places a paste that shares no word with the bank but names an Idea, at that Idea's usual Level", () => {
+		assert.deepEqual(match("What is unlevered EBIT?"), { topic: "dcf", level: "medium", ideas: ["fcf-build"] });
+	});
+
+	it("places nothing that shares no word with any bank question or Idea", () => {
 		assert.equal(match("Explain photosynthesis."), null);
 		assert.equal(match("   "), null);
 	});
