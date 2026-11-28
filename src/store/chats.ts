@@ -94,8 +94,8 @@ function listChats(): ChatSummary[] {
 		for (const name of fs.readdirSync(/* turbopackIgnore: true */ PATHS.chats)) {
 			if (!name.endsWith(".json")) continue;
 			const file = path.join(/* turbopackIgnore: true */ PATHS.chats, name);
-			const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
-			if (!stat) continue;
+			let stat: fs.BigIntStats;
+			try { stat = fs.statSync(file, { bigint: true }); } catch { continue; }
 			seen.add(file);
 			const key = `${stat.ino}:${stat.size}:${stat.mtimeNs}`;
 			let cached = summaries.get(file);
