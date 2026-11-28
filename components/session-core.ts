@@ -57,6 +57,8 @@ export interface SessionRecordSnapshot {
 	turns?: TurnUsage[];
 	pricing?: SessionPricing;
 	endedAt?: string;
+	title?: string;
+	compacting?: boolean;
 }
 export interface SessionRecordReadOptions {
 	adoption?: "replace" | "append" | "none";

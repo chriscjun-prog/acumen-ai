@@ -1315,7 +1315,10 @@ export function Chat({
 	}, [readRecord]);
 	const adoptRecordOverStaleSeed = useCallback(async () => {
 		const record = await syncTurns("replace");
-		if (record?.turnInFlight === true) attachToRunningTurn();
+		if (!record) return;
+		if (record.title) setTitleText(record.title);
+		setCompacting(record.compacting === true);
+		if (record.turnInFlight === true) attachToRunningTurn();
 	}, [syncTurns, attachToRunningTurn]);
 	useEffect(() => {
 		void adoptRecordOverStaleSeed();
