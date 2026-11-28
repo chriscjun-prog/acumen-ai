@@ -52,7 +52,11 @@ card from code: a new Practice session opens on its first card, and **Next** and
 "You used a hint on Tue", "You skipped this", "Your question" or "Mixed review") and
 the deck's progress. The card's pose carries the bank's model answer, rubric, common
 wrong answers, numeric answers and Ideas for the tutor; the learner sees only the
-question.
+question. The face's `learn` (`learnOnCard`) gives **Learn this** the card's Topic and
+its Curriculum Graph Ideas, named for the learner by their Subtopics, such as
+"Accounting · Working capital". A card with no Curriculum Graph Idea has no Learn this.
+On a flipped card the learner can also chat with the Practitioner, under the chat rule
+in `CARD_INSTRUCTIONS`.
 
 In a card session the Practitioner grades each answer with `grade_card`
 (`src/grade-card.ts`), under the card rules in `CARD_INSTRUCTIONS`. It takes the

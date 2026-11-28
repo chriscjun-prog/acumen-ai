@@ -1,0 +1,52 @@
+{
+	"steps": [
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "grade_card",
+					"arguments": {
+						"verdict": "wrong",
+						"line": "Scripted line: the tax saving is missing.",
+						"missClass": "execution",
+						"hints": [
+							"Scripted hint 1: look again at the tax line.",
+							"Scripted hint 2: tax falls by a quarter of the extra expense.",
+							"Scripted hint 3: with $8 more depreciation, tax falls by $2, so net income falls by $6."
+						]
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "grade_card",
+					"arguments": {
+						"verdict": "wrong",
+						"line": "Scripted line: still no tax saving.",
+						"missClass": "structural",
+						"misconception": "Scripted misconception: treating depreciation as if it saved no tax."
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "text",
+					"text": "Scripted tutor: depreciation is an expense the tax return deducts, so it lowers the tax bill too."
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "text",
+					"text": "Scripted Prober: we start at why an expense lowers tax."
+				}
+			]
+		}
+	]
+}

@@ -138,6 +138,7 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 	const readRecord = useCallback((options?: Parameters<SessionModel["readRecord"]>[0]) => model.readRecord(options), [model]);
 	const pluginProblemDraft = useCallback((snapshot: Parameters<SessionModel["pluginProblemDraft"]>[0]) => model.pluginProblemDraft(snapshot), [model]);
 	const practiceDraft = useCallback((problemCallId: string) => model.practiceDraft(problemCallId), [model]);
+	const cardDraft = useCallback((problemId: string) => model.cardDraft(problemId), [model]);
 	const pluginQuestionDraft = useCallback((snapshot: Parameters<SessionModel["pluginQuestionDraft"]>[0]) => model.pluginQuestionDraft(snapshot), [model]);
 	const dismissPluginQuestion = useCallback((occurrence: Parameters<SessionModel["dismissPluginQuestion"]>[0], questionId?: string) => model.dismissPluginQuestion(occurrence, questionId), [model]);
 	const adoptRecord = useCallback((record: LhMessage[]) => model.adoptRecord(record), [model]);
@@ -156,6 +157,7 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 		pluginProblemAvailability: state.pluginProblemAvailability,
 		pluginProblemDraft,
 		practiceDraft,
+		cardDraft,
 		pluginQuestionDraft,
 		dismissPluginQuestion,
 		hasConfirmedConversation: state.hasConfirmedConversation,
