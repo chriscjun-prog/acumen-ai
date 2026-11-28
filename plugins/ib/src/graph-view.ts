@@ -8,8 +8,10 @@ const STATE_LABELS = { taught: "Taught", shaky: "Shaky", holding: "Holding", sol
 const LEGEND = [["new", "Not started"], ["taught", "Taught"], ["shaky", "Shaky"], ["holding", "Holding"], ["solid", "Solid"]] as const;
 const LIST = new Intl.ListFormat("en", { type: "conjunction" });
 const SVG = "http://www.w3.org/2000/svg";
+/** Events after which a Subtopic's label can change: an answer, or a lesson's merge into the graph. */
+const CHANGES = new Set(["turn-settled", "record-changed", "activity-changed", "sources-changed", "chats-changed"]);
 
-type GraphHost = Pick<PluginFrontendContext, "call" | "ui" | "app" | "onAppEvent">;
+type GraphHost = Pick<PluginFrontendContext, "call" | "ui" | "app" | "onAppEvent" | "onResync">;
 
 interface Placed {
 	readonly subtopic: GraphSubtopic;
@@ -223,12 +225,14 @@ export function mountGraphPage(ctx: GraphHost, container: HTMLElement, signal: A
 		root.dataset.ready = "true";
 	}
 
+	let reads = 0;
 	async function load() {
+		const read = ++reads;
 		try {
 			const next = await ctx.call<GraphPage>(GRAPH_PAGE);
-			if (!signal.aborted) draw(next);
+			if (!signal.aborted && read === reads) draw(next);
 		} catch (error) {
-			if (signal.aborted) return;
+			if (signal.aborted || read !== reads) return;
 			status.hidden = false;
 			status.textContent = "Your knowledge graph couldn't load. Reload the page to try again.";
 			console.warn("[ib] The graph page could not load:", error);
@@ -244,7 +248,8 @@ export function mountGraphPage(ctx: GraphHost, container: HTMLElement, signal: A
 	}, { signal });
 	const resized = new ResizeObserver(scheduleEdges);
 	resized.observe(map);
-	const unsubscribe = ctx.onAppEvent(event => { if (event.type === "turn-settled" || event.type === "record-changed") void load(); });
-	signal.addEventListener("abort", () => { resized.disconnect(); unsubscribe(); cancelAnimationFrame(frame); }, { once: true });
+	const unsubscribe = ctx.onAppEvent(event => { if (CHANGES.has(event.type)) void load(); });
+	const unresync = ctx.onResync(() => void load());
+	signal.addEventListener("abort", () => { resized.disconnect(); unsubscribe(); unresync(); cancelAnimationFrame(frame); }, { once: true });
 	void load();
 }

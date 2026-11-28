@@ -33,6 +33,7 @@ async function mount(openPractice: (options: unknown) => Promise<void> = async (
 	const ctx = {
 		call: async (operation: string) => { calls.push(operation); return serve(); },
 		onAppEvent: (listener: (event: { type: string }) => void) => { listeners.push(listener); return () => {}; },
+		onResync: () => () => {},
 		ui: {
 			mountButton(slot: HTMLElement, props: Props) {
 				const button = slot.ownerDocument.createElement("button");
