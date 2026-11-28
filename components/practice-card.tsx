@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRightIcon, CheckIcon, KeyboardIcon, LightbulbIcon, MicIcon, SkipForwardIcon, SquareIcon } from "lucide-react";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Button } from "@/components/ui/button";
 import { finishDictation, joinDictation, useDictationTarget, type Dictation } from "@/components/dictation";
 import { useEnterSubmits } from "@/components/enter-submits";
+import { useFieldCycle } from "@/components/field-cycle";
 import { SESSION_ENDED_TEXT, type ChatInput, type PracticeCardView } from "@/src/core";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +16,8 @@ export interface PracticeCardScreenProps {
 	ended: boolean;
 	available: boolean;
 	dictation: Dictation;
+	/** Why the session's last send failed, as a sentence. */
+	sendError?: string;
 	send(input: ChatInput, onAccepted?: () => void): Promise<boolean>;
 	move(move: "next" | "skip", problemId: string): Promise<string | null>;
 }
@@ -22,7 +25,7 @@ export interface PracticeCardScreenProps {
 const LABEL = "text-xs font-medium uppercase tracking-wide text-muted-foreground";
 const PLAIN = "lh-prose whitespace-pre-wrap";
 
-export function PracticeCardScreen({ card, busy, ended, available, dictation, send, move }: PracticeCardScreenProps) {
+export function PracticeCardScreen({ card, busy, ended, available, dictation, sendError, send, move }: PracticeCardScreenProps) {
 	const rootRef = useRef<HTMLElement>(null);
 	const problemId = card?.snapshot.problemId;
 	const phase = card?.phase.kind;
@@ -31,10 +34,11 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 	const draftRef = useRef(draft); draftRef.current = draft;
 	const [hintsShown, setHintsShown] = useState(1);
 	const [submitting, setSubmitting] = useState(false);
+	const [refused, setRefused] = useState(false);
 	const [moving, setMoving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
-	useEffect(() => { setOpen(false); setDraft(""); setHintsShown(1); setError(null); }, [problemId]);
+	useEffect(() => { setOpen(false); setDraft(""); setHintsShown(1); setError(null); setRefused(false); }, [problemId]);
 	const answered = card?.answers.length ?? 0;
 	useEffect(() => { setSubmitting(false); }, [answered, problemId]);
 	useEffect(() => { if (!busy) setSubmitting(false); }, [busy]);
@@ -42,7 +46,16 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 	const answering = !ended && (phase === "front" || phase === "retry" || (phase === "grading" && !busy && !submitting));
 	const done = phase === "right" || phase === "wrong-again";
 	const checking = submitting || (phase === "grading" && busy);
-	const hints = card?.phase.kind === "retry" ? card.phase.flip.hints : [];
+	const lastFlip = card?.flips.at(-1);
+	const retry = card?.phase.kind === "retry" ? card.phase.flip : phase === "grading" && lastFlip?.state === "retry" ? lastFlip : null;
+	const hints = retry?.hints ?? [];
+	const shownError = error ?? (refused ? sendError : undefined);
+
+	const controls = useCallback((): readonly HTMLElement[] => [
+		...(rootRef.current?.querySelectorAll<HTMLElement>("textarea, button:enabled") ?? []),
+		...document.querySelectorAll<HTMLElement>('button[data-testid="done-for-now"]:enabled'),
+	], []);
+	useFieldCycle(controls);
 
 	useDictationTarget((text: string) => {
 		const next = joinDictation(draftRef.current, text);
@@ -55,12 +68,13 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 		if (!card || !answer || !answering || busy || !available || submitting) return;
 		setSubmitting(true);
 		setError(null);
+		setRefused(false);
 		await finishDictation();
 		const accepted = await send({
 			type: "plugin-problem-submission", problemId: card.snapshot.problemId, occurrence: card.occurrence,
-			submission: { answer: draftRef.current.trim(), hints: phase === "retry" ? hintsShown : 0 }, thinking: "",
+			submission: { answer: draftRef.current.trim(), hints: retry ? hintsShown : 0 }, thinking: "",
 		}, () => { draftRef.current = ""; setDraft(""); });
-		if (!accepted) setSubmitting(false);
+		if (!accepted) { setSubmitting(false); setRefused(true); }
 	};
 	const go = async (which: "next" | "skip") => {
 		if (!card || moving || busy || ended) return;
@@ -71,7 +85,11 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 		setMoving(false);
 		if (refused) setError(refused);
 	};
-	useEnterSubmits(() => { if (done) void go("next"); }, rootRef);
+	useEnterSubmits(() => {
+		if (done) void go("next");
+		else if (answering && !open) setOpen(true);
+		else if (open) void submit();
+	}, rootRef);
 	const speak = () => { setOpen(true); dictation.toggle(); };
 
 	if (!card) {
@@ -113,9 +131,9 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 				</div>
 			)}
 
-			{card.phase.kind === "retry" && (
+			{retry && (
 				<div data-testid="card-flip-retry" className="flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning/5 p-3">
-					<p data-testid="card-flip-line" className={PLAIN}>{card.phase.flip.line}</p>
+					<p data-testid="card-flip-line" className={PLAIN}>{retry.line}</p>
 					<ol className="flex flex-col gap-2">
 						{hints.slice(0, hintsShown).map((hint, i) => (
 							<li key={i} data-testid="card-hint" className="flex items-start gap-2">
@@ -124,7 +142,7 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 							</li>
 						))}
 					</ol>
-					{hintsShown < hints.length && !ended && (
+					{hintsShown < hints.length && answering && (
 						<Button type="button" variant="outline" size="sm" data-testid="card-another-hint" className="self-start" onClick={() => setHintsShown(n => n + 1)}>
 							Another hint
 						</Button>
@@ -203,7 +221,7 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 				</Button>
 			)}
 
-			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+			{shownError && <p role="alert" className="text-sm text-destructive">{shownError}</p>}
 			{ended && <p data-testid="session-ended" className="text-sm text-muted-foreground">{SESSION_ENDED_TEXT}</p>}
 
 			{face.progress && (

@@ -1,5 +1,5 @@
 import { ChatInputError, type PluginProblemSubmissionInput } from "../core/input-events.ts";
-import { activeProblemOf, activeProblemOccurrenceOf, newMessageId, type LhMessage } from "../core/native-messages.ts";
+import { activeProblemOf, activeProblemOccurrenceOf, newMessageId, practiceCardOf, type LhMessage } from "../core/native-messages.ts";
 import { clonePluginQuestionJson, freezePluginQuestionValue, samePluginQuestionOccurrence } from "../core/plugin-questions.ts";
 import { preparePluginProblemSubmissionImages } from "../core/plugin-submissions.ts";
 import { validatePluginProblemSubmission, readPluginProblemSubmission, type PluginProblemSnapshot, type PluginProblemProcessingOutcome, type PluginProblemSubmission } from "../core/plugin-problems.ts";
@@ -10,6 +10,8 @@ export function requirePluginProblemTarget(record: { kind?: string; messages: re
   const active = activeProblemOf(record.messages), occurrence = activeProblemOccurrenceOf(record.messages);
   if (record.kind !== "practice" || !active?.pluginProblem || active.pluginProblem.problemId !== input.problemId || !occurrence || !samePluginQuestionOccurrence(occurrence, input.occurrence))
     throw new ChatInputError("This problem is no longer active. Sync the saved session before trying again.");
+  const phase = practiceCardOf(record.messages)?.phase.kind;
+  if (phase === "right" || phase === "wrong-again") throw new ChatInputError("This card is already graded. Press Next for the next card.");
   return active.pluginProblem;
 }
 export interface PreparedPluginProblemSubmission {

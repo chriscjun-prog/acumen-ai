@@ -12,7 +12,7 @@ import { findSurfaceBoundary } from "./plugin-surface-targets";
 import { scheduleOpeningSubmission } from "./plugin-submission-opening";
 import { activeProblemOccurrenceOf, buildAnswer, toClientQuestion, type PluginSubmission, type PluginSubmissionTarget, type QuestionData } from "@/src/core";
 import { validatePluginBuiltinSubmissionAnswer, SESSION_ENDED_TEXT } from "@/src/core";
-import { visibleQueuedSteers, type PracticeDraft } from "@/components/session-core";
+import { visibleQueuedSteers, type PluginProblemAvailability, type PracticeDraft } from "@/components/session-core";
 import { SetupDialog } from "@/components/setup-dialog";
 import { Hint } from "@/components/ui/hint";
 import { cn } from "@/lib/utils";
@@ -274,10 +274,13 @@ export function Chat({
 	kind = "teach",
 	initialEndedAt,
 	topic,
+	initialPluginProblemAvailability,
 }: {
 	chatId: string;
 	title: string;
 	initialMessages: LhMessage[];
+	/** The server's read of whether the active plugin problem can take answers, when the page has it. */
+	initialPluginProblemAvailability?: PluginProblemAvailability;
 	/** Memory-only settlement notice supplied on reopening. */
 	initialError?: string;
 	/** The session kind (practice sessions, owner 2026-10-04): practice
@@ -312,7 +315,7 @@ export function Chat({
 	// ({chatId, input} — the stash indirection died with the SDK), and the
 	// turn stream is the VERBATIM AgentEvent passthrough the server emits.
 	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, practiceDraft, dismissPluginQuestion, readRecord, messages, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, moveCard, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
-		useChatSession({ chatId, initialMessages, initialError, initiallyInFlight });
+		useChatSession({ chatId, initialMessages, initialError, initiallyInFlight, initialPluginProblemAvailability });
 
 	const controller = useOptionalInteractionLayers();
 	const sessionFindScopeRef = useRef<HTMLDivElement | null>(null);
@@ -480,7 +483,7 @@ export function Chat({
 				setupOpen: setupOpenRef.current,
 				pending: pendingRef.current !== null || pluginQuestion !== null,
 				problem: activeProblemRef.current !== null,
-				busy: busyRef.current,
+				busy: abortableRef.current,
 			});
 			if (target === "side-thread") closeSideThreadRef.current();
 			else if (target === "question") { pluginAbortTarget.current = pluginQuestion; setAbortAsk("question"); }
@@ -558,7 +561,8 @@ export function Chat({
 	const pluginOwnsDock = !!pendingPlugin || !!unreadablePlugin;
 	const [pluginMicAvailable, setPluginMicAvailable] = useState(false);
 	const pluginProblemIdentity = activeProblemOf(canonicalMessages)?.pluginProblem?.problemId;
-	const pluginCanonicalIdentity = pendingPlugin?.questionId ?? (unreadablePlugin ? pluginQuestionOccurrenceKey(unreadablePlugin.occurrence) : pluginProblemIdentity ?? null);
+	const cardArrivedCanonical = kind === "practice" && isCardSession(canonicalMessages) && pluginProblemAvailability?.problemId === pluginProblemIdentity;
+	const pluginCanonicalIdentity = pendingPlugin?.questionId ?? (unreadablePlugin ? pluginQuestionOccurrenceKey(unreadablePlugin.occurrence) : cardArrivedCanonical ? null : pluginProblemIdentity ?? null);
 	useEffect(() => {
 		// Effect reconnection (including StrictMode replay) must renew the
 		// canonical read; a retained identity ref cannot certify a connection.
@@ -586,7 +590,8 @@ export function Chat({
 	activeProblemRef.current = cardSession ? null : activeProblem;
 
 	const localStream = status === "submitted" || status === "streaming";
-	const busy = localStream || turnInFlight || reconciliation !== "ready";
+	const turnRunning = localStream || turnInFlight;
+	const busy = turnRunning || reconciliation !== "ready";
 	const [endedAt, setEndedAt] = useState(initialEndedAt);
 	const ended = endedAt !== undefined;
 	const [ending, setEnding] = useState(false);
@@ -600,6 +605,8 @@ export function Chat({
 	};
 	const busyRef = useRef(busy);
 	busyRef.current = busy;
+	const abortableRef = useRef(busy);
+	abortableRef.current = cardSession ? turnRunning : busy;
 	// The attach handoff (stream-reattach wave): the moment a resumed
 	// stream takes over the rendering — the SDK left "ready", so
 	// submitted/streaming means chunks are flowing — localStream covers
@@ -1767,7 +1774,7 @@ export function Chat({
 								blurAfterPointerClick(e);
 								void pressEndSession();
 							}}
-							className="lh-no-drag flex shrink-0 cursor-pointer items-center rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:border-border hover:text-foreground disabled:cursor-default disabled:opacity-50"
+							className="lh-no-drag flex shrink-0 cursor-pointer items-center rounded-full border border-border/80 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground outline-none transition-colors hover:border-border hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-50"
 						>
 							{cardSession ? "Done for now" : "End session"}
 						</button>
@@ -1784,6 +1791,7 @@ export function Chat({
 						ended={ended}
 						available={!!card && pluginProblemAvailability?.problemId === card.snapshot.problemId && pluginProblemAvailability.status === "available"}
 						dictation={dictation}
+						sendError={error && !parseModelsRefusal(error.message) && !parseProviderKeyRefusal(error.message) ? error.message : undefined}
 						send={send}
 						move={moveCard}
 					/>

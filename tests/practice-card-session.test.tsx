@@ -67,7 +67,7 @@ function answer(chatId: string, text: string, hints: number, flip: PracticeCardF
 	chatStore.saveMessages(chatId, [...messages, ...added]);
 }
 
-async function mountCards({ build, holdReads = false }: { build?: (chatId: string) => void; holdReads?: boolean } = {}) {
+async function mountCards({ build, holdReads = false, pageRead = false }: { build?: (chatId: string) => void; holdReads?: boolean; pageRead?: boolean } = {}) {
 	const { host, chatId } = cardSession();
 	build?.(chatId);
 	const reads: string[] = [], chatPosts: Array<{ input?: { submission?: { hints?: number } } }> = [];
@@ -77,7 +77,7 @@ async function mountCards({ build, holdReads = false }: { build?: (chatId: strin
 		const card = practiceCardOf(record(chatId));
 		return card ? { problemId: card.snapshot.problemId, status: "available" } : undefined;
 	};
-	const fixture = await mountPluginChrome({ activate() {} }, <Chat key={chatId} chatId={chatId} title="Accounting" kind="practice" initialMessages={record(chatId)} />, {
+	const fixture = await mountPluginChrome({ activate() {} }, <Chat key={chatId} chatId={chatId} title="Accounting" kind="practice" initialMessages={record(chatId)} initialPluginProblemAvailability={pageRead ? availability() : undefined} />, {
 		pathname: `/chat/${chatId}`,
 		prepareDom(dom) {
 			const prototype = dom.window.HTMLElement.prototype;
@@ -147,6 +147,17 @@ describe("a card session on screen", () => {
 			assert.notEqual(s.shown(), first, "Skip shows the next card");
 			assert.equal(s.reads.length, readsBefore, "the move's response is the saved record, so nothing reads it again");
 			assert.ok(s.enabled("card-skip") && s.enabled("done-for-now"), "Skip and Done for now work on the new card at once");
+		} finally {
+			await s.fixture.close();
+		}
+	});
+
+	it("opens on a card ready to answer when the page read its availability, while a record read hangs", async () => {
+		const s = await mountCards({ holdReads: true, pageRead: true });
+		try {
+			await s.settle();
+			assert.ok(s.enabled("card-skip") && s.enabled("done-for-now"), "Skip and Done for now work at once");
+			assert.ok(!s.q("practice-card")!.textContent!.includes("unavailable"), "the card never claims the plugin is off");
 		} finally {
 			await s.fixture.close();
 		}

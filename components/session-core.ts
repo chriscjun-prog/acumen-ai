@@ -266,6 +266,8 @@ export interface SessionModelOptions extends SessionModelDeps {
 	initialMessages: LhMessage[];
 	/** Retained, memory-only server failure when reopening a session. */
 	initialError?: string;
+	/** The page's canonical read of the active plugin problem's availability. */
+	initialPluginProblemAvailability?: PluginProblemAvailability;
 	drafts?: SessionDrafts;
 	/** Fires on every state change (the hook re-renders). */
 	onChange?: () => void;
@@ -352,6 +354,7 @@ export class SessionModel {
 		this.practiceDrafts = drafts.practice;
 		this.base = copyImmutableData(opts.initialMessages);
 		this.tail = copyImmutableData(this.tail);
+		this.pluginProblemAvailability = opts.initialPluginProblemAvailability;
 		if (pluginQuestionCallsOf(this.base).some(call => call.status === "answerable" || call.status === "unreadable")) { this.reconciliationValue = "syncing"; this.readyRef = false; }
 		this.errorValue = opts.initialError === undefined ? null : { message: opts.initialError };
 		this.automaticContinuationBlocked = opts.initialError !== undefined;
@@ -1001,10 +1004,10 @@ export class SessionModel {
 			if (!res.ok) {
 				settleDelivery();
 				// Keep model/key refusal envelopes verbatim: the page's refusal
-				// flow parses them. Retry's 400s are ordinary user-facing
-				// guidance, so show their error text without JSON syntax.
+				// flow parses them. Retry's and a problem submission's 400s are
+				// ordinary user-facing guidance, so show their error text without JSON syntax.
 				let message = (await res.text()) || `The send failed (${res.status}).`;
-				if ((input.type === "retry" || input.type === "retry-question") && res.status === 400) {
+				if ((input.type === "retry" || input.type === "retry-question" || input.type === "plugin-problem-submission") && res.status === 400) {
 					try {
 						const refusal = JSON.parse(message) as { error?: unknown } | null;
 						if (typeof refusal?.error === "string" && refusal.error.length > 0) message = refusal.error;
