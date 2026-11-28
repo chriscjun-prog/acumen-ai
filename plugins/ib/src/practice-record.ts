@@ -116,6 +116,7 @@ export interface RecordStore {
 const NEWLINE = 0x0a;
 /** The ID prefix of a row read from a version 1 Recap. */
 const V1_ROW = "v1:";
+const byDay = (a: AnswerRow, b: AnswerRow) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0;
 
 interface Parsed {
 	readonly inode: number;
@@ -166,7 +167,7 @@ export function openRecord(directory: string): RecordStore {
 
 	function read(): PracticeRecord {
 		const v1 = recapRows(), log = readLog();
-		if (merged?.recaps !== v1 || merged.log !== log) merged = { recaps: v1, log, record: { ...log, answers: [...v1.rows, ...log.answers] } };
+		if (merged?.recaps !== v1 || merged.log !== log) merged = { recaps: v1, log, record: { ...log, answers: [...v1.rows, ...log.answers].sort(byDay) } };
 		return merged.record;
 	}
 
