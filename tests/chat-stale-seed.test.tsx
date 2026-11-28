@@ -15,9 +15,11 @@ const posed: LhMessage[] = [
 	{ id: "ack", role: "toolResult", toolCallId: "call", toolName: "problem", content: [{ type: "text", text: "Problem posed" }], isError: false, timestamp: 2 },
 ];
 
-async function mountOnStaleSeed(record: { messages: readonly LhMessage[]; turnInFlight: boolean }) {
+type SavedRecord = { messages: readonly LhMessage[]; turnInFlight: boolean; title?: string; compacting?: boolean };
+
+async function mountOnStaleSeed(record: SavedRecord, seed: { initiallyCompacting?: boolean } = {}) {
 	const requests: string[] = [];
-	const fixture = await mountPluginChrome({ activate() {} }, <Chat chatId="one" title="Accounting" kind="practice" initialMessages={[]} />, {
+	const fixture = await mountPluginChrome({ activate() {} }, <Chat chatId="one" title="Accounting" kind="practice" initialMessages={[]} {...seed} />, {
 		pathname: "/chat/one",
 		prepareDom(dom) {
 			const prototype = dom.window.HTMLElement.prototype;
@@ -46,22 +48,40 @@ async function mountOnStaleSeed(record: { messages: readonly LhMessage[]; turnIn
 	return { fixture, requests, settle };
 }
 
-for (const [what, record, shows] of [
-	["the problem the tutor posed", { messages: posed, turnInFlight: false }, (document: Document) => document.querySelector('[data-testid="practice-dock"]')?.textContent?.includes(statement) === true],
-	["the tutor still replying", { messages: [ask], turnInFlight: true }, (document: Document) => document.body.textContent?.includes("THINKING…") === true],
-] as const) test(`a session restored on an empty seed shows ${what}, not an empty New session`, async () => {
+async function withStaleSeed(record: SavedRecord, seed: { initiallyCompacting?: boolean }, check: (mounted: Awaited<ReturnType<typeof mountOnStaleSeed>>) => Promise<void>) {
 	const savedObserver = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
 	Object.assign(globalThis, { ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
 	let mounted: Awaited<ReturnType<typeof mountOnStaleSeed>> | undefined;
 	try {
-		mounted = await mountOnStaleSeed(record);
-		const { document } = mounted.fixture;
-		await mounted.settle(() => shows(document));
-		assert.ok(shows(document), `the view shows ${what} from the saved record`);
-		assert.doesNotMatch(document.body.textContent ?? "", /The teacher will open by probing/, "no empty New session state");
-		if (record.turnInFlight) assert.ok(mounted.requests.includes("GET /api/chats/one/stream"), "the view attaches to the running turn");
+		mounted = await mountOnStaleSeed(record, seed);
+		await check(mounted);
 	} finally {
 		await mounted?.fixture.close();
 		if (savedObserver) Object.defineProperty(globalThis, "ResizeObserver", savedObserver); else Reflect.deleteProperty(globalThis, "ResizeObserver");
 	}
-});
+}
+
+for (const [what, record, shows] of [
+	["the problem the tutor posed", { messages: posed, turnInFlight: false }, (document: Document) => document.querySelector('[data-testid="practice-dock"]')?.textContent?.includes(statement) === true],
+	["the tutor still replying", { messages: [ask], turnInFlight: true }, (document: Document) => document.body.textContent?.includes("THINKING…") === true],
+] as const) test(`a session restored on an empty seed shows ${what}, not an empty New session`, () => withStaleSeed(record, {}, async (mounted) => {
+	const { document } = mounted.fixture;
+	await mounted.settle(() => shows(document));
+	assert.ok(shows(document), `the view shows ${what} from the saved record`);
+	assert.doesNotMatch(document.body.textContent ?? "", /The teacher will open by probing/, "no empty New session state");
+	if (record.turnInFlight) assert.ok(mounted.requests.includes("GET /api/chats/one/stream"), "the view attaches to the running turn");
+}));
+
+test("a session renamed while away shows its saved title, not the seed's", () => withStaleSeed({ messages: posed, turnInFlight: false, title: "Renamed while away" }, {}, async (mounted) => {
+	const header = () => mounted.fixture.document.querySelector("[data-plugin-chrome-title]")?.textContent;
+	await mounted.settle(() => header() === "Renamed while away");
+	assert.equal(header(), "Renamed while away");
+}));
+
+test("a session whose compaction finished while away is not stuck compacting", () => withStaleSeed({ messages: posed, turnInFlight: false, compacting: false }, { initiallyCompacting: true }, async (mounted) => {
+	const { document } = mounted.fixture;
+	const compacting = () => document.body.textContent?.includes("COMPACTING CONTEXT…") === true;
+	await mounted.settle(() => !compacting() && document.querySelector('[data-testid="practice-dock"]') !== null);
+	assert.equal(compacting(), false, "no compaction spinner once the record says it ended");
+	assert.equal(document.querySelector<HTMLButtonElement>('[data-testid="end-session"]')?.disabled, false, "End session is usable");
+}));
