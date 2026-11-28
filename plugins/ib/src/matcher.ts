@@ -66,6 +66,8 @@ function bm25(docs: readonly string[][]) {
 	};
 }
 
+const FALLBACK_LEVEL = "medium" as LevelId;
+const ideaWording = (idea: Pick<Curriculum["ideas"][number], "name" | "statement">) => `${idea.name} ${idea.statement}`;
 const NEIGHBORS = 10, SECONDARY_IDEA = 0.6, IDEA_TEXT = 1, KEEP = 0.5, MAX_IDEAS = 3, COVERED = 0.5, STRONG = 9, LABEL_WORDS = 12;
 
 function best<K>(votes: ReadonlyMap<K, number>): K | undefined {
@@ -86,20 +88,28 @@ export function questionMatcher(content: MatcherContent): QuestionMatcher {
 	function build() {
 		const items = content.bank.items;
 		const topicOf = new Map(content.curriculum.subtopics.map(subtopic => [subtopic.id, subtopic.topic]));
+		const levelsOf = new Map<IdeaId, Map<LevelId, number>>();
+		for (const item of items) for (const idea of item.ideas) {
+			let levels = levelsOf.get(idea);
+			if (!levels) levelsOf.set(idea, levels = new Map());
+			add(levels, item.level, 1);
+		}
 		return {
 			items,
 			questions: bm25(items.map(item => terms(item.question))),
-			ideas: bm25(content.curriculum.ideas.map(idea => terms(`${idea.name} ${idea.statement}`))),
+			ideas: bm25(content.curriculum.ideas.map(idea => terms(ideaWording(idea)))),
 			ideaTopic: new Map(content.curriculum.ideas.map(idea => [idea.id, topicOf.get(idea.subtopic)!])),
+			usualLevel: (idea: IdeaId) => best(levelsOf.get(idea) ?? new Map()) ?? FALLBACK_LEVEL,
 		};
 	}
 	return question => {
-		const { items, questions, ideas, ideaTopic } = index ??= build();
+		const { items, questions, ideas, ideaTopic, usualLevel } = index ??= build();
 		const query = terms(question);
-		const scores = questions.scores(query);
+		const scores = questions.scores(query), byText = ideas.scores(query);
 		const near = [...scores.keys()].filter(i => scores[i]! > 0).sort((a, b) => scores[b]! - scores[a]!).slice(0, NEIGHBORS);
-		if (!near.length) return null;
-		const top = scores[near[0]!]!;
+		const textTop = Math.max(0, ...byText), closestIdea = content.curriculum.ideas[byText.indexOf(textTop)];
+		if (!near.length && !textTop) return null;
+		const top = near.length ? scores[near[0]!]! : 0;
 		const ideaVotes = new Map<IdeaId, number>(), levelVotes = new Map<LevelId, number>(), topicVotes = new Map<TopicId, number>();
 		for (const i of near) {
 			const item = items[i]!, weight = scores[i]! / top;
@@ -107,12 +117,14 @@ export function questionMatcher(content: MatcherContent): QuestionMatcher {
 			add(levelVotes, item.level, weight);
 			add(topicVotes, item.topic, weight);
 		}
-		const byText = ideas.scores(query), textTop = Math.max(0, ...byText);
 		if (textTop > 0) content.curriculum.ideas.forEach((idea, i) => { if (byText[i]! > 0) add(ideaVotes, idea.id, IDEA_TEXT * byText[i]! / textTop); });
-		const level = best(levelVotes)!;
-		if (shareOfWordingIn(question, items[near[0]!]!.question, questions) < COVERED && top < STRONG) return { topic: best(topicVotes)!, level, ideas: [labelIdea(question.trim().split(/\s+/).slice(0, LABEL_WORDS).join(" "))] };
+		const share = Math.max(near.length ? shareOfWordingIn(question, items[near[0]!]!.question, questions) : 0, closestIdea ? shareOfWordingIn(question, ideaWording(closestIdea), questions) : 0);
+		if (share < COVERED && top < STRONG) {
+			const fallback = closestIdea && !near.length ? closestIdea.id : undefined;
+			return { topic: best(topicVotes) ?? ideaTopic.get(fallback!)!, level: best(levelVotes) ?? usualLevel(fallback!), ideas: [labelIdea(question.trim().split(/\s+/).slice(0, LABEL_WORDS).join(" "))] };
+		}
 		const ranked = [...ideaVotes].sort((a, b) => b[1] - a[1]);
 		const kept = ranked.filter(([, vote]) => vote >= ranked[0]![1] * KEEP).slice(0, MAX_IDEAS).map(([idea]) => idea);
-		return { topic: ideaTopic.get(kept[0]!)!, level, ideas: kept as [IdeaId, ...IdeaId[]] };
+		return { topic: ideaTopic.get(kept[0]!)!, level: best(levelVotes) ?? usualLevel(kept[0]!), ideas: kept as [IdeaId, ...IdeaId[]] };
 	};
 }
