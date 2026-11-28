@@ -212,16 +212,22 @@ export interface GradeHost {
 	now?: () => Date;
 }
 
-type Result = { content: [{ type: "text"; text: string }]; details: { cardFlip: PracticeCardFlip; row: AnswerRow } | (Problems & { numbers?: SavedNumber[] }); isError?: true };
+type Refused = Problems & { numbers?: SavedNumber[]; cardUngraded?: true };
+type Result = { content: [{ type: "text"; text: string }]; details: { cardFlip: PracticeCardFlip; row: AnswerRow } | Refused; isError?: true; terminate?: true };
 const refuse = (problems: string[], numbers?: Map<string, Checked>): Result => ({
 	content: [{ type: "text", text: `Not graded:\n${problems.map(p => `- ${p}`).join("\n")}` }],
 	details: { problems, ...numbers && { numbers: [...numbers].map(([label, { quote, grade }]) => ({ label, quote: quote!, grade })) } },
 	isError: true,
 });
 
+/** Refused calls a turn gets before it ends with the card ungraded: room to fix a refused right claim and then a missing field, and no more. */
+export const MAX_REFUSALS = 3;
+const STOPPED = `Grading stopped after ${MAX_REFUSALS} refused calls. The card is left ungraded and the learner can answer again.`;
+
 export function gradeCardTool(host: GradeHost, context: PluginToolContext) {
 	const thisTurn: Graded[] = [];
 	const numbersByTry = new Map<string, Map<string, Checked>>();
+	let refusals = 0;
 	return {
 		name: GRADE_CARD,
 		label: "Grade",
@@ -229,31 +235,37 @@ export function gradeCardTool(host: GradeHost, context: PluginToolContext) {
 		parameters: gradeParameters,
 		executionMode: "sequential" as const,
 		async execute(_toolCallId: string, raw: unknown): Promise<Result> {
-			const session = host.learning.getSession(context.chatId);
-			const card = session && activeCard(session.messages, host.pluginId);
-			if (!card) return refuse(["no card is active in this session"]);
-			for (const graded of thisTurn) { card.grades.push(graded); card.answer = null; }
-			if (card.grades.at(-1) && card.grades.at(-1)!.flip.state !== "retry") return refuse(["this card is already done; the learner moves on with Next"]);
-			if (!card.answer) return refuse(["no answer is waiting for a grade; end your turn"]);
-			const attempt: Attempt = card.grades.length ? 2 : 1;
-			const g = readGrade(raw, attempt, card.payload);
-			if ("problems" in g) return refuse(g.problems);
-			const tryKey = `${card.problemId}:${attempt}`;
-			if (!numbersByTry.has(tryKey)) numbersByTry.set(tryKey, card.numbers);
-			const graded = numbersByTry.get(tryKey)!;
-			const numbers = checkNumbers(card, card.answer.answer, g.numeric, graded);
-			if (numbers && "problems" in numbers) return refuse(numbers.problems);
-			if (numbers && g.verdict === "right" && numbers.some(n => n.grade.status !== "right")) {
-				return refuse([...numbers.map(checkedLine), "a numeric card is right only when code grades every value right: grade this answer partly or wrong, with its hints and miss class"], graded);
-			}
-			const state = FLIPS[attempt][g.verdict];
-			const row = answerRow(state, g, card, context.chatId, localIsoDate(host.now?.() ?? new Date()));
-			host.record.append({ answer: row });
-			const flip: PracticeCardFlip = state === "right" ? { state, line: g.line }
-				: state === "retry" ? { state, line: g.line, hints: g.hints! }
-				: { state, line: g.line, misconception: g.misconception ?? null };
-			thisTurn.push({ flip, row });
-			return { content: [{ type: "text", text: SAYS[state] }], details: { cardFlip: flip, row } };
+			const result = grade(raw);
+			if (!result.isError || ++refusals < MAX_REFUSALS) return result;
+			return { ...result, content: [{ type: "text", text: `${result.content[0].text}\n${STOPPED}` }], details: { ...result.details as Refused, cardUngraded: true }, terminate: true };
 		},
 	};
+
+	function grade(raw: unknown): Result {
+		const session = host.learning.getSession(context.chatId);
+		const card = session && activeCard(session.messages, host.pluginId);
+		if (!card) return refuse(["no card is active in this session"]);
+		for (const graded of thisTurn) { card.grades.push(graded); card.answer = null; }
+		if (card.grades.at(-1) && card.grades.at(-1)!.flip.state !== "retry") return refuse(["this card is already done; the learner moves on with Next"]);
+		if (!card.answer) return refuse(["no answer is waiting for a grade; end your turn"]);
+		const attempt: Attempt = card.grades.length ? 2 : 1;
+		const g = readGrade(raw, attempt, card.payload);
+		if ("problems" in g) return refuse(g.problems);
+		const tryKey = `${card.problemId}:${attempt}`;
+		if (!numbersByTry.has(tryKey)) numbersByTry.set(tryKey, card.numbers);
+		const graded = numbersByTry.get(tryKey)!;
+		const numbers = checkNumbers(card, card.answer.answer, g.numeric, graded);
+		if (numbers && "problems" in numbers) return refuse(numbers.problems);
+		if (numbers && g.verdict === "right" && numbers.some(n => n.grade.status !== "right")) {
+			return refuse([...numbers.map(checkedLine), "a numeric card is right only when code grades every value right: grade this answer partly or wrong, with its hints and miss class"], graded);
+		}
+		const state = FLIPS[attempt][g.verdict];
+		const row = answerRow(state, g, card, context.chatId, localIsoDate(host.now?.() ?? new Date()));
+		host.record.append({ answer: row });
+		const flip: PracticeCardFlip = state === "right" ? { state, line: g.line }
+			: state === "retry" ? { state, line: g.line, hints: g.hints! }
+			: { state, line: g.line, misconception: g.misconception ?? null };
+		thisTurn.push({ flip, row });
+		return { content: [{ type: "text", text: SAYS[state] }], details: { cardFlip: flip, row } };
+	}
 }

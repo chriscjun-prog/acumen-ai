@@ -39,7 +39,7 @@ import type { PluginSubmissionImages, PluginSubmissionOccurrence } from "./plugi
 import { ImmutableReadCache } from "./immutable-data.ts";
 import { QUESTION_TOOLS, type PendingQuestion } from "./pending.ts";
 import { pluginProblemForCall, readPluginProblemSubmission, type PluginProblemSnapshot } from "./plugin-problems.ts";
-import { readPracticeCardFace, readPracticeCardFlip, readPracticeCardSubmission, type PracticeCardFace, type PracticeCardFlip, type PracticeCardLearn } from "./practice-cards.ts";
+import { endsCardTurn, readPracticeCardFace, readPracticeCardFlip, readPracticeCardSubmission, type PracticeCardFace, type PracticeCardFlip, type PracticeCardLearn } from "./practice-cards.ts";
 import { CLAUDE_CODE_PROVIDER } from "./contracts/claude-code.ts";
 import {
 	CARD_DONE_TEXT,
@@ -1185,7 +1185,7 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 				!!pluginProblemForCall(messages, { messageId: owner.id, contentIndex, toolCallId: call.id, toolName: call.name }))),
 	);
 	if (posedProblem) return false;
-	if (results.some((m) => !m.isError && readPracticeCardFlip((m.details as { cardFlip?: unknown } | null | undefined)?.cardFlip))) return false;
+	if (results.some((m) => endsCardTurn(m))) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(
 		(b) => b.type === "toolCall" && typeof b.id === "string",
