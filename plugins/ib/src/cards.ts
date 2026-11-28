@@ -110,8 +110,9 @@ export function taughtCache(learning: Learning) {
 	};
 }
 
-export function sessionScope(session: Pick<ChatRecord, "topic">): DeckScope {
-	return TOPICS.isTopicId(session.topic) ? { kind: "topic", topic: session.topic } : { kind: "mixed" };
+export function sessionScope({ topic, level }: Pick<ChatRecord, "topic" | "level">): DeckScope {
+	if (!TOPICS.isTopicId(topic)) return { kind: "mixed" };
+	return TOPICS.isLevelId(level) ? { kind: "level", topic, level } : { kind: "topic", topic };
 }
 
 export interface DeckContent { readonly curriculum: Curriculum; readonly bank: Bank }

@@ -14,14 +14,20 @@ import { useModelSetup, startBlocker, openModelPicker, ZeroKeysPill } from "@/co
 import { SidebarToggle } from "@/components/sidebar";
 import { StatsBar } from "@/components/stats-bar";
 import { SessionStarter } from "@/components/start-session";
-import { TOPICS, type Topic, type TurnUsage } from "@/src/core";
+import { useServerEvent } from "@/components/server-events";
+import { TOPICS, type Level, type Topic, type TurnUsage } from "@/src/core";
 
 const START_FAILURE = "Couldn’t start the session. Try again.";
 
 const ACTION =
 	"flex items-center gap-1 rounded-sm border border-border/60 px-2 py-0.5 text-[11px] uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
 
-export function TopicCards({ busy, onPractice }: { busy: boolean; onPractice: (topic?: Topic) => void }) {
+export function TopicCards({ busy, onPractice, lines = {}, levels = [] }: {
+	busy: boolean;
+	onPractice: (topic?: Topic, level?: Level) => void;
+	lines?: Readonly<Record<string, string>>;
+	levels?: readonly Level[];
+}) {
 	const cycleActions = useCallback(
 		(): readonly HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('[data-testid="topic-cards"] :is(a, button:enabled)')),
 		[],
@@ -31,8 +37,13 @@ export function TopicCards({ busy, onPractice }: { busy: boolean; onPractice: (t
 		<div data-testid="topic-cards" className="@container pointer-events-auto max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-2xl border bg-card p-1.5 shadow-lg">
 			<ul className="grid grid-cols-1 gap-1.5 @xl:grid-cols-3">
 				{TOPICS.map((topic) => (
-					<li key={topic.id} data-testid={`topic-card-${topic.id}`} className="flex min-w-0 items-center gap-2 rounded-xl border border-border/60 bg-background px-3 py-2 @xl:flex-col @xl:items-stretch @xl:py-2.5">
-						<span className="min-w-0 flex-1 truncate font-prose text-(length:--lh-prose-size)">{topic.label}</span>
+					<li key={topic.id} data-testid={`topic-card-${topic.id}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-xl border border-border/60 bg-background px-3 py-2 @xl:grid-cols-1 @xl:py-2.5">
+						<div className={levels.length ? "row-span-2 min-w-0 @xl:row-span-1" : "min-w-0"}>
+							<span className="block truncate font-prose text-(length:--lh-prose-size)">{topic.label}</span>
+							{lines[topic.id] && (
+								<span data-testid={`topic-line-${topic.id}`} className="line-clamp-2 text-xs text-pretty text-muted-foreground">{lines[topic.id]}</span>
+							)}
+						</div>
 						<span className="flex shrink-0 gap-1">
 							<Link href={`/chat/new?topic=${topic.id}`} data-testid={`topic-learn-${topic.id}`} aria-label={`Learn ${topic.label}`} className={ACTION}>
 								Learn
@@ -45,6 +56,15 @@ export function TopicCards({ busy, onPractice }: { busy: boolean; onPractice: (t
 								Pick ideas
 							</Link>
 						</span>
+						{levels.length > 0 && (
+							<span role="group" aria-label={`Levels in ${topic.label}`} className="flex gap-1">
+								{levels.map((level) => (
+									<button key={level.id} type="button" disabled={busy} onClick={() => onPractice(topic, level)} data-testid={`topic-level-${topic.id}-${level.id}`} aria-label={`Practice ${level.label} ${topic.label} cards`} className={ACTION}>
+										{level.label}
+									</button>
+								))}
+							</span>
+						)}
 					</li>
 				))}
 			</ul>
@@ -62,17 +82,38 @@ export function TopicCards({ busy, onPractice }: { busy: boolean; onPractice: (t
 	);
 }
 
+// Browser Back and Forward reuse Home's earlier server render, whose Topic lines can predate the last answer.
+const shownHomes = new Set<string>();
+function useFreshTopicLines(router: ReturnType<typeof useRouter>) {
+	const [restored] = useState(() => shownHomes.has(router.bfcacheId));
+	const refreshed = useRef(false);
+	useEffect(() => {
+		shownHomes.add(router.bfcacheId);
+		if (restored && !refreshed.current) {
+			refreshed.current = true;
+			router.refresh();
+		}
+	}, [router, restored]);
+	useServerEvent("turn-settled", () => router.refresh());
+	useServerEvent("plugins-changed", () => router.refresh());
+}
+
 export function Home({
 	initialConfigured,
 	rendering = true,
+	topicLines,
+	levels,
 }: {
 	initialConfigured: boolean;
 	/** GRAPH RENDERING off (owner, 2026-10-06): the home's main view is
 	 * the chains view, not the canvas. Read server-side per navigation —
 	 * changing the setting applies on the next visit home. */
 	rendering?: boolean;
+	topicLines?: Readonly<Record<string, string>>;
+	levels?: readonly Level[];
 }) {
 	const router = useRouter();
+	useFreshTopicLines(router);
 	const pathname = usePathname();
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const surfaceTarget = usePageSurfaceBoundary({ active: pathname === "/", viewKey: "/", bodyRef });
@@ -88,7 +129,7 @@ export function Home({
 		void fetch("/api/home/opened", { method: "POST" }).catch(() => {});
 	}, []);
 
-	const practice = async (topic?: Topic) => {
+	const practice = async (topic?: Topic, level?: Level) => {
 		if (startingRef.current) return;
 		const blocker = startBlocker({ catalog, configured, zeroKeys });
 		if (blocker === "setup") return setSetupOpen(true);
@@ -98,10 +139,11 @@ export function Home({
 		setStartError(false);
 		try {
 			const target = await starterRef.current.start({
-				title: topic?.label ?? "Free for all",
+				title: topic ? (level ? `${topic.label} · ${level.label}` : topic.label) : "Free for all",
 				kind: "practice",
 				deck: true,
 				...(topic ? { topic: topic.id } : {}),
+				...(level ? { level: level.id } : {}),
 			}, fetch, JSON.stringify(catalog?.slots.strong));
 			router.push(target);
 		} catch {
@@ -149,7 +191,7 @@ export function Home({
 						)}
 					/>
 					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{START_FAILURE}</p>}
-					<TopicCards busy={busy} onPractice={(topic) => void practice(topic)} />
+					<TopicCards busy={busy} onPractice={(topic, level) => void practice(topic, level)} lines={topicLines} levels={levels} />
 					<StatsBar turns={[] as TurnUsage[]} />
 				</div>
 			</div>

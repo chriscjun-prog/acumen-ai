@@ -28,6 +28,7 @@ import type {
 	CoverageEntry,
 	SessionCheckpoint,
 	SideChatThread,
+	LevelId,
 	TopicId,
 	TurnUsage,
 	NotesSource,
@@ -55,7 +56,7 @@ export interface PluginTaskRecordStore {
 
 export interface ChatStore {
 	/** Create a session record (persisted immediately). */
-	createChat(title: string, kind?: "practice", topic?: TopicId): ChatRecord;
+	createChat(title: string, kind?: "practice", topic?: TopicId, level?: LevelId): ChatRecord;
 	/** The full record, or null if unknown id / corrupt file. */
 	getChat(id: string): ChatRecord | null;
 	/** All sessions, newest activity first (the sidebar's list view). */
