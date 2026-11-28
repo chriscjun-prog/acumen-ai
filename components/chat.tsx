@@ -1301,20 +1301,28 @@ export function Chat({
 	// guess so the static paint has a sane tail. The first layout effect
 	// replaces it with the measured truth before paint.
 	const [dockReserve, setDockReserve] = useState(208);
-	const syncTurns = useCallback(async () => {
+	const syncTurns = useCallback(async (adoption: "none" | "replace" = "none") => {
 		try {
-			const record = await readRecord({ adoption: "none" });
+			const record = await readRecord({ adoption });
 			if (!record) return;
 			if (Array.isArray(record.turns)) setTurns(record.turns);
 			setPricing(record.pricing);
 			if (record.endedAt) setEndedAt(record.endedAt);
+			return record;
 		} catch {
 			// transient blip: stats stay on the last known figures
 		}
 	}, [readRecord]);
+	const adoptRecordOverStaleSeed = useCallback(async () => {
+		const record = await syncTurns("replace");
+		if (!record) return;
+		if (record.title) setTitleText(record.title);
+		setCompacting(record.compacting === true);
+		if (record.turnInFlight === true) attachToRunningTurn();
+	}, [syncTurns, attachToRunningTurn]);
 	useEffect(() => {
-		void syncTurns();
-	}, [syncTurns]);
+		void adoptRecordOverStaleSeed();
+	}, [adoptRecordOverStaleSeed]);
 	// After the learner's own turn ends the log has a fresh entry — and the
 	// Post-turn settle (the SLIMMED watch — push-architecture S3,
 	// 2026-10-02): our own stream just ended. Two instant LOCAL actions

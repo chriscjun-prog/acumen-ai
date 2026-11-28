@@ -271,6 +271,104 @@ const features = {
 		t.ok(JSON.stringify((await api(base, `/api/chats/${chatId}`)).messages).includes(answer), "GET /api/chats/:id holds the submitted answer");
 	},
 
+	async "back-to-session"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const scriptFile = path.join(dataDir, "..", "script.json");
+		t.ok(fs.existsSync(scriptFile), "instance was launched with --script");
+		if (!fs.existsSync(scriptFile)) return;
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const pose = steps[0]?.content.find((b) => b.type === "toolCall" && b.name === "problem")?.arguments;
+		const verdict = steps[1]?.content.find((b) => b.type === "toolCall" && b.name === "conclude")?.arguments.verdict;
+		t.ok(pose && verdict, "script has the practice-basic shape (problem, then conclude)");
+		if (!(pose && verdict)) return;
+		const settled = async (id) => {
+			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
+			await W(800);
+		};
+		const view = () => page.evaluate(() => ({
+			path: location.pathname,
+			empty: document.body.innerText.includes("The teacher will open by probing"),
+			dock: document.querySelector('[data-testid="practice-dock"]')?.innerText ?? "",
+			field: !!document.querySelector('[data-testid="practice-thinking-field"]'),
+			conclude: document.querySelector('[data-testid="conclude-card"]')?.innerText ?? "",
+		}));
+		const leaveAndGoBack = async (chatId) => {
+			await page.click('[data-testid="new-session"]');
+			await page.waitForFunction(() => location.pathname === "/chat/new", { timeout: 30000 });
+			await W(800);
+			await page.goBack();
+			await page.waitForFunction((id) => location.pathname === `/chat/${id}`, { timeout: 30000 }, chatId);
+			await W(2500);
+			return view();
+		};
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-practice-accounting"]');
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
+		const chatId = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s), { timeout: 90000 }, pose.statement);
+		await settled(chatId);
+		await t.shot("1-problem-posed");
+
+		let back = await leaveAndGoBack(chatId);
+		await t.shot("2-back-from-teaching");
+		t.ok(back.path === `/chat/${chatId}`, `Back returns to the Practice session (${back.path})`);
+		t.ok(!back.empty, "Back does not show the empty New session state");
+		t.ok(back.dock.includes(pose.statement) && back.field, "Back shows the posed problem with YOUR THINKING open");
+
+		await page.click('[data-testid="new-session"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new", { timeout: 30000 });
+		await page.evaluate(() => [...document.querySelectorAll('[data-testid="session-row"]')].find((row) => row.innerText.split("\n")[0] === "Accounting").click());
+		await page.waitForFunction((id) => location.pathname === `/chat/${id}`, { timeout: 30000 }, chatId);
+		await page.waitForSelector('[data-testid="practice-thinking-field"] [contenteditable]', { timeout: 30000 });
+		const answer = "verify answer: net income falls by 7.50 dollars";
+		await page.click('[data-testid="practice-thinking-field"] [contenteditable]');
+		await page.keyboard.type(answer);
+		await page.click('[data-testid="practice-send"]');
+		await page.waitForSelector('[data-testid="conclude-card"]', { timeout: 60000 });
+		await settled(chatId);
+		await t.shot("3-concluded");
+
+		back = await leaveAndGoBack(chatId);
+		await t.shot("4-back-after-answering");
+		t.ok(back.conclude.includes(verdict), "Back after answering shows the conclude card");
+		t.ok(!back.field, "Back after answering does not reopen the answered problem's dock");
+		const served = await api(base, `/api/chats/${chatId}`);
+		t.ok(served.turnInFlight === false && JSON.stringify(served.messages).includes(answer), "GET /api/chats/:id holds the answer and no turn runs");
+
+		const header = () => text(page, "button[data-plugin-chrome-title]");
+		const savedTitle = async () => (await api(base, `/api/chats/${chatId}`)).title;
+		const headerTitle = `Renamed in header ${Date.now()}`;
+		await page.click("button[data-plugin-chrome-title]");
+		await page.waitForSelector('input[aria-label="Session title"]', { timeout: 5000 });
+		await page.keyboard.type(headerTitle);
+		await page.keyboard.press("Enter");
+		await page.waitForFunction((title) => document.querySelector("button[data-plugin-chrome-title]")?.innerText === title, { timeout: 10000 }, headerTitle);
+		await leaveAndGoBack(chatId);
+		await t.shot("5-back-after-header-rename");
+		t.ok((await header()) === headerTitle && (await savedTitle()) === headerTitle, `Back after a header rename shows the new title (header ${JSON.stringify(await header())})`);
+
+		const sidebarTitle = `Renamed in sidebar ${Date.now()}`;
+		await page.click('[data-testid="new-session"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new", { timeout: 30000 });
+		await W(800);
+		const row = await page.evaluateHandle((title) => [...document.querySelectorAll('[data-testid="session-row"]')].find((r) => r.innerText.split("\n")[0] === title), headerTitle);
+		const box = await row.asElement().boundingBox();
+		await page.mouse.click(box.x + 20, box.y + 10, { button: "right" });
+		await page.waitForSelector('[data-testid="ctx-rename"]', { timeout: 5000 });
+		await page.click('[data-testid="ctx-rename"]');
+		await page.waitForSelector('[data-testid="session-rename-input"]', { timeout: 5000 });
+		await page.evaluate(() => document.querySelector('[data-testid="session-rename-input"]').select());
+		await page.keyboard.type(sidebarTitle);
+		await page.keyboard.press("Enter");
+		for (let i = 0; i < 20 && (await savedTitle()) !== sidebarTitle; i++) await W(250);
+		await page.goBack();
+		await page.waitForFunction((id) => location.pathname === `/chat/${id}`, { timeout: 30000 }, chatId);
+		await W(2500);
+		await t.shot("6-back-after-sidebar-rename");
+		t.ok((await header()) === sidebarTitle && (await savedTitle()) === sidebarTitle, `Back after a sidebar rename made while away shows the new title (header ${JSON.stringify(await header())})`);
+	},
+
 	async "bank-practice"(ctx, t) {
 		const { page, base, dataDir } = ctx;
 		const instance = path.join(dataDir, "..");
@@ -1737,7 +1835,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave"];
+	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });
