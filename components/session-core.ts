@@ -43,7 +43,7 @@ import {
 import { copyImmutableData, pendingPluginQuestionOf, pluginQuestionCallsOf } from "../src/core/index.ts";
 import { pluginQuestionOccurrenceKey, samePluginQuestionOccurrence, type PluginQuestionAnswerState, type PluginQuestionSnapshot, type PluginQuestionOccurrence } from "../src/core/index.ts";
 
-import type { PluginProblemSnapshot, PluginProblemSubmissionState } from "../src/core/index.ts";
+import type { PluginProblemSnapshot, PluginProblemSubmissionState, PracticeRoundSummary } from "../src/core/index.ts";
 
 export interface PluginProblemAvailability { problemId: string; status: "available" | "unavailable" }
 export interface PluginProblemDraft { submission: PluginProblemSubmissionState; thinking: string }
@@ -59,6 +59,7 @@ export interface SessionRecordSnapshot {
 	endedAt?: string;
 	title?: string;
 	compacting?: boolean;
+	roundSummary?: PracticeRoundSummary | null;
 }
 export interface SessionRecordReadOptions {
 	adoption?: "replace" | "append" | "none";
@@ -73,13 +74,16 @@ export interface SessionRecordReadOptions {
 }
 export interface PluginQuestionDraft { answer: PluginQuestionAnswerState; thinking: string; readingThinking: string }
 export interface PracticeDraft { thinking: string; revision: number }
+export interface CardDraft { answer: string; hints: number; chat: string }
+export const newCardDraft = (): CardDraft => ({ answer: "", hints: 1, chat: "" });
 export interface SessionDrafts {
 	questions: Map<string, QuestionDraft>;
 	pluginQuestions: Map<string, PluginQuestionDraft>;
 	pluginProblems: Map<string, PluginProblemDraft>;
 	practice: Map<string, PracticeDraft>;
+	cards: Map<string, CardDraft>;
 }
-export const newSessionDrafts = (): SessionDrafts => ({ questions: new Map(), pluginQuestions: new Map(), pluginProblems: new Map(), practice: new Map() });
+export const newSessionDrafts = (): SessionDrafts => ({ questions: new Map(), pluginQuestions: new Map(), pluginProblems: new Map(), practice: new Map(), cards: new Map() });
 export type SessionStatus = "ready" | "submitted" | "streaming" | "error";
 
 const GUIDANCE_REFUSALS: ReadonlySet<ChatInput["type"]> = new Set(["retry", "retry-question", "plugin-problem-submission"]);
@@ -308,6 +312,7 @@ export class SessionModel {
 	private readonly pluginQuestionDrafts: Map<string, PluginQuestionDraft>;
 	private readonly pluginProblemDrafts: Map<string, PluginProblemDraft>;
 	private readonly practiceDrafts: Map<string, PracticeDraft>;
+	private readonly cardDrafts: Map<string, CardDraft>;
 	private pluginProblemAvailability?: PluginProblemAvailability;
 	private reconciliationValue: SessionState["reconciliation"] = "ready";
 	private pluginQuestionAvailability?: PluginQuestionAvailability;
@@ -363,6 +368,7 @@ export class SessionModel {
 		this.pluginQuestionDrafts = drafts.pluginQuestions;
 		this.pluginProblemDrafts = drafts.pluginProblems;
 		this.practiceDrafts = drafts.practice;
+		this.cardDrafts = drafts.cards;
 		this.base = copyImmutableData(opts.initialMessages);
 		this.tail = copyImmutableData(this.tail);
 		this.pluginProblemAvailability = opts.initialPluginProblemAvailability;
@@ -562,6 +568,12 @@ export class SessionModel {
 	practiceDraft(problemCallId: string): PracticeDraft {
 		let draft = this.practiceDrafts.get(problemCallId);
 		if (!draft) { draft = { thinking: "", revision: 0 }; this.practiceDrafts.set(problemCallId, draft); }
+		return draft;
+	}
+
+	cardDraft(problemId: string): CardDraft {
+		let draft = this.cardDrafts.get(problemId);
+		if (!draft) { draft = newCardDraft(); this.cardDrafts.set(problemId, draft); }
 		return draft;
 	}
 

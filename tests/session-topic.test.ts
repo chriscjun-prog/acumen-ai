@@ -38,8 +38,8 @@ describe("a session's Topic", () => {
 		assert.equal(chatStore.getChat(id)?.topic, "accounting");
 	});
 
-	it("is absent when the request names none, as for Free for all", async () => {
-		const { id } = (await (await create({ title: "Free for all", kind: "practice" })).json()) as { id: string };
+	it("is absent when the request names none, as for Mixed review", async () => {
+		const { id } = (await (await create({ title: "Mixed review", kind: "practice" })).json()) as { id: string };
 		assert.equal("topic" in chatStore.getChat(id)!, false);
 	});
 
@@ -48,6 +48,25 @@ describe("a session's Topic", () => {
 		for (const topic of ["brain-teasers", "Accounting", "", 7]) {
 			const res = await create({ title: "x", topic });
 			assert.equal(res.status, 400, `topic ${JSON.stringify(topic)}`);
+		}
+		assert.equal(chatStore.listChats().length, before);
+	});
+
+	it("a Level round-trips with its Topic on a Practice session", async () => {
+		const res = await create({ title: "Accounting · Hard", kind: "practice", topic: "accounting", level: "hard" });
+		assert.equal(res.status, 200);
+		const { id } = (await res.json()) as { id: string };
+		assert.equal(chatStore.getChat(id)?.level, "hard");
+		assert.equal(chatStore.listChats().find((c) => c.id === id)?.level, "hard");
+		const plain = (await (await create({ title: "Accounting", kind: "practice", topic: "accounting" })).json()) as { id: string };
+		assert.equal("level" in chatStore.getChat(plain.id)!, false);
+	});
+
+	it("an unknown Level, or a Level with no Topic, on a Learn session or with a pasted question, is refused and creates nothing", async () => {
+		const before = chatStore.listChats().length;
+		for (const body of [{ kind: "practice", topic: "accounting", level: "advanced" }, { kind: "practice", level: "hard" }, { topic: "accounting", level: "hard" }, { kind: "practice", deck: true, topic: "accounting", level: "hard", question: "A synthetic pasted question?" }]) {
+			const res = await create({ title: "x", ...body });
+			assert.equal(res.status, 400, JSON.stringify(body));
 		}
 		assert.equal(chatStore.listChats().length, before);
 	});

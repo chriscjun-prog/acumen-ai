@@ -1,4 +1,4 @@
-import type { TopicId } from "@/src/core";
+import type { LevelId, TopicId } from "@/src/core";
 import { clearOpeningPrompt, OPENING_PROMPT_FAILURE, stashOpeningPrompt } from "./opening-prompt";
 
 export class StartRefused extends Error {}
@@ -10,7 +10,9 @@ interface SessionCreation {
 	deck?: true;
 	question?: string;
 	topic?: TopicId;
+	level?: LevelId;
 	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[] };
+	cardSession?: string;
 }
 
 /** Per source-composer instance. Retain a successful creation if storage

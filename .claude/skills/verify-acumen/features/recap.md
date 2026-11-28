@@ -1,5 +1,7 @@
 # End session and the Recap
 
+This covers Practice sessions without cards (the golden seed has no bank), which keep the Recap until D4. A card session ends with Done for now and its round summary instead; see [round-summary](./round-summary.md).
+
 Every Learn and Practice session has **End session** in its header. In Practice it asks the Practitioner to finish the retests the student accepts and then call `write_recap`, the IB plugin tool that writes the Recap to the Practice Record and ends the session. In Learn it ends the session at once, with no turn and no Recap. An ended session shows "This session has ended." in place of its composer and refuses any input with 403.
 
 The Recap shows **Solid**, **Learn next** and **Careless**, in that order, and hides an empty section. An execution slip or a single cue miss is not listed; one line says how many other ideas will come back in Practice. The record is `core-plugin-data/ib/practice-record.json` in the data dir: one Recap per session, one entry per Idea with its outcome and next return (a miss in 1 day; a first solid or careless in 3).

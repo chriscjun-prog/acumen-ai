@@ -67,7 +67,7 @@ import { PlanBlock, PlanPopup, latestTree } from "@/components/plan-block";
 import { PlanMarginalia, planExists } from "@/components/plan-window";
 import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
-import { ArrowRightIcon, DumbbellIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, DumbbellIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { PluginQuestionDock } from "./plugin-question-dock";
@@ -90,7 +90,7 @@ import { useRouter } from "next/navigation";
 import { PracticeDock } from "@/components/practice-dock";
 import { PracticeCardScreen } from "@/components/practice-card";
 import { PluginProblemDock, type PluginProblemDockProps } from "./plugin-problem-dock";
-import { isCardSession, practiceCardOf, practiceProblemForCall } from "@/src/core";
+import { cardReturnOf, isCardSession, practiceCardOf, practiceProblemForCall } from "@/src/core";
 import { PluginProblemSubmitted } from "./plugin-problem-submitted";
 import { readPluginProblemSubmission, pluginProblemById } from "@/src/core";
 import { ThinkingCard, ProblemCard, type PracticeThinkingData } from "@/components/practice-cards";
@@ -100,7 +100,7 @@ import { PluginSessionTopBarActions } from "@/components/plugin-chrome";
 import { usePluginShortcutPage } from "@/components/plugin-shortcuts";
 import { createPluginSessionActionContext, type PluginSessionViewInput } from "@/src/core";
 import type { SessionInputViewReader, SessionViewTargets, NativeQuestionViewState, ViewReaderRef } from "./session-view-readers";
-import type { JobRecord, Phase3, QuestionAnswerData, QuestionFormDraft, TopicId, TurnUsage, SessionPricing } from "@/src/core";
+import type { JobRecord, Phase3, PracticeRoundSummary, QuestionAnswerData, QuestionFormDraft, TopicId, TurnUsage, SessionPricing } from "@/src/core";
 import type { LhViewMessage } from "@/src/core";
 import { PhaseChip, PhaseDivider } from "@/components/phase-divider";
 import {
@@ -275,11 +275,13 @@ export function Chat({
 	initialEndedAt,
 	topic,
 	initialPluginProblemAvailability,
+	initialRoundSummary = null,
 }: {
 	chatId: string;
 	title: string;
 	initialMessages: LhMessage[];
 	initialPluginProblemAvailability?: PluginProblemAvailability;
+	initialRoundSummary?: PracticeRoundSummary | null;
 	/** Memory-only settlement notice supplied on reopening. */
 	initialError?: string;
 	/** The session kind (practice sessions, owner 2026-10-04): practice
@@ -313,7 +315,7 @@ export function Chat({
 	// (core/view.ts projectView); sends are ONE explicit input event each
 	// ({chatId, input} — the stash indirection died with the SDK), and the
 	// turn stream is the VERBATIM AgentEvent passthrough the server emits.
-	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, practiceDraft, dismissPluginQuestion, readRecord, messages, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, moveCard, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
+	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, practiceDraft, cardDraft, dismissPluginQuestion, readRecord, messages, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, moveCard, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
 		useChatSession({ chatId, initialMessages, initialError, initiallyInFlight, initialPluginProblemAvailability });
 
 	const controller = useOptionalInteractionLayers();
@@ -584,6 +586,7 @@ export function Chat({
 	const activeProblem = activeProblemOf(nativeMessages);
 	const cardSession = kind === "practice" && isCardSession(nativeMessages);
 	const card = cardSession ? practiceCardOf(nativeMessages) : null;
+	const backToCard = kind === "teach" ? cardReturnOf(nativeMessages) : null;
 	const activeProblemOccurrence = activeProblemOccurrenceOf(nativeMessages);
 	const activeProblemRef = useRef(activeProblem);
 	activeProblemRef.current = cardSession ? null : activeProblem;
@@ -594,14 +597,23 @@ export function Chat({
 	const [endedAt, setEndedAt] = useState(initialEndedAt);
 	const ended = endedAt !== undefined;
 	const [ending, setEnding] = useState(false);
+	const [roundSummary, setRoundSummary] = useState(initialRoundSummary);
 	const pressEndSession = async () => {
 		if (kind === "practice" && !cardSession) { void send({ type: "end" }); return; }
 		setEnding(true);
 		try {
 			const res = await fetch(`/api/chats/${encodeURIComponent(chatId)}/end`, { method: "POST" });
-			if (res.ok) setEndedAt(((await res.json()) as { endedAt: string }).endedAt);
+			if (!res.ok) return;
+			const ended = (await res.json()) as { endedAt: string; summary?: PracticeRoundSummary | null };
+			if (ended.summary !== undefined) setRoundSummary(ended.summary);
+			setEndedAt(ended.endedAt);
 		} finally { setEnding(false); }
 	};
+	const moveAndCloseSummary = useCallback(async (move: "next" | "skip", problemId: string) => {
+		const refused = await moveCard(move, problemId);
+		if (refused === null) setRoundSummary(null);
+		return refused;
+	}, [moveCard]);
 	const busyRef = useRef(busy);
 	busyRef.current = busy;
 	const abortableRef = useRef(busy);
@@ -1173,7 +1185,11 @@ export function Chat({
 		if (!record) return;
 		if (Array.isArray(record.turns)) setTurns(record.turns);
 		setPricing(record.pricing);
-		if (record.endedAt) { setEndedAt(record.endedAt); return; }
+		if (record.endedAt) {
+			if (record.roundSummary !== undefined) setRoundSummary(record.roundSummary);
+			setEndedAt(record.endedAt);
+			return;
+		}
 		// The continuation seam (contracts.ts protocol §4): a job result
 		// landing in the record leaves the agent owing a continuation — the
 		// record ENDS on un-consumed results, the dock owns no question, and
@@ -1326,6 +1342,7 @@ export function Chat({
 		const record = await syncTurns("replace");
 		if (!record) return;
 		if (record.title) setTitleText(record.title);
+		if (record.roundSummary !== undefined) setRoundSummary(record.roundSummary);
 		setCompacting(record.compacting === true);
 		if (record.turnInFlight === true) attachToRunningTurn();
 	}, [syncTurns, attachToRunningTurn]);
@@ -1772,6 +1789,20 @@ export function Chat({
 					) : (
 						<PhaseChip phase={phases.at(-1) ?? "probe"} />
 					)}
+					{backToCard && (
+						<button
+							type="button"
+							data-testid="back-to-card"
+							onClick={(e) => {
+								blurAfterPointerClick(e);
+								router.push(`/chat/${encodeURIComponent(backToCard)}`);
+							}}
+							className="lh-no-drag flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-primary/40 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-primary outline-none transition-colors hover:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"
+						>
+							<ArrowLeftIcon className="size-3" />
+							Back to your card
+						</button>
+					)}
 					{!ended && (
 						<button
 							type="button"
@@ -1794,13 +1825,17 @@ export function Chat({
 				{cardSession ? (
 					<PracticeCardScreen
 						card={card}
+						draft={card ? cardDraft(card.snapshot.problemId) : null}
 						busy={busy || compacting}
 						ended={ended}
 						available={!!card && pluginProblemAvailability?.problemId === card.snapshot.problemId && pluginProblemAvailability.status === "available"}
 						dictation={dictation}
 						sendError={error && !parseModelsRefusal(error.message) && !parseProviderKeyRefusal(error.message) ? error.message : undefined}
 						send={send}
-						move={moveCard}
+						move={moveAndCloseSummary}
+						learnThis={() => router.push(`/chat/new?cardSession=${encodeURIComponent(chatId)}`)}
+						summary={roundSummary}
+						learnRevisit={label => router.push(`/chat/new?cardSession=${encodeURIComponent(chatId)}&revisit=${encodeURIComponent(label)}`)}
 					/>
 				) : (
 				<Conversation className="h-full min-w-0 flex-1" initial="instant" contextRef={scrollContextRef}>

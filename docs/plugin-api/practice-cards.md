@@ -6,10 +6,12 @@
 
 - [PracticeCardFace](#practicecardface)
 - [PracticeCardFlip](#practicecardflip)
+- [PracticeCardLearn](#practicecardlearn)
 - [PracticeCardSubmission](#practicecardsubmission)
 - [PracticeDeck](#practicedeck)
 - [PracticeDeckCard](#practicedeckcard)
 - [PracticeDeckContext](#practicedeckcontext)
+- [PracticeRoundSummary](#practiceroundsummary)
 
 ## PracticeCardFace
 
@@ -24,8 +26,11 @@ export interface PracticeCardFace {
         readonly done: number;
         readonly total: number;
     } | null;
+    readonly learn?: PracticeCardLearn;
 }
 ```
+
+**Related types:** [PracticeCardLearn](practice-cards.md#practicecardlearn).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -33,6 +38,7 @@ export interface PracticeCardFace {
 - [progress](#practicecardface-progress)
 - [progress.done](#practicecardface-progressdone)
 - [progress.total](#practicecardface-progresstotal)
+- [learn](#practicecardface-learn)
 
 ### PracticeCardFace tags
 
@@ -63,6 +69,14 @@ readonly done: number;
 
 ```ts
 readonly total: number;
+```
+
+### PracticeCardFace learn
+
+What Learn this opens from the flipped card. A card without it has no Learn this.
+
+```ts
+readonly learn?: PracticeCardLearn;
 ```
 
 ## PracticeCardFlip
@@ -146,6 +160,50 @@ readonly misconception: string | null;
 readonly answer?: string;
 ```
 
+## PracticeCardLearn
+
+Public SDK type, exported as `PracticeCardLearn`. Import with `import type`; the SDK has no runtime exports.
+
+A Learn session on what a card tests: its Topic, the propositions it attaches, and the name the learner sees for them.
+
+```ts
+export interface PracticeCardLearn {
+    readonly topic: string;
+    readonly propositions: readonly string[];
+    readonly label: string;
+}
+```
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [topic](#practicecardlearn-topic)
+- [propositions](#practicecardlearn-propositions)
+- [label](#practicecardlearn-label)
+
+### PracticeCardLearn topic
+
+The Topic the Learn session opens in.
+
+```ts
+readonly topic: string;
+```
+
+### PracticeCardLearn propositions
+
+Knowledge Graph proposition IDs, attached to the Learn session and never shown to the learner.
+
+```ts
+readonly propositions: readonly string[];
+```
+
+### PracticeCardLearn label
+
+What the learner sees for them, such as "Accounting · Working capital".
+
+```ts
+readonly label: string;
+```
+
 ## PracticeCardSubmission
 
 Public SDK type, exported as `PracticeCardSubmission`. Import with `import type`; the SDK has no runtime exports.
@@ -197,10 +255,12 @@ export interface PracticeDeck {
     addQuestion(context: PracticeDeckContext & {
         readonly question: string;
     }): PracticeDeckCard | null;
+    end(context: PracticeDeckContext): void;
+    summary(context: PracticeDeckContext): PracticeRoundSummary | null;
 }
 ```
 
-**Related types:** [PluginProblemInput](plugin-problems.md#pluginprobleminput), [PracticeDeckCard](practice-cards.md#practicedeckcard), [PracticeDeckContext](practice-cards.md#practicedeckcontext).
+**Related types:** [PluginProblemInput](plugin-problems.md#pluginprobleminput), [PracticeDeckCard](practice-cards.md#practicedeckcard), [PracticeDeckContext](practice-cards.md#practicedeckcontext), [PracticeRoundSummary](practice-cards.md#practiceroundsummary).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -209,6 +269,8 @@ export interface PracticeDeck {
 - [skip](#practicedeck-skip)
 - [questionTopic](#practicedeck-questiontopic)
 - [addQuestion](#practicedeck-addquestion)
+- [end](#practicedeck-end)
+- [summary](#practicedeck-summary)
 
 ### PracticeDeck typeId
 
@@ -279,6 +341,34 @@ addQuestion(context: PracticeDeckContext & {
 
 **Returns:** `PracticeDeckCard \| null`.
 
+### PracticeDeck end
+
+The learner pressed Done for now: write the session's round summary. The host has ended the session already. Synchronous.
+
+```ts
+end(context: PracticeDeckContext): void;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `context` | `PracticeDeckContext` |
+
+**Returns:** `void`.
+
+### PracticeDeck summary
+
+The round summary last written for the session, or null when none is. Synchronous.
+
+```ts
+summary(context: PracticeDeckContext): PracticeRoundSummary | null;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `context` | `PracticeDeckContext` |
+
+**Returns:** `PracticeRoundSummary \| null`.
+
 ## PracticeDeckCard
 
 Public SDK type, exported as `PracticeDeckCard`. Import with `import type`; the SDK has no runtime exports.
@@ -329,4 +419,39 @@ export interface PracticeDeckContext {
 
 ```ts
 readonly chatId: string;
+```
+
+## PracticeRoundSummary
+
+Public SDK type, exported as `PracticeRoundSummary`. Import with `import type`; the SDK has no runtime exports.
+
+A session's round summary, as the card screen shows it: what this
+session's answers improved, and what to revisit, each with the Learn
+session its Learn this opens. Labels are what students see, such as
+"Accounting · Working capital".
+
+```ts
+export interface PracticeRoundSummary {
+    readonly improved: readonly string[];
+    readonly revisit: readonly PracticeCardLearn[];
+}
+```
+
+**Related types:** [PracticeCardLearn](practice-cards.md#practicecardlearn).
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [improved](#practiceroundsummary-improved)
+- [revisit](#practiceroundsummary-revisit)
+
+### PracticeRoundSummary improved
+
+```ts
+readonly improved: readonly string[];
+```
+
+### PracticeRoundSummary revisit
+
+```ts
+readonly revisit: readonly PracticeCardLearn[];
 ```

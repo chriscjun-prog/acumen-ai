@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Seed an instance for the practice-cards feature: a synthetic curriculum and
-// Accounting bank in <instance>/content (never real bank text), three cards on
-// three Ideas, and no Practice Record, so the deck starts on unseen cards.
+// Seed an instance for the practice-cards and round-summary features: a synthetic
+// curriculum and Accounting bank in <instance>/content (never real bank text),
+// three cards on three Ideas in three Subtopics, and no Practice Record, so the
+// deck starts on unseen cards.
 //   node .claude/skills/verify-acumen/scripts/seed-cards.mjs <instance dir>
 import fs from "node:fs";
 import path from "node:path";
@@ -10,10 +11,14 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const topics = JSON.parse(fs.readFileSync(path.resolve(here, "../../../../content/topics.json"), "utf8"));
 
-const SUBTOPIC = "accounting.seeded-cards";
-const idea = (id, name) => ({ id, subtopic: SUBTOPIC, name, statement: `Synthetic statement for ${name}.`, prereqs: [] });
-const IDEAS = [idea("card-tax-shield", "Synthetic tax shield"), idea("card-inventory-cash", "Synthetic inventory cash"), idea("card-deferred-tax", "Synthetic deferred tax")];
-export const CURRICULUM = { version: 1, subtopics: [{ id: SUBTOPIC, topic: "accounting", label: "Synthetic cards" }], ideas: IDEAS };
+export const SUBTOPICS = [
+	{ id: "accounting.seeded-taxes", topic: "accounting", label: "Synthetic taxes" },
+	{ id: "accounting.seeded-cash", topic: "accounting", label: "Synthetic cash" },
+	{ id: "accounting.seeded-deferred", topic: "accounting", label: "Synthetic tax timing" },
+];
+const idea = (id, subtopic, name) => ({ id, subtopic: subtopic.id, name, statement: `Synthetic statement for ${name}.`, prereqs: [] });
+const IDEAS = [idea("card-tax-shield", SUBTOPICS[0], "Synthetic tax shield"), idea("card-inventory-cash", SUBTOPICS[1], "Synthetic inventory cash"), idea("card-deferred-tax", SUBTOPICS[2], "Synthetic deferred tax")];
+export const CURRICULUM = { version: 1, subtopics: SUBTOPICS, ideas: IDEAS };
 
 const item = (id, level, ideaId, fields) => ({
 	id, topic: "accounting", level, kind: "conceptual", numeric: null, ideas: [ideaId],

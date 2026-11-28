@@ -11,7 +11,7 @@ import type { PluginQuestionVariant } from "../core/plugin-questions.ts";
 import type { NativePluginQuestionDefinition } from "../agent/plugin-question-tools.ts";
 import { preparePluginProblemType, createPluginProblemParameters, type NativePluginProblemDefinition } from "../core/plugin-problems.ts";
 import type { NativePluginProblemContribution } from "../agent/plugin-problem-tools.ts";
-import type { PluginAgentKind, PluginBackendContext, PluginBackendModule, PluginCleanup, PluginFrontendContext, PluginInfo, PluginInference, PluginInstructions, PluginLearningData, PluginManifest, PluginNotification, PluginToolContext, PluginTools } from "../core/plugins.ts";
+import type { PluginAgentKind, PluginBackendContext, PluginBackendModule, PluginCleanup, PluginFrontendContext, PluginInfo, PluginInference, PluginInstructions, PluginLearningData, PluginManifest, PluginNotification, PluginToolContext, PluginTools, PluginTopicLines } from "../core/plugins.ts";
 import type { PluginAgentService } from "../core/plugin-agents.ts";
 import type { PluginWorkerService } from "../core/plugin-workers.ts";
 import type { ServerEvent } from "../core/events.ts";
@@ -90,6 +90,7 @@ interface Activation {
 	handlers: Map<string, (input: unknown) => unknown | Promise<unknown>>;
 	instructions: Set<Instructions>;
 	tools: Set<Tools>;
+	topicLines: Set<PluginTopicLines>;
 	questions: Map<string, QuestionDefinition>;
 	problems: Map<string, NativePluginProblemDefinition>;
 	deck?: PracticeDeck;
@@ -231,6 +232,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		activation.handlers.clear();
 		activation.instructions.clear();
 		activation.tools.clear();
+		activation.topicLines.clear();
 		activation.questions.clear();
 		activation.problems.clear();
 		activation.deck = undefined;
@@ -248,7 +250,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 			return;
 		}
 		const manifest = pkg.info.manifest;
-		const activation: Activation = { controller: new AbortController(), cleanups: [], handlers: new Map(), instructions: new Set(), tools: new Set(), questions: new Map(), problems: new Map(), ready: false };
+		const activation: Activation = { controller: new AbortController(), cleanups: [], handlers: new Map(), instructions: new Set(), tools: new Set(), topicLines: new Set(), questions: new Map(), problems: new Map(), ready: false };
 		pkg.activation = activation;
 		const requireLive = () => { if (!live(pkg, activation)) throw new Error("Plugin activation is no longer active"); };
 		const cleanup = (fn: PluginCleanup) => {
@@ -289,6 +291,13 @@ export function createPluginHost(deps: PluginHostDependencies) {
 						activation.tools.add(registered);
 						return () => { activation.tools.delete(registered); };
 					},
+					registerTopicLines(provider: PluginTopicLines) {
+						requireLive();
+						if (typeof provider?.lines !== "function") throw new Error("Topic lines require a lines(topicIds) function");
+						const registered = { lines: provider.lines.bind(provider) };
+						activation.topicLines.add(registered);
+						return () => { activation.topicLines.delete(registered); };
+					},
 					registerQuestionType(definition) {
 						requireLive();
 						const registered = preparePluginQuestionType(definition);
@@ -321,8 +330,8 @@ export function createPluginHost(deps: PluginHostDependencies) {
 					},
 					registerPracticeDeck(deck) {
 						requireLive();
-						if (!deck || typeof deck.typeId !== "string" || (["next", "skip", "questionTopic", "addQuestion"] as const).some(method => typeof deck[method] !== "function")) {
-							throw new Error("A practice deck needs a typeId, next, skip, questionTopic and addQuestion");
+						if (!deck || typeof deck.typeId !== "string" || (["next", "skip", "questionTopic", "addQuestion", "end", "summary"] as const).some(method => typeof deck[method] !== "function")) {
+							throw new Error("A practice deck needs a typeId, next, skip, questionTopic, addQuestion, end and summary");
 						}
 						const definition = activation.problems.get(deck.typeId);
 						if (!definition) throw new Error(`A practice deck's problem type must be registered first: ${deck.typeId}`);
@@ -332,6 +341,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 						const registered: PracticeDeck = Object.freeze({
 							typeId: deck.typeId, next: deck.next.bind(deck), skip: deck.skip.bind(deck),
 							questionTopic: deck.questionTopic.bind(deck), addQuestion: deck.addQuestion.bind(deck),
+							end: deck.end.bind(deck), summary: deck.summary.bind(deck),
 						});
 						activation.deck = registered;
 						if (activation.ready) change();
@@ -557,9 +567,38 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		return result;
 	}
 
+	function topicLines(topicIds: readonly string[]): Record<string, string> {
+		assertOpen();
+		if (!initialized) throw new PluginHostError(503, "Plugin host is not initialized");
+		const lines = new Map<string, string>();
+		for (const id of [...packages.keys()].sort()) {
+			const pkg = packages.get(id)!, activation = pkg.activation;
+			if (!pkg.info.enabled || !activation?.ready || !live(pkg, activation)) continue;
+			for (const provider of [...activation.topicLines]) {
+				try {
+					const given: unknown = provider.lines(Object.freeze([...topicIds]));
+					if (given && typeof (given as { then?: unknown }).then === "function") {
+						void Promise.resolve(given).catch(() => {});
+						throw new Error("lines() must return its lines synchronously");
+					}
+					if (!object(given)) throw new Error("lines() must return an object keyed by Topic ID");
+					const own = new Map<string, string>();
+					for (const topic of topicIds) {
+						const line = Object.hasOwn(given, topic) ? given[topic] : undefined;
+						const text = typeof line === "string" ? line.replace(/\s+/g, " ").trim() : "";
+						if (text) own.set(topic, text);
+					}
+					for (const [topic, text] of own) if (!lines.has(topic)) lines.set(topic, text);
+				} catch (error) { console.warn(`[plugins] ${id}: Topic lines skipped:`, error); }
+			}
+		}
+		return Object.fromEntries(lines);
+	}
+
 	return {
 		initialize: () => enqueue(initializeInternal),
 		agentContributions,
+		topicLines,
 		resolveQuestionType(pluginId: string, typeId: string, contractVersion: number): PluginQuestionResolution {
 			assertOpen();
 			if (!initialized) throw new PluginHostError(503, "Plugin host is not initialized");

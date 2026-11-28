@@ -6,7 +6,7 @@ import { it } from "node:test";
 import { parseHTML } from "linkedom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TopicCards } from "../components/home.tsx";
-import { TOPICS } from "../src/core/topics.ts";
+import { LEVELS, TOPICS } from "../src/core/topics.ts";
 
 const page = (busy = false, questionError: string | null = null) =>
 	parseHTML(`<body>${renderToStaticMarkup(<TopicCards busy={busy} onPractice={() => {}} onQuestion={() => {}} questionError={questionError} />)}</body>`).document;
@@ -45,4 +45,29 @@ it("a start in progress disables every Practice button", () => {
 	const buttons = [...page(true).querySelectorAll("button")];
 	assert.equal(buttons.length, 11);
 	assert.ok(buttons.every((b) => b.hasAttribute("disabled")));
+});
+
+it("a Topic card shows its plugin line, a card with no line shows none, and Mixed review never has one", () => {
+	const lines = { accounting: "142 / 380 cards · 12 to revisit", "mixed-review": "never shown" };
+	const doc = parseHTML(`<body>${renderToStaticMarkup(<TopicCards busy={false} onPractice={() => {}} onQuestion={() => {}} lines={lines} />)}</body>`).document;
+	assert.equal(doc.querySelector('[data-testid="topic-card-accounting"] [data-testid="topic-line-accounting"]')?.textContent, lines.accounting);
+	assert.deepEqual([...doc.querySelectorAll('[data-testid^="topic-line-"]')].map((e) => e.getAttribute("data-testid")), ["topic-line-accounting"]);
+	const mixed = doc.querySelector('[data-testid="mixed-review"]');
+	assert.ok(mixed && !mixed.textContent?.includes("never shown"));
+	assert.equal(page().querySelectorAll('[data-testid^="topic-line-"]').length, 0, "no lines given, no line rendered");
+});
+
+it("with a deck, each Topic card offers Easy, Medium and Hard, and a start in progress disables them too", () => {
+	const levelsPage = (busy: boolean) => parseHTML(`<body>${renderToStaticMarkup(<TopicCards busy={busy} onPractice={() => {}} onQuestion={() => {}} levels={LEVELS} />)}</body>`).document;
+	const doc = levelsPage(false);
+	for (const topic of TOPICS) {
+		const buttons = [...doc.querySelectorAll(`[data-testid^="topic-level-${topic.id}-"]`)];
+		assert.deepEqual(buttons.map((b) => b.textContent), ["Easy", "Medium", "Hard"]);
+		assert.equal(doc.querySelector(`[data-testid="topic-level-${topic.id}-hard"]`)?.getAttribute("aria-label"), `Practice Hard ${topic.label} cards`);
+	}
+	assert.equal(doc.querySelector('[data-testid="mixed-review"]')?.querySelectorAll("button").length, 1, "Mixed review takes every Level, so it offers none");
+	assert.equal(page().querySelectorAll('[data-testid^="topic-level-"]').length, 0, "no deck, no Levels");
+	const busy = [...levelsPage(true).querySelectorAll("button")];
+	assert.equal(busy.length, 11 + 9 * 3);
+	assert.ok(busy.every((b) => b.hasAttribute("disabled")));
 });

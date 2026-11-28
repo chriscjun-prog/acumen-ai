@@ -21,6 +21,8 @@ export type ChatKind = "teach" | "practice";
 /** A Topic ID from content/topics.json, such as "accounting". IDs are
  * permanent, because session records store them. */
 export type TopicId = string & { readonly __brand: "TopicId" };
+/** A Level ID from content/topics.json: "easy", "medium" or "hard". Permanent. */
+export type LevelId = string & { readonly __brand: "LevelId" };
 
 /** One persisted native session under data/chats/<id>.json. Messages retain
  * native agent history; transcript rendering groups them into a separate view.
@@ -38,6 +40,9 @@ export interface ChatRecord {
 	/** The Topic the session was started in. Set at creation and never
 	 * changed. Absent on Free for all sessions and on older sessions. */
 	topic?: TopicId;
+	/** The Level a Topic's Practice deck was narrowed to, set at creation with
+	 * the topic and never changed. Absent on a full deck and every other session. */
+	level?: LevelId;
 	/** When the session ended (End session, or the Recap that ends a Practice
 	 * session). Set once; an ended session accepts no learner input. */
 	endedAt?: string;
@@ -324,6 +329,8 @@ export interface ChatSummary {
 	kind: ChatKind;
 	/** The record's Topic, when it has one. */
 	topic?: TopicId;
+	/** The record's Level, when its deck was narrowed to one. */
+	level?: LevelId;
 	/** When the session ended, if it has. */
 	endedAt?: string;
 	messageCount: number;

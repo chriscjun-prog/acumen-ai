@@ -210,14 +210,16 @@ base64 is not stuffed into the structured submission or model-facing JSON string
 
 ## Decks: cards that code poses
 
-`ctx.registerPracticeDeck({ typeId, next, skip })` turns Practice into a deck of cards.
+`ctx.registerPracticeDeck({ typeId, next, skip, questionTopic, addQuestion, end, summary })` turns Practice into a deck of cards.
 The deck names one of the plugin's registered problem types, whose submission schema
 must accept `PracticeCardSubmission` (`{ answer: string, hints: number }`). That type is
 posed only by code and is never offered to the model. One deck per host.
 
 - **Start.** A Practice session created with `deck: true` (Home's Practice) and no
-  picked propositions opens on `next()`'s card. A typed Practice draft keeps its
-  opening prompt. The host writes a `practice-cards` session-context marker, then the same pose
+  picked propositions opens on `next()`'s card. With a `question` as well (Home's
+  Paste your own question, or a typed Practice draft), `questionTopic()` files the
+  session under a Topic, or the host refuses the question with 422, and the session
+  opens on `addQuestion()`'s card instead. The host writes a `practice-cards` session-context marker, then the same pose
   call and acknowledgment a model pose makes, with the card's `PracticeCardFace` (tags
   and progress) on the acknowledgment's `details.card`. No model call runs. When `next`
   returns null the session starts as model-posed problems instead.
@@ -234,12 +236,32 @@ posed only by code and is never offered to the model. One deck per host.
   `skip()`. Either one concludes the card with a synthetic `conclude`, as a dismissal
   does, and poses `next()`'s card, in one synchronous write. A running turn, an ended
   session or a plugin that is off refuses the move.
-- **Done for now.** `POST /api/chats/:id/end` ends a card session at once.
+- **Chat.** On a flipped card the learner can type to the tutor. The message is an
+  ordinary `text` input, and the card stays where it was: the turn neither grades nor
+  moves it. `PracticeCardView.chat` lists the learner's messages since the pose and the
+  tutor's text replies to them.
+- **Learn this.** A face's optional `learn` (`PracticeCardLearn`: a Topic, proposition
+  IDs and the label the learner sees for them) puts **Learn this** on the flipped
+  card. It opens `/chat/new?cardSession=<session>`, the Learn draft in that Topic with those
+  propositions attached and named by the label. The Learn session it starts carries
+  `card: { session, label }` on its graph-context marker, and its header shows **Back
+  to your card**, which reopens the Practice session on its active card.
+- **Done for now.** `POST /api/chats/:id/end` ends a card session at once, then calls
+  `end()` so the deck can write its round summary, and answers `{ endedAt, summary }`.
+  A deck that is off or throws never keeps the session open; it only shows no summary.
+- **Round summary.** `summary()` returns the `PracticeRoundSummary` the deck last wrote
+  for the session, or null: labels for what improved, and a `PracticeCardLearn` for each
+  Subtopic to revisit. Its **Learn this** opens `/chat/new?cardSession=<session>&revisit=<label>`,
+  which the host fills from the deck's summary as it fills a flipped card's. The host reads it at the
+  boundary and serves it with the session (`roundSummary` on `GET /api/chats/:id`, and
+  the page render). The card screen shows it in place of the card once the session has
+  ended. A deck may also write one for a session the learner left open; the card
+  screen then shows it above the card until the card moves on.
 
 A card's statement and model solution show as plain text, with their line breaks, and
 so do its flip's line, hints and misconception: a bank answer such as "$7, the $10 expense
 less $3 of tax" must never render as math. `next` and `skip` are synchronous and run
-inside the move's admission, so keep them fast.
+inside the move's admission, so keep them fast. So are `end` and `summary`.
 
 ## Testing
 

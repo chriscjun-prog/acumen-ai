@@ -1,7 +1,7 @@
 import type { PluginBackendModule, PluginToolContext } from "learnharness-plugin-api";
 import * as z from "zod";
 import "./zod-messages.ts";
-import { createAutoRecap } from "./auto-recap.ts";
+import { createLeftOpenTrigger } from "./auto-recap.ts";
 import { EMPTY_BANK, loadBank } from "./bank.ts";
 import { cardDeck, cardProblemType, deckInput, isCardSession, taughtCache, type CardDeckHost, type DeckContent, type DeckReader } from "./cards.ts";
 import { EMPTY_CURRICULUM, loadCurriculum, type SubtopicId } from "./curriculum.ts";
@@ -9,7 +9,9 @@ import { nextCard, type NextCard } from "./deck.ts";
 import { CARD_INSTRUCTIONS, gradeCardTool } from "./grade-card.ts";
 import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
 import { openRecord } from "./practice-record.ts";
+import { progressLines } from "./progress-line.ts";
 import { RECAP_INSTRUCTIONS, recapTool } from "./recap.ts";
+import { writeRoundSummary } from "./round-summary.ts";
 import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
 export const DECK_NEXT = "deck-next";
@@ -28,6 +30,7 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	if (content.bank.items.length) {
 		ctx.registerProblemType(cardProblemType);
 		ctx.registerPracticeDeck(cardDeck(deck, content));
+		ctx.registerTopicLines({ lines: topicIds => progressLines(record.read(), content, topicIds) });
 		setTimeout(() => {
 			try { record.read(); taught.read(); } catch (error) { console.warn("[ib] The deck could not read ahead:", error); }
 		}, 0).unref();
@@ -36,7 +39,7 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 		ctx.registerTools({ agents: ["practice"], create: context => cardTurn(context) ? [gradeCardTool(grading, context)] : [] });
 	}
 	ctx.handle(DECK_NEXT, raw => deckNext(deck, content, raw));
-	const autoRecap = createAutoRecap(ctx);
+	const autoRecap = createLeftOpenTrigger(ctx, chatId => writeRoundSummary({ record, curriculum: content.curriculum }, chatId));
 	ctx.events.on(event => autoRecap.observe(event));
 	ctx.cleanup(() => autoRecap.dispose());
 };

@@ -18,12 +18,21 @@ import { cn } from "@/lib/utils";
 export interface GraphContextData {
 	propositions: { id: string; name: string; statement: string }[];
 	chains: string[];
+	card?: { session: string; label: string };
 }
 
 export function GraphContextCard({ data }: { data: GraphContextData }) {
 	const [open, setOpen] = useState(false);
-	const { propositions = [], chains = [] } = data ?? {};
+	const { propositions = [], chains = [], card } = data ?? {};
 	const noun = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+	if (card) {
+		return (
+			<div data-testid="graph-context-card" className="my-1 flex items-center gap-2 rounded-lg border border-dashed border-border/70 px-3 py-2 text-xs text-muted-foreground">
+				<span className="font-medium">From your card</span>
+				<span className="min-w-0 flex-1 truncate">{card.label}</span>
+			</div>
+		);
+	}
 	return (
 		<div data-testid="graph-context-card" className="my-1">
 			<button

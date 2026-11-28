@@ -77,8 +77,8 @@ test("bad plugin authoring or graph targets never claim the shared problem gate"
 test("a practice deck owns a registered card type, is never offered to the model, and is one per host", async t => {
   const { host, ctx } = await fixture(t);
   const card = { ...definition(), id: "card", tool: { toolName: "pose_card", description: "Posed by code" }, submissionSchema: Type.Object({ answer: Type.String(), hints: Type.Integer() }) };
-  const deck = { typeId: "card", next: () => null, skip() {}, questionTopic: () => null, addQuestion: () => null };
-  assert.throws(() => ctx.registerPracticeDeck({ typeId: "card", next: () => null, skip() {} } as never), /needs a typeId, next, skip, questionTopic and addQuestion/);
+  const deck = { typeId: "card", next: () => null, skip() {}, questionTopic: () => null, addQuestion: () => null, end() {}, summary: () => null };
+  assert.throws(() => ctx.registerPracticeDeck({ typeId: "card", next: () => null, skip() {} } as never), /needs a typeId, next, skip, questionTopic, addQuestion, end and summary/);
   assert.throws(() => ctx.registerPracticeDeck(deck), /registered first/);
   ctx.registerProblemType(definition());
   assert.throws(() => ctx.registerPracticeDeck({ ...deck, typeId: "code" }), /card submissions/);

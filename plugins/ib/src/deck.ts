@@ -1,6 +1,6 @@
 import type { BankItem } from "./bank.ts";
 import type { Idea, Subtopic, SubtopicId } from "./curriculum.ts";
-import { addDays, type AnswerRow, type CardId, type IdeaId, type IsoDate, type OwnCard, type RoundSummary } from "./practice-record.ts";
+import { addDays, type AnswerRow, type CardId, type IdeaId, type IsoDate, type OwnCard } from "./practice-record.ts";
 import type { LevelId, TopicId } from "./topics.ts";
 
 /** What the deck reads from the parsed Curriculum Graph. */
@@ -203,14 +203,16 @@ function bestIdea<P extends Picked>(card: DeckCard, picks: ReadonlyMap<IdeaId, P
 }
 
 /**
- * The card that helps most now, or null when the scope holds no cards. The
+ * The card that helps most now, or null when the scope holds no cards but
+ * ones skipped this session, which wait for the next session. The
  * groups go in order: Ideas due back, cards skipped in an earlier session,
  * Ideas taught in Learn since they were last practiced, the weakest Ideas,
  * unseen cards, then any card. Within a group, cards nearest the session's
  * Level come first, easier before harder. A card never shares an Idea with
- * the one before it, and no card comes twice in a session, unless nothing
- * else is left. Mixed review serves the weakest due Idea first, at any
- * Level, and within each group the Topic the session has served least.
+ * the one before it, and an answered card never comes twice in a session,
+ * unless nothing else is left. Mixed review serves the weakest due Idea
+ * first, at any Level, and within each group the Topic the session has
+ * served least.
  */
 export function nextCard(input: DeckInput): NextCard | null {
 	const cards = input.cards.filter(inScope(input.scope, input.curriculum));
@@ -280,11 +282,11 @@ export function nextCard(input: DeckInput): NextCard | null {
 		}
 		return null;
 	};
+	const notSkippedHere = (card: DeckCard) => facts.get(card.id)?.inSession?.result !== "skipped";
 	const notPrevious = (card: DeckCard) => card.id !== previous?.card;
-	const repeatsAllowed = (card: DeckCard) => facts.get(card.id)?.inSession?.result !== "skipped" && notPrevious(card) && !sameIdea(card);
-	const interleavingDropped = (card: DeckCard) => facts.get(card.id)?.inSession?.result !== "skipped" && notPrevious(card);
-	const skipsNoLongerWait = notPrevious;
-	const fallbacks = [repeatsAllowed, interleavingDropped, skipsNoLongerWait, () => true];
+	const repeatsAllowed = (card: DeckCard) => notSkippedHere(card) && notPrevious(card) && !sameIdea(card);
+	const interleavingDropped = (card: DeckCard) => notSkippedHere(card) && notPrevious(card);
+	const fallbacks = [repeatsAllowed, interleavingDropped, notSkippedHere];
 	return choose(fresh) ?? fallbacks.reduce<NextCard | null>((found, eligible) => found ?? choose(cards.filter(eligible)), null);
 }
 
@@ -296,13 +298,17 @@ export interface Progress {
 	readonly revisit: number;
 }
 
-export function progress(input: Pick<DeckInput, "scope" | "cards" | "answers" | "curriculum">): Progress {
-	const cards = input.cards.filter(inScope(input.scope, input.curriculum));
+export function progressBy(input: Pick<DeckInput, "cards" | "answers" | "curriculum">): (scope: DeckScope) => Progress {
 	const answered = new Set(input.answers.flatMap(row => (row.result !== "skipped" && row.card ? [row.card] : [])));
 	const states = ideaStates(input.answers);
-	const revisit = new Set(cards.flatMap(card => card.ideas.filter(idea => states.get(idea)?.kind === "returning")));
-	return { answered: cards.filter(card => answered.has(card.id)).length, total: cards.length, revisit: revisit.size };
+	return scope => {
+		const cards = input.cards.filter(inScope(scope, input.curriculum));
+		const revisit = new Set(cards.flatMap(card => card.ideas.filter(idea => states.get(idea)?.kind === "returning")));
+		return { answered: cards.filter(card => answered.has(card.id)).length, total: cards.length, revisit: revisit.size };
+	};
 }
+
+export const progress = (input: Pick<DeckInput, "scope" | "cards" | "answers" | "curriculum">): Progress => progressBy(input)(input.scope);
 
 /** How well the student holds a Subtopic. A Subtopic with nothing taught and nothing answered has none and shows gray. */
 export type SubtopicLabel = "taught" | "shaky" | "holding" | "solid";
@@ -320,17 +326,23 @@ export function subtopicLabels(curriculum: DeckCurriculum, answers: readonly Ans
 	return labels;
 }
 
+export interface Revisit {
+	readonly subtopic: SubtopicId;
+	readonly ideas: readonly [IdeaId, ...IdeaId[]];
+}
+
 /**
  * The round summary's lists, from one session's answers, in curriculum order.
  * Improved: a card on the Subtopic was right with no hints and none missed
  * or needed a hint. To revisit: an Idea the session answered on it is still
- * coming back. A Subtopic that improved is not also listed to revisit.
+ * coming back, listed with every such Idea. A Subtopic that improved is not
+ * also listed to revisit.
  */
-export function roundSummary(session: string, answers: readonly AnswerRow[], curriculum: DeckCurriculum): Pick<RoundSummary, "improved" | "revisit"> {
+export function roundSummary(session: string, answers: readonly AnswerRow[], curriculum: DeckCurriculum): { improved: SubtopicId[]; revisit: Revisit[] } {
 	const through = answers.slice(0, answers.findLastIndex(row => row.session === session) + 1);
 	const states = ideaStates(through);
 	const subtopicOf = new Map(curriculum.ideas.map(idea => [idea.id, idea.subtopic]));
-	const clean = new Set<SubtopicId>(), missed = new Set<SubtopicId>(), returning = new Set<SubtopicId>();
+	const clean = new Set<SubtopicId>(), missed = new Set<SubtopicId>(), returning = new Set<IdeaId>();
 	for (const row of through) {
 		if (row.session !== session || row.result === "skipped") continue;
 		const missedIdeas = missedOn(row);
@@ -339,12 +351,16 @@ export function roundSummary(session: string, answers: readonly AnswerRow[], cur
 			if (!subtopic) continue;
 			if (missedIdeas.includes(idea)) missed.add(subtopic);
 			else if (row.result === "right") clean.add(subtopic);
-			if (states.get(idea)?.kind === "returning") returning.add(subtopic);
+			if (states.get(idea)?.kind === "returning") returning.add(idea);
 		}
 	}
 	const order = curriculum.subtopics.map(subtopic => subtopic.id);
 	const improved = order.filter(id => clean.has(id) && !missed.has(id));
-	return { improved, revisit: order.filter(id => returning.has(id) && !improved.includes(id)) };
+	const revisit = order.flatMap((subtopic): Revisit[] => {
+		const [first, ...rest] = curriculum.ideas.filter(idea => idea.subtopic === subtopic && returning.has(idea.id)).map(idea => idea.id);
+		return first && !improved.includes(subtopic) ? [{ subtopic, ideas: [first, ...rest] }] : [];
+	});
+	return { improved, revisit };
 }
 
 /** Ideas Learn taught: propositions whose provenance names a Learn session, each with the last day a Learn session taught it. */

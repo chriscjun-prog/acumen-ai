@@ -52,7 +52,11 @@ card from code: a new Practice session opens on its first card, and **Next** and
 "You used a hint on Tue", "You skipped this", "Your question" or "Mixed review") and
 the deck's progress. The card's pose carries the bank's model answer, rubric, common
 wrong answers, numeric answers and Ideas for the tutor; the learner sees only the
-question.
+question. The face's `learn` (`learnOnCard`) gives **Learn this** the card's Topic and
+its Curriculum Graph Ideas, named for the learner by their Subtopics, such as
+"Accounting · Working capital". A card with no Curriculum Graph Idea has no Learn this.
+On a flipped card the learner can also chat with the Practitioner, under the chat rule
+in `CARD_INSTRUCTIONS`.
 
 In a card session the Practitioner grades each answer with `grade_card`
 (`src/grade-card.ts`), under the card rules in `CARD_INSTRUCTIONS`. It takes the
@@ -77,6 +81,27 @@ A retry's answer is bound to the side of the card it was written on: the host re
 an answer with no hints opened once the retry shows its first hint, and one with hints
 before it, so a stale tab cannot spend the retry.
 
+**Done for now** shows the round summary (`src/round-summary.ts`), which code writes
+from the session's rows with no model call: the Subtopics that improved, and the
+Subtopics to revisit, each with **Learn this**, which opens Learn in the Subtopic's
+Topic with its Ideas that are coming back attached (`roundSummary` in `src/deck.ts`).
+A card session left open gets the same summary when the learner next opens Home or
+starts a session, and stays open. The record keeps the last summary per session, as
+Subtopic IDs in D1's line format, until the session answers a card after it; Learn
+this's Ideas are read from the rows when it shows. A summary is written only when it
+has something to show and the last one no longer holds.
+
+A session started from a Level on a Topic card carries `level` next to its `topic`,
+and its deck is that Level's cards in the Topic (`sessionScope`). Its progress counts
+only them.
+
+Each Topic card on Home shows the deck's progress through the host's
+`registerTopicLines` (`src/progress-line.ts`): "142 / 380 cards · 12 to revisit". The
+first number counts the Topic's cards answered at least once, skips not counted; the
+second counts its bank and own cards; "to revisit" counts the Ideas on them that are
+coming back, and is left off at zero. A Topic with no cards gets no line, and without a
+bank the plugin registers none.
+
 The Practice Record is `practice-record.jsonl` in the plugin's data folder, one entry
 per line (ADR 0004). The plugin keeps one open store (`openRecord`): after the first
 read it parses only the lines appended since, and an append after a torn line starts
@@ -96,7 +121,9 @@ session's Topic with the Learn next Ideas: each proposition is attached to the s
 and a written label, which has no proposition, goes into the goal. Free for all has no
 session Topic, so its Learn next is grouped by Topic with one button each.
 
-A Practice session left without End session still gets a Recap (`src/auto-recap.ts`).
+Practice sessions without cards (a Practice draft with picked nodes) keep `write_recap`.
+A Practice session without cards left without End session still
+gets a Recap (`src/auto-recap.ts`).
 When the learner opens Home (`home-opened`, which Home posts each time it shows, browser
 Back included) or starts a session (`chat-created`), the plugin finds every Practice
 session left open: a completed reply (not one that errored or was aborted), not ended,
