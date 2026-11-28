@@ -14,7 +14,7 @@ import { openRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } fr
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 import { autoRecap } from "../plugins/ib/src/auto-recap.ts";
 import { RECAP_INSTRUCTIONS } from "../plugins/ib/src/recap.ts";
-import { cardConclusionPair, cardPosePair, newCardSessionMessage, newMessageId, type LhMessage } from "../src/core/native-messages.ts";
+import { cardConclusionPair, cardPosePair, needsContinuation, newCardSessionMessage, newMessageId, practiceCardOf, type LhMessage } from "../src/core/native-messages.ts";
 import { newPluginProblemSnapshot, preparePluginProblemType, validatePluginProblemInput } from "../src/core/plugin-problems.ts";
 import { validatePluginSchema } from "../src/core/plugin-validation.ts";
 
@@ -175,6 +175,34 @@ describe("grading a card", () => {
 		assert.match(problemsOf(requoted!).join(), /Change: wrong\. "falls by \$10" reads as -10/, "the first grade of this answer stands");
 		assert.equal(flipOf(graded!)?.state, "retry");
 		assert.deepEqual(f.rows().map(r => r.result), ["missed"]);
+	});
+
+	it("a later turn on the same answer keeps code's first grade of each value, and a new answer is graded afresh", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "net income rises by $7.50");
+		const [claimed] = await f.turn({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "positive" }] });
+		assert.match(problemsOf(claimed!).join(), /Change: wrong\. "rises by \$7\.50" reads as 7\.5/);
+		const [flipped] = await f.turn({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "negative" }] });
+		assert.match(problemsOf(flipped!).join(), /Change: wrong\. "rises by \$7\.50" reads as 7\.5/, "the first turn's grade of this answer stands");
+		assert.equal(f.rows().length, 0);
+		f.answer(snapshot.problemId, "net income falls by $7.50");
+		const [fresh] = await f.turn({ verdict: "right", line: "Right.", ...quote("falls by $7.50") });
+		assert.equal(flipOf(fresh!)?.state, "right");
+	});
+
+	it("ends the turn with the card ungraded after three refused calls", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "it falls by $7.50");
+		const results = await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "right", line: "Right." })));
+		assert.deepEqual(results.map(r => !!r.isError), [true, true, true]);
+		assert.deepEqual(results.map(r => (r as { terminate?: boolean }).terminate === true), [false, false, true]);
+		assert.equal(f.rows().length, 0);
+		assert.equal(needsContinuation(f.chat().messages), false, "a reopen does not grade it again on its own");
+		assert.equal(practiceCardOf(f.chat().messages)?.phase.kind, "grading");
+		const [next] = await f.turn({ verdict: "right", line: "Right.", ...quote("falls by $7.50") });
+		assert.equal(flipOf(next!)?.state, "right", "the next turn still grades it");
 	});
 
 	it("on a numeric card, right with no quote is refused, and a verified quote of the right number is right", async () => {
