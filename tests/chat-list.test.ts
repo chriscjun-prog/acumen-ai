@@ -25,6 +25,14 @@ it("lists each session as its file now reads: after a write, a delete, an edit o
 	assert.deepEqual(titles(), []);
 });
 
+it("one chat file that can't be read hides no other session", () => {
+	const kept = chatStore.createChat("Still listed");
+	const loop = path.join(TMP_DATA, "chats", "chat_loop.json");
+	fs.symlinkSync(loop, loop);
+	try { assert.ok(chatStore.listChats().some(c => c.id === kept.id)); }
+	finally { fs.unlinkSync(loop); }
+});
+
 it("hands out copies, so a caller's change never reaches the next list", () => {
 	const chat = chatStore.createChat("Kept");
 	const listed = chatStore.listChats().find(c => c.id === chat.id)!;
