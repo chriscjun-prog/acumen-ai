@@ -224,6 +224,11 @@ describe("Mixed review", () => {
 		assert.deepEqual(next(input(cards, [...missedOnce, ...missedThrice], mixed)), { card: "lbo-1", group: "due" });
 	});
 
+	it("serves the weakest due Idea first even when its card is harder than the session's Level", () => {
+		const cards = [card("dcf-1", ["n_once"], "easy", dcf), card("lbo-1", ["n_weak"], "hard", lbo)];
+		assert.deepEqual(next(input(cards, [...missedOnce, ...missedThrice], mixed)), { card: "lbo-1", group: "due" });
+	});
+
 	it("a Topic deck still serves the Idea due longest first", () => {
 		const cards = [card("dcf-1", ["n_once"]), card("lbo-1", ["n_weak"])];
 		assert.deepEqual(next(input(cards, [...missedOnce, ...missedThrice])), { card: "dcf-1", group: "due" });
