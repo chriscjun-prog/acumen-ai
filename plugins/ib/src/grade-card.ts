@@ -86,8 +86,16 @@ interface ActiveCard {
 	readonly payload: CardPayload;
 	readonly grades: Graded[];
 	answer: PracticeCardSubmission | null;
+	/** Code's grades of the waiting answer's values, by label, from the calls refused so far. */
+	numbers: Map<string, Checked>;
 }
-type Details = { pluginProblem?: { pluginId?: unknown; typeId?: unknown; problemId?: unknown; input?: { payload?: unknown } }; card?: unknown; cardFlip?: PracticeCardFlip; row?: AnswerRow };
+type Details = { pluginProblem?: { pluginId?: unknown; typeId?: unknown; problemId?: unknown; input?: { payload?: unknown } }; card?: unknown; cardFlip?: PracticeCardFlip; row?: AnswerRow; numbers?: unknown };
+
+/** A refused call's grades as its result saves them, so a later turn on the same answer keeps them. */
+type SavedNumber = { readonly label: string; readonly quote: string; readonly grade: NumberGrade };
+const savedNumbers = (value: unknown): SavedNumber[] => Array.isArray(value)
+	? value.filter((n): n is SavedNumber => typeof n?.label === "string" && typeof n.quote === "string" && typeof n.grade?.status === "string")
+	: [];
 
 function activeCard(messages: ChatRecord["messages"], pluginId: string): ActiveCard | null {
 	let card: ActiveCard | null = null;
@@ -96,16 +104,22 @@ function activeCard(messages: ChatRecord["messages"], pluginId: string): ActiveC
 			const details = m.details as Details | undefined;
 			const pose = details?.pluginProblem;
 			if (!m.isError && pose?.pluginId === pluginId && pose.typeId === CARD_TYPE && details?.card && typeof pose.problemId === "string") {
-				card = { problemId: pose.problemId, payload: pose.input?.payload as CardPayload, grades: [], answer: null };
+				card = { problemId: pose.problemId, payload: pose.input?.payload as CardPayload, grades: [], answer: null, numbers: new Map() };
 			} else if (card && !m.isError && m.toolName === GRADE_CARD && details?.cardFlip && details.row) {
 				card.grades.push({ flip: details.cardFlip, row: details.row });
 				card.answer = null;
+				card.numbers = new Map();
+			} else if (card?.answer && m.isError && m.toolName === GRADE_CARD) {
+				for (const { label, quote, grade } of savedNumbers(details?.numbers)) {
+					const answer = card.payload.numeric?.find(a => a.label === label);
+					if (answer && !card.numbers.has(label)) card.numbers.set(label, { answer, quote, grade });
+				}
 			}
 		} else if (m.role === "assistant" && m.content.some(block => block.type === "toolCall" && block.name === "conclude")) {
 			card = null;
 		} else if (card && m.role === "custom" && m.customType === "plugin-problem-submission") {
 			const details = m.details as { problemId?: unknown; submission?: PracticeCardSubmission };
-			if (details.problemId === card.problemId && details.submission) card.answer = details.submission;
+			if (details.problemId === card.problemId && details.submission) { card.answer = details.submission; card.numbers = new Map(); }
 		}
 	}
 	return card;
@@ -147,7 +161,7 @@ function checkedLine({ answer, quote, grade }: Checked): string {
 	return `${answer.label}: ${grade.status}. ${quoted} reads as ${grade.given}`;
 }
 
-/** Code's grade of each numeric value in this answer, keeping the first grade a value got; null when code does not grade the card's numbers. */
+/** Code's grade of each numeric value in the card's waiting answer, keeping the first grade a value got; null when code does not grade the card's numbers. */
 function checkNumbers(card: ActiveCard, answer: string, quotes: Grade["numeric"], graded: Map<string, Checked>): Checked[] | Problems | null {
 	const answers = card.payload.numeric;
 	if (!gradedInCode(card.payload.card, answers)) return null;
@@ -164,7 +178,7 @@ function checkNumbers(card: ActiveCard, answer: string, quotes: Grade["numeric"]
 		const kept = graded.get(a.label);
 		if (kept) return kept;
 		const checked: Checked = { answer: a, quote: entries[i]?.quote ?? null, grade: fresh[i]! };
-		if (entries[i]) graded.set(a.label, checked);
+		if (!(checked.grade.status === "unclear" && checked.grade.why === "no quote")) graded.set(a.label, checked);
 		return checked;
 	});
 }
@@ -198,8 +212,12 @@ export interface GradeHost {
 	now?: () => Date;
 }
 
-type Result = { content: [{ type: "text"; text: string }]; details: { cardFlip: PracticeCardFlip; row: AnswerRow } | Problems; isError?: true };
-const refuse = (problems: string[]): Result => ({ content: [{ type: "text", text: `Not graded:\n${problems.map(p => `- ${p}`).join("\n")}` }], details: { problems }, isError: true });
+type Result = { content: [{ type: "text"; text: string }]; details: { cardFlip: PracticeCardFlip; row: AnswerRow } | (Problems & { numbers?: SavedNumber[] }); isError?: true };
+const refuse = (problems: string[], numbers?: Map<string, Checked>): Result => ({
+	content: [{ type: "text", text: `Not graded:\n${problems.map(p => `- ${p}`).join("\n")}` }],
+	details: { problems, ...numbers && { numbers: [...numbers].map(([label, { quote, grade }]) => ({ label, quote: quote!, grade })) } },
+	isError: true,
+});
 
 export function gradeCardTool(host: GradeHost, context: PluginToolContext) {
 	const thisTurn: Graded[] = [];
@@ -221,11 +239,12 @@ export function gradeCardTool(host: GradeHost, context: PluginToolContext) {
 			const g = readGrade(raw, attempt, card.payload);
 			if ("problems" in g) return refuse(g.problems);
 			const tryKey = `${card.problemId}:${attempt}`;
-			if (!numbersByTry.has(tryKey)) numbersByTry.set(tryKey, new Map());
-			const numbers = checkNumbers(card, card.answer.answer, g.numeric, numbersByTry.get(tryKey)!);
+			if (!numbersByTry.has(tryKey)) numbersByTry.set(tryKey, card.numbers);
+			const graded = numbersByTry.get(tryKey)!;
+			const numbers = checkNumbers(card, card.answer.answer, g.numeric, graded);
 			if (numbers && "problems" in numbers) return refuse(numbers.problems);
 			if (numbers && g.verdict === "right" && numbers.some(n => n.grade.status !== "right")) {
-				return refuse([...numbers.map(checkedLine), "a numeric card is right only when code grades every value right: grade this answer partly or wrong, with its hints and miss class"]);
+				return refuse([...numbers.map(checkedLine), "a numeric card is right only when code grades every value right: grade this answer partly or wrong, with its hints and miss class"], graded);
 			}
 			const state = FLIPS[attempt][g.verdict];
 			const row = answerRow(state, g, card, context.chatId, localIsoDate(host.now?.() ?? new Date()));
