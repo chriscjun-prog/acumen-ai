@@ -11,6 +11,7 @@
 - [PracticeDeck](#practicedeck)
 - [PracticeDeckCard](#practicedeckcard)
 - [PracticeDeckContext](#practicedeckcontext)
+- [PracticeRoundSummary](#practiceroundsummary)
 
 ## PracticeCardFace
 
@@ -240,16 +241,20 @@ export interface PracticeDeck {
         readonly problemId: string;
         readonly input: PluginProblemInput;
     }): void;
+    end(context: PracticeDeckContext): void;
+    summary(context: PracticeDeckContext): PracticeRoundSummary | null;
 }
 ```
 
-**Related types:** [PluginProblemInput](plugin-problems.md#pluginprobleminput), [PracticeDeckCard](practice-cards.md#practicedeckcard), [PracticeDeckContext](practice-cards.md#practicedeckcontext).
+**Related types:** [PluginProblemInput](plugin-problems.md#pluginprobleminput), [PracticeDeckCard](practice-cards.md#practicedeckcard), [PracticeDeckContext](practice-cards.md#practicedeckcontext), [PracticeRoundSummary](practice-cards.md#practiceroundsummary).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
 - [typeId](#practicedeck-typeid)
 - [next](#practicedeck-next)
 - [skip](#practicedeck-skip)
+- [end](#practicedeck-end)
+- [summary](#practicedeck-summary)
 
 ### PracticeDeck typeId
 
@@ -289,6 +294,34 @@ skip(context: PracticeDeckContext & {
 | `context` | `PracticeDeckContext & {         readonly problemId: string;         readonly input: PluginProblemInput;     }` |
 
 **Returns:** `void`.
+
+### PracticeDeck end
+
+The learner pressed Done for now: write the session's round summary. The host has ended the session already. Synchronous.
+
+```ts
+end(context: PracticeDeckContext): void;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `context` | `PracticeDeckContext` |
+
+**Returns:** `void`.
+
+### PracticeDeck summary
+
+The round summary last written for the session, or null when none is. Synchronous.
+
+```ts
+summary(context: PracticeDeckContext): PracticeRoundSummary | null;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `context` | `PracticeDeckContext` |
+
+**Returns:** `PracticeRoundSummary \| null`.
 
 ## PracticeDeckCard
 
@@ -340,4 +373,39 @@ export interface PracticeDeckContext {
 
 ```ts
 readonly chatId: string;
+```
+
+## PracticeRoundSummary
+
+Public SDK type, exported as `PracticeRoundSummary`. Import with `import type`; the SDK has no runtime exports.
+
+A session's round summary, as the card screen shows it: what this
+session's answers improved, and what to revisit, each with the Learn
+session its Learn this opens. Labels are what students see, such as
+"Accounting · Working capital".
+
+```ts
+export interface PracticeRoundSummary {
+    readonly improved: readonly string[];
+    readonly revisit: readonly PracticeCardLearn[];
+}
+```
+
+**Related types:** [PracticeCardLearn](practice-cards.md#practicecardlearn).
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [improved](#practiceroundsummary-improved)
+- [revisit](#practiceroundsummary-revisit)
+
+### PracticeRoundSummary improved
+
+```ts
+readonly improved: readonly string[];
+```
+
+### PracticeRoundSummary revisit
+
+```ts
+readonly revisit: readonly PracticeCardLearn[];
 ```

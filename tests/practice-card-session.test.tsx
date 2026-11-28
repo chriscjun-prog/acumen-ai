@@ -41,6 +41,8 @@ function cardSession() {
 					return { input: { statement: `Question ${id}?`, mode: "recall", modelSolution: `Model answer ${id}.`, payload: { card: id } }, face: { tags: ["Easy", "From the bank · Accounting"], progress: { done: 0, total: 3 }, learn: { topic: "accounting", propositions: ["n_tax"], label: "Accounting · Taxes" } } };
 				},
 				skip() {},
+				end() {},
+				summary: () => null,
 			},
 		}),
 	};

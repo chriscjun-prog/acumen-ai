@@ -48,6 +48,17 @@ export interface PracticeDeckContext {
 }
 
 /**
+ * A session's round summary, as the card screen shows it: what this
+ * session's answers improved, and what to revisit, each with the Learn
+ * session its Learn this opens. Labels are what students see, such as
+ * "Accounting · Working capital".
+ */
+export interface PracticeRoundSummary {
+	readonly improved: readonly string[];
+	readonly revisit: readonly PracticeCardLearn[];
+}
+
+/**
  * A plugin's deck of cards for Practice sessions. With a deck registered, a
  * new Practice session opens on the deck's first card and every card after
  * it comes from `next`, with no model call. The deck's problem type is posed
@@ -60,6 +71,10 @@ export interface PracticeDeck {
 	next(context: PracticeDeckContext): PracticeDeckCard | null;
 	/** Record that the learner skipped the session's active card, before the host moves on. Synchronous. */
 	skip(context: PracticeDeckContext & { readonly problemId: string; readonly input: PluginProblemInput }): void;
+	/** The learner pressed Done for now: write the session's round summary. The host has ended the session already. Synchronous. */
+	end(context: PracticeDeckContext): void;
+	/** The round summary last written for the session, or null when none is. Synchronous. */
+	summary(context: PracticeDeckContext): PracticeRoundSummary | null;
 }
 
 const MAX_TAGS = 4, MAX_TAG = 80, MAX_LINE = 2_000, MAX_HINTS = 3, MAX_PROPOSITIONS = 32, MAX_ID = 128, MAX_LABEL = 200;
@@ -112,6 +127,16 @@ export function readPracticeCardFlip(value: unknown): PracticeCardFlip | null {
 export function endsCardTurn(result: { readonly isError?: boolean; readonly details?: unknown }): boolean {
 	const details = result.details as { cardFlip?: unknown; cardUngraded?: unknown } | null | undefined;
 	return result.isError ? details?.cardUngraded === true : !!readPracticeCardFlip(details?.cardFlip);
+}
+
+const MAX_SUMMARY_ITEMS = 50;
+export function readPracticeRoundSummary(value: unknown): PracticeRoundSummary | null {
+	if (!value || typeof value !== "object") return null;
+	const { improved, revisit } = value as { improved?: unknown; revisit?: unknown };
+	if (!Array.isArray(improved) || improved.length > MAX_SUMMARY_ITEMS || !improved.every(label => text(label, MAX_LABEL))) return null;
+	if (!Array.isArray(revisit) || revisit.length > MAX_SUMMARY_ITEMS) return null;
+	const items = revisit.map(readLearn);
+	return items.every(item => item !== null) ? { improved: [...improved], revisit: items } : null;
 }
 
 export function readPracticeCardSubmission(value: unknown): PracticeCardSubmission | null {

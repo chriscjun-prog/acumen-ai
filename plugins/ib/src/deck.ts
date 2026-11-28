@@ -1,6 +1,6 @@
 import type { BankItem } from "./bank.ts";
 import type { Idea, Subtopic, SubtopicId } from "./curriculum.ts";
-import { addDays, type AnswerRow, type CardId, type IdeaId, type IsoDate, type OwnCard, type RoundSummary } from "./practice-record.ts";
+import { addDays, type AnswerRow, type CardId, type IdeaId, type IsoDate, type OwnCard } from "./practice-record.ts";
 import type { LevelId, TopicId } from "./topics.ts";
 
 /** What the deck reads from the parsed Curriculum Graph. */
@@ -319,17 +319,23 @@ export function subtopicLabels(curriculum: DeckCurriculum, answers: readonly Ans
 	return labels;
 }
 
+export interface Revisit {
+	readonly subtopic: SubtopicId;
+	readonly ideas: readonly [IdeaId, ...IdeaId[]];
+}
+
 /**
  * The round summary's lists, from one session's answers, in curriculum order.
  * Improved: a card on the Subtopic was right with no hints and none missed
  * or needed a hint. To revisit: an Idea the session answered on it is still
- * coming back. A Subtopic that improved is not also listed to revisit.
+ * coming back, listed with every such Idea. A Subtopic that improved is not
+ * also listed to revisit.
  */
-export function roundSummary(session: string, answers: readonly AnswerRow[], curriculum: DeckCurriculum): Pick<RoundSummary, "improved" | "revisit"> {
+export function roundSummary(session: string, answers: readonly AnswerRow[], curriculum: DeckCurriculum): { improved: SubtopicId[]; revisit: Revisit[] } {
 	const through = answers.slice(0, answers.findLastIndex(row => row.session === session) + 1);
 	const states = ideaStates(through);
 	const subtopicOf = new Map(curriculum.ideas.map(idea => [idea.id, idea.subtopic]));
-	const clean = new Set<SubtopicId>(), missed = new Set<SubtopicId>(), returning = new Set<SubtopicId>();
+	const clean = new Set<SubtopicId>(), missed = new Set<SubtopicId>(), returning = new Set<IdeaId>();
 	for (const row of through) {
 		if (row.session !== session || row.result === "skipped") continue;
 		const missedIdeas = missedOn(row);
@@ -338,12 +344,16 @@ export function roundSummary(session: string, answers: readonly AnswerRow[], cur
 			if (!subtopic) continue;
 			if (missedIdeas.includes(idea)) missed.add(subtopic);
 			else if (row.result === "right") clean.add(subtopic);
-			if (states.get(idea)?.kind === "returning") returning.add(subtopic);
+			if (states.get(idea)?.kind === "returning") returning.add(idea);
 		}
 	}
 	const order = curriculum.subtopics.map(subtopic => subtopic.id);
 	const improved = order.filter(id => clean.has(id) && !missed.has(id));
-	return { improved, revisit: order.filter(id => returning.has(id) && !improved.includes(id)) };
+	const revisit = order.flatMap((subtopic): Revisit[] => {
+		const [first, ...rest] = curriculum.ideas.filter(idea => idea.subtopic === subtopic && returning.has(idea.id)).map(idea => idea.id);
+		return first && !improved.includes(subtopic) ? [{ subtopic, ideas: [first, ...rest] }] : [];
+	});
+	return { improved, revisit };
 }
 
 /** Ideas Learn taught: propositions whose provenance names a Learn session, each with the last day a Learn session taught it. */

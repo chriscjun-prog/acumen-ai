@@ -13,6 +13,7 @@ import { PracticeCardScreen } from "../components/practice-card.tsx";
 import type { Dictation } from "../components/dictation.tsx";
 import { newCardDraft } from "../components/session-core.ts";
 import type { PracticeCardPhase, PracticeCardView } from "../src/core/native-messages.ts";
+import type { PracticeRoundSummary } from "../src/core/practice-cards.ts";
 
 const dictation = { phase: "idle", active: false, error: null, blocked: false, toggle() {}, cancel() {}, stop() {}, finish: async () => {} } as unknown as Dictation;
 const card = (phase: PracticeCardPhase, answers: string[] = [], chat: PracticeCardView["chat"] = []): PracticeCardView => ({
@@ -25,9 +26,13 @@ const card = (phase: PracticeCardPhase, answers: string[] = [], chat: PracticeCa
 	face: { tags: ["Easy", "From the bank · Accounting"], progress: { done: 142, total: 380 }, learn: { topic: "accounting", propositions: ["da-tax-shield"], label: "Accounting · Taxes" } },
 	phase, flips: "flip" in phase ? [phase.flip] : [], answers, chat,
 });
-const render = (view: PracticeCardView | null, more: { ended?: boolean } = {}) => renderToStaticMarkup(
-	<PracticeCardScreen card={view} draft={view && newCardDraft()} busy={false} ended={more.ended ?? false} available dictation={dictation} send={async () => true} move={async () => null} learnThis={() => {}} />,
+const render = (view: PracticeCardView | null, more: { ended?: boolean; summary?: PracticeRoundSummary } = {}) => renderToStaticMarkup(
+	<PracticeCardScreen card={view} draft={view && newCardDraft()} busy={false} ended={more.ended ?? false} available dictation={dictation} send={async () => true} move={async () => null} learnThis={() => {}} summary={more.summary} learnRevisit={() => {}} />,
 );
+const summary: PracticeRoundSummary = {
+	improved: ["Accounting · Working capital"],
+	revisit: [{ topic: "accounting", propositions: ["dt-origin", "dt-reversal"], label: "Accounting · Deferred taxes" }],
+};
 const has = (html: string, testid: string) => html.includes(`data-testid="${testid}"`);
 
 describe("the card screen", () => {
@@ -57,6 +62,22 @@ describe("the card screen", () => {
 	it("shows the check and Next when right", () => {
 		const html = render(card({ kind: "right", flip: { state: "right", line: "Right: the tax saving is in." } }, ["-7.5"]));
 		assert.ok(has(html, "card-flip-right") && html.includes("Right: the tax saving is in.") && has(html, "card-next"));
+	});
+
+	it("shows the round summary in place of the card after Done for now: what improved, and what to revisit with Learn this", () => {
+		const html = render(card({ kind: "front" }), { ended: true, summary });
+		assert.ok(has(html, "round-summary") && has(html, "session-ended") && !has(html, "practice-card"));
+		assert.ok(html.includes("Improved") && html.includes("Accounting · Working capital"));
+		assert.ok(html.includes("To revisit") && html.includes("Accounting · Deferred taxes"));
+		assert.equal(html.match(/data-testid="round-summary-learn"/g)?.length, 1, "Learn this on each Subtopic to revisit only");
+		assert.ok(html.includes('aria-label="Learn Accounting · Deferred taxes"'));
+		assert.ok(!html.includes("dt-origin"), "students never see an Idea");
+	});
+
+	it("shows a left-open session's summary above its card, and the card stays answerable", () => {
+		const html = render(card({ kind: "front" }), { summary });
+		assert.ok(has(html, "round-summary") && has(html, "practice-card") && has(html, "card-type") && !has(html, "session-ended"));
+		assert.ok(html.indexOf('data-testid="round-summary"') < html.indexOf('data-testid="practice-card"'));
 	});
 
 	it("offers Learn this and the chat only once the card has flipped, and never shows what Learn this attaches", () => {
