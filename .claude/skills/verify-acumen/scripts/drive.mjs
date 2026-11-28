@@ -1986,6 +1986,134 @@ const features = {
 		await t.shot("6-back-after-submitting");
 		t.ok(back === "", `coming back after submitting shows no draft (${JSON.stringify(back)})`);
 	},
+
+	async "learn-this"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const instance = path.join(dataDir, "..");
+		const scriptFile = path.join(instance, "script.json");
+		const seeded = fs.existsSync(scriptFile) && fs.existsSync(path.join(instance, "content", "curriculum", "curriculum.json"));
+		t.ok(seeded, "instance was launched with --seed cards --script learn-this.json");
+		if (!seeded) return;
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const [wrong, again] = [0, 1].map((i) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === "grade_card")?.arguments);
+		const [reply, prober] = [2, 3].map((i) => steps[i]?.content.find((b) => b.type === "text")?.text);
+		t.ok(steps.length === 4 && wrong?.hints?.length === 3 && again?.verdict === "wrong" && reply && prober, "script has the learn-this shape (two wrong grades, the chat reply, the Prober's reply)");
+		if (!(wrong && again && reply && prober)) return;
+		const curriculum = JSON.parse(fs.readFileSync(path.join(instance, "content", "curriculum", "curriculum.json"), "utf8"));
+		const subtopic = curriculum.subtopics[0];
+		const label = `Accounting · ${subtopic.label}`;
+		const [first] = PRACTICE_CARDS;
+		const ideaNames = curriculum.ideas.map((idea) => idea.name);
+		const chatOf = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
+		const testids = () => page.evaluate(() => [...document.querySelectorAll("[data-testid]")].map((e) => e.dataset.testid));
+		const card = () => page.evaluate(() => {
+			const el = document.querySelector('[data-testid="practice-card"]');
+			return el && { phase: el.dataset.phase, id: el.dataset.card, chat: [...el.querySelectorAll('[data-testid="card-chat-line"]')].map((line) => [line.dataset.from, line.innerText.trim()]),
+				box: el.querySelector('[data-testid="card-chat-input"]')?.value ?? null, model: el.querySelector('[data-testid="card-model-answer"]')?.innerText ?? null };
+		});
+		const phase = (want) => page.waitForFunction((w) => document.querySelector('[data-testid="practice-card"]')?.dataset.phase === w, { timeout: 90000 }, want);
+		const settled = async (id) => { for (let i = 0; i < 100 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(300); await W(600); };
+		const answer = async (words) => {
+			if (await page.$('[data-testid="card-type"]')) await page.click('[data-testid="card-type"]');
+			await page.waitForSelector('[data-testid="card-answer"]');
+			await page.click('[data-testid="card-answer"]');
+			await page.keyboard.type(words);
+			await page.click('[data-testid="card-submit"]');
+		};
+		const noIdeaOnPage = async () => { const shown = await text(page); return ideaNames.every((name) => !shown.includes(name)) && curriculum.ideas.every((idea) => !shown.includes(idea.id)); };
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-practice-accounting"]');
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
+		const practiceId = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForSelector('[data-testid="practice-card"][data-phase="front"]', { timeout: 90000 });
+		await W(600);
+		await t.shot("1-card-front");
+		let ids = await testids();
+		t.ok(!ids.includes("card-learn-this") && !ids.includes("card-chat"), "the card's front has no Learn this and no chat");
+
+		await answer("net income falls by $10");
+		await phase("retry");
+		await settled(practiceId);
+		ids = await testids();
+		t.ok(["card-learn-this", "card-chat-input", "card-chat-send"].every((id) => ids.includes(id)), "the retry flip shows Learn this and the chat box");
+		await t.shot("2-retry-learn-this-and-chat");
+		await answer("net income falls by $12");
+		await phase("wrong-again");
+		await settled(practiceId);
+		let c = await card();
+		const cardId = c.id;
+		ids = await testids();
+		t.ok(c.model?.includes(first.modelAnswer) && ["card-learn-this", "card-chat-input", "card-next"].every((id) => ids.includes(id)), "wrong again shows the model answer, Learn this, the chat box and Next");
+		await t.shot("3-wrong-again");
+
+		const question = "Why does depreciation lower the tax bill?";
+		await page.click('[data-testid="card-chat-input"]');
+		await page.keyboard.type(question);
+		await page.keyboard.press("Enter");
+		await page.waitForFunction((r) => [...document.querySelectorAll('[data-testid="card-chat-line"][data-from="tutor"]')].some((line) => line.innerText.includes(r)), { timeout: 90000 }, reply);
+		await settled(practiceId);
+		c = await card();
+		await t.shot("4-chat-reply");
+		t.ok(JSON.stringify(c.chat) === JSON.stringify([["learner", question], ["tutor", reply]]), `the message and the tutor's reply show on the card (${JSON.stringify(c.chat)})`);
+		t.ok(c.id === cardId && c.phase === "wrong-again", `the chat leaves the card where it was: the same card, still wrong again (${c.id === cardId}, ${c.phase})`);
+		const messages = chatOf(practiceId).messages;
+		const poses = messages.filter((m) => m.role === "toolResult" && m.details?.card).length;
+		const concludes = messages.filter((m) => m.role === "assistant" && m.content.some((b) => b.type === "toolCall" && b.name === "conclude")).length;
+		const lastUser = messages.findLastIndex((m) => m.role === "user");
+		t.ok(poses === 1 && concludes === 0 && JSON.stringify(messages[lastUser]?.content ?? "").includes(question) && messages.slice(lastUser + 1).some((m) => m.role === "assistant" && JSON.stringify(m.content).includes(reply)),
+			`the chat file holds the message and the reply, with one pose and no conclude (${poses} poses, ${concludes} concludes)`);
+
+		const half = "half-typed: and the deferred tax";
+		await page.click('[data-testid="card-chat-input"]');
+		await page.keyboard.type(half);
+		await W(300);
+		const before = (await chatsOf(base)).length;
+		await page.click('[data-testid="card-learn-this"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new", { timeout: 90000 });
+		await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 90000 });
+		await W(800);
+		const draftUrl = new URL(page.url());
+		const draftText = await text(page);
+		await t.shot("5-learn-this-draft");
+		t.ok(draftUrl.searchParams.get("card") === practiceId && [...draftUrl.searchParams.keys()].join() === "card", `Learn this opens /chat/new?card=<the Practice session> (${draftUrl.pathname}${draftUrl.search})`);
+		t.ok(draftText.includes("Learn Accounting") && draftText.includes(`press Enter to start on ${label}`), `the draft names the card's Subtopic: "${label}"`);
+		t.ok((await noIdeaOnPage()) && !(await page.$('[data-testid="practice-props-chip"]')), "the draft shows no Idea name or ID and no Pick nodes chip");
+		t.ok((await chatsOf(base)).length === before, "no session exists until the goal is sent");
+
+		const goal = "why depreciation saves tax";
+		await page.click('div[aria-label="What do you want to learn?"]');
+		await page.keyboard.type(goal);
+		await page.keyboard.press("Enter");
+		await page.waitForFunction((p) => location.pathname.startsWith("/chat/chat_") && location.pathname !== `/chat/${p}`, { timeout: 90000 }, practiceId);
+		const learnId = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForFunction((r) => document.body.innerText.includes(r), { timeout: 90000 }, prober);
+		await settled(learnId);
+		await t.shot("6-learn-session");
+		const learn = chatOf(learnId);
+		const marker = learn.messages[0];
+		t.ok(learn.kind === undefined && learn.topic === "accounting", `a Learn session in Accounting (kind ${learn.kind}, topic ${learn.topic})`);
+		t.ok(marker?.customType === "graph-context" && JSON.stringify(marker.details.propositions.map((p) => p.id)) === JSON.stringify(first.ideas) && marker.details.card?.session === practiceId && marker.details.card?.label === label,
+			`messages[0] attaches the card's Idea (${marker?.details?.propositions?.map((p) => p.id).join(", ")}) and names the Practice session to go back to`);
+		t.ok(!!(await page.$('[data-testid="back-to-card"]')), "the Learn session's header shows Back to your card");
+		const contextCard = await text(page, '[data-testid="graph-context-card"]');
+		t.ok(contextCard.includes("From your card") && contextCard.includes(subtopic.label) && (await noIdeaOnPage()), `the context card names the Subtopic and the page shows no Idea (${contextCard.replace(/\s+/g, " ")})`);
+
+		await page.click('[data-testid="back-to-card"]');
+		await page.waitForFunction((p) => location.pathname === `/chat/${p}`, { timeout: 90000 }, practiceId);
+		await page.waitForSelector('[data-testid="practice-card"]', { timeout: 90000 });
+		await W(1000);
+		c = await card();
+		await t.shot("7-back-to-your-card");
+		t.ok(c.id === cardId && c.phase === "wrong-again" && c.model?.includes(first.modelAnswer), `Back to your card shows the same card, still flipped wrong again (${c.id === cardId}, ${c.phase})`);
+		t.ok(c.chat.length === 2 && c.box === half, `the chat is still there, and so is the half-typed message (${c.chat.length} lines, ${JSON.stringify(c.box)})`);
+
+		await page.evaluate(() => [...document.querySelectorAll('[data-testid="session-row"]')].find((row) => row.innerText.startsWith("test session, no probing")).click());
+		await page.waitForFunction(() => location.pathname === "/chat/chat_mv27rrra_feff23b6", { timeout: 90000 });
+		await W(1500);
+		await t.shot("8-golden-learn-session");
+		t.ok(!(await page.$('[data-testid="back-to-card"]')), "a Learn session not opened from a card has no Back to your card");
+	},
 };
 
 // The card half of draft-survives-leave, on a --seed cards instance: the answer typed on a card,
@@ -2085,7 +2213,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave", "practice-cards"];
+	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave", "practice-cards", "learn-this"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });

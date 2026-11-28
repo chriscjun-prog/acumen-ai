@@ -73,9 +73,9 @@ export interface SessionRecordReadOptions {
 }
 export interface PluginQuestionDraft { answer: PluginQuestionAnswerState; thinking: string; readingThinking: string }
 export interface PracticeDraft { thinking: string; revision: number }
-/** A card's unsent work: the answer being typed and how many of its hints are open. */
-export interface CardDraft { answer: string; hints: number }
-export const newCardDraft = (): CardDraft => ({ answer: "", hints: 1 });
+/** A card's unsent work: the answer and the chat message being typed, and how many of its hints are open. */
+export interface CardDraft { answer: string; hints: number; chat: string }
+export const newCardDraft = (): CardDraft => ({ answer: "", hints: 1, chat: "" });
 export interface SessionDrafts {
 	questions: Map<string, QuestionDraft>;
 	pluginQuestions: Map<string, PluginQuestionDraft>;

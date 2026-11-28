@@ -234,6 +234,16 @@ posed only by code and is never offered to the model. One deck per host.
   `skip()`. Either one concludes the card with a synthetic `conclude`, as a dismissal
   does, and poses `next()`'s card, in one synchronous write. A running turn, an ended
   session or a plugin that is off refuses the move.
+- **Chat.** On a flipped card the learner can type to the tutor. The message is an
+  ordinary `text` input, and the card stays where it was: the turn neither grades nor
+  moves it. `PracticeCardView.chat` lists the learner's messages since the pose and the
+  tutor's text replies to them.
+- **Learn this.** A face's optional `learn` (`PracticeCardLearn`: a Topic, proposition
+  IDs and the label the learner sees for them) puts **Learn this** on the flipped
+  card. It opens `/chat/new?card=<session>`, the Learn draft in that Topic with those
+  propositions attached and named by the label. The Learn session it starts carries
+  `card: { session, label }` on its graph-context marker, and its header shows **Back
+  to your card**, which reopens the Practice session on its active card.
 - **Done for now.** `POST /api/chats/:id/end` ends a card session at once.
 
 A card's statement and model solution show as plain text, with their line breaks, and

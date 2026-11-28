@@ -6,6 +6,18 @@ export interface PracticeCardFace {
 	readonly tags: readonly string[];
 	/** Cards answered at least once in this deck, and how many it holds, such as 142 of 380. */
 	readonly progress: { readonly done: number; readonly total: number } | null;
+	/** What Learn this opens from the flipped card. A card without it has no Learn this. */
+	readonly learn?: PracticeCardLearn;
+}
+
+/** A Learn session on what a card tests: its Topic, the propositions it attaches, and the name the learner sees for them. */
+export interface PracticeCardLearn {
+	/** The Topic the Learn session opens in. */
+	readonly topic: string;
+	/** Knowledge Graph proposition IDs, attached to the Learn session and never shown to the learner. */
+	readonly propositions: readonly string[];
+	/** What the learner sees for them, such as "Accounting · Working capital". */
+	readonly label: string;
 }
 
 /** One card a deck serves: a pose of the deck's problem type, and its face. */
@@ -50,18 +62,29 @@ export interface PracticeDeck {
 	skip(context: PracticeDeckContext & { readonly problemId: string; readonly input: PluginProblemInput }): void;
 }
 
-const MAX_TAGS = 4, MAX_TAG = 80, MAX_LINE = 2_000, MAX_HINTS = 3;
+const MAX_TAGS = 4, MAX_TAG = 80, MAX_LINE = 2_000, MAX_HINTS = 3, MAX_PROPOSITIONS = 32, MAX_ID = 128, MAX_LABEL = 200;
 const text = (value: unknown, max: number): value is string => typeof value === "string" && !!value.trim() && value.length <= max;
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
+function readLearn(value: unknown): PracticeCardLearn | null {
+	if (!value || typeof value !== "object") return null;
+	const { topic, propositions, label } = value as { topic?: unknown; propositions?: unknown; label?: unknown };
+	if (!text(topic, MAX_ID) || !text(label, MAX_LABEL)) return null;
+	if (!Array.isArray(propositions) || !propositions.length || propositions.length > MAX_PROPOSITIONS || !propositions.every(id => text(id, MAX_ID))) return null;
+	return { topic, propositions: [...propositions], label };
+}
+
 export function readPracticeCardFace(value: unknown): PracticeCardFace | null {
 	if (!value || typeof value !== "object") return null;
-	const { tags, progress } = value as { tags?: unknown; progress?: unknown };
+	const { tags, progress, learn } = value as { tags?: unknown; progress?: unknown; learn?: unknown };
 	if (!Array.isArray(tags) || tags.length > MAX_TAGS || !tags.every(tag => text(tag, MAX_TAG))) return null;
-	if (progress === null) return { tags: [...tags], progress: null };
+	const learnThis = learn === undefined ? undefined : readLearn(learn);
+	if (learnThis === null) return null;
+	const face = { tags: [...tags], ...(learnThis ? { learn: learnThis } : {}) };
+	if (progress === null) return { ...face, progress: null };
 	const { done, total } = (progress ?? {}) as { done?: unknown; total?: unknown };
 	if (!count(done) || !count(total) || done > total) return null;
-	return { tags: [...tags], progress: { done, total } };
+	return { ...face, progress: { done, total } };
 }
 
 export function readPracticeCardFlip(value: unknown): PracticeCardFlip | null {

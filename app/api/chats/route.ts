@@ -1,6 +1,6 @@
-import { chainsForSelection, emit, findTopic, formatChainLine } from "@/src/core";
+import { chainsForSelection, emit, findTopic, formatChainLine, learnThisDraft } from "@/src/core";
 import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
-import { compactionInFlight, createChat, getCardHost, isTurnRunning, listChats, openCardSession, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
+import { compactionInFlight, createChat, getCardHost, getChat, isTurnRunning, listChats, openCardSession, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
 
 /** The session picker's list: record-derived summaries (phase, pending
@@ -20,13 +20,15 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; deck?: unknown; topic?: unknown; graphContext?: unknown };
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; deck?: unknown; topic?: unknown; graphContext?: unknown; card?: unknown };
 	const title = typeof body.title === "string" ? body.title : "";
 	// Practice sessions (owner, 2026-10-04): kind "practice" marks the
 	// record — the practice agent + its tools from turn 1, no extraction.
 	const kind = body.kind === "practice" ? ("practice" as const) : undefined;
 	const topic = findTopic(body.topic);
 	if (body.topic !== undefined && !topic) return Response.json({ error: "Unknown topic" }, { status: 400 });
+	const fromCard = body.card === undefined ? undefined : learnThisDraft(typeof body.card === "string" ? getChat(body.card) : undefined);
+	if (body.card !== undefined && (!fromCard || kind)) return Response.json({ error: "That card is no longer open to learn from." }, { status: 400 });
 	if (kind === "practice" && body.deck === true && body.graphContext === undefined) {
 		try {
 			const open = openCardSession(await getCardHost(), topic?.id);
@@ -73,7 +75,7 @@ export async function POST(req: Request) {
 		const chainLines = chainsForSelection(pickedNodes, stores.graphStore.readChains()).map((c) =>
 			formatChainLine(c, Object.fromEntries(byId)),
 		);
-		stores.chatStore.saveMessages(chat.id, [newGraphContextMessage(picks, chainLines, kind)]);
+		stores.chatStore.saveMessages(chat.id, [newGraphContextMessage(picks, chainLines, kind, fromCard && { session: fromCard.session, label: fromCard.label })]);
 	}
 	if (kind === "practice" && body.deck === true && picks.length === 0) {
 		try { startCardSession(await getCardHost(), chat.id); }

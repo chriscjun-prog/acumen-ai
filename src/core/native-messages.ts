@@ -39,7 +39,7 @@ import type { PluginSubmissionImages, PluginSubmissionOccurrence } from "./plugi
 import { ImmutableReadCache } from "./immutable-data.ts";
 import { QUESTION_TOOLS, type PendingQuestion } from "./pending.ts";
 import { pluginProblemForCall, readPluginProblemSubmission, type PluginProblemSnapshot } from "./plugin-problems.ts";
-import { readPracticeCardFace, readPracticeCardFlip, readPracticeCardSubmission, type PracticeCardFace, type PracticeCardFlip } from "./practice-cards.ts";
+import { readPracticeCardFace, readPracticeCardFlip, readPracticeCardSubmission, type PracticeCardFace, type PracticeCardFlip, type PracticeCardLearn } from "./practice-cards.ts";
 import { CLAUDE_CODE_PROVIDER } from "./contracts/claude-code.ts";
 import {
 	CARD_DONE_TEXT,
@@ -319,6 +319,12 @@ export interface GraphContextPick {
 	statement: string;
 }
 
+/** A Learn session opened by Learn this: the Practice session to go back to, and what the learner sees for the card's propositions. */
+export interface GraphContextCardReturn {
+	session: string;
+	label: string;
+}
+
 /** The session's map context (owner, 2026-10-04): a SEPARATE custom
  *  message BEFORE the learner's first user message — the picked
  *  propositions plus the reasoning chains among them (pre-formatted
@@ -326,7 +332,7 @@ export interface GraphContextPick {
  *  to a user message by toLlmMessages like every marker); `details`
  *  feeds the transcript's collapsible GraphContextCard. No more seed
  *  text glued into the first prompt. */
-export function newGraphContextMessage(picks: readonly GraphContextPick[], chains: readonly string[], kind?: "practice"): LhMarkerMessage {
+export function newGraphContextMessage(picks: readonly GraphContextPick[], chains: readonly string[], kind?: "practice", card?: GraphContextCardReturn): LhMarkerMessage {
 	// IDS FIRST (owner round 9, 2026-10-05 — the mastery-trace contract):
 	// each proposition is introduced ONCE with its id, name, and statement;
 	// the problem tool's `target` field takes these ids (names normalize to
@@ -360,7 +366,7 @@ export function newGraphContextMessage(picks: readonly GraphContextPick[], chain
 		customType: "graph-context",
 		content: lines.join("\n"),
 		display: true,
-		details: { propositions: picks, chains },
+		details: { propositions: picks, chains, ...(card ? { card } : {}) },
 		timestamp: Date.now(),
 	};
 }
@@ -484,6 +490,13 @@ export type PracticeCardPhase =
 	| { readonly kind: "right"; readonly flip: Extract<PracticeCardFlip, { state: "right" }> }
 	| { readonly kind: "wrong-again"; readonly flip: Extract<PracticeCardFlip, { state: "wrong-again" }> };
 
+/** One message of the chat on a flipped card: the learner's, or the tutor's reply. */
+export interface PracticeCardChatLine {
+	readonly id: string;
+	readonly from: "learner" | "tutor";
+	readonly text: string;
+}
+
 export interface PracticeCardView {
 	readonly occurrence: PluginSubmissionOccurrence;
 	readonly snapshot: PluginProblemSnapshot;
@@ -491,7 +504,11 @@ export interface PracticeCardView {
 	readonly phase: PracticeCardPhase;
 	readonly flips: readonly PracticeCardFlip[];
 	readonly answers: readonly string[];
+	readonly chat: readonly PracticeCardChatLine[];
 }
+
+const textOf = (content: string | readonly { type: string; text?: string }[]) =>
+	(typeof content === "string" ? content : content.flatMap(block => block.type === "text" && block.text ? [block.text] : []).join("\n\n")).trim();
 
 export function practiceCardOf(messages: readonly LhMessage[]): PracticeCardView | null {
 	const active = activeProblemCallOf(messages);
@@ -499,8 +516,8 @@ export function practiceCardOf(messages: readonly LhMessage[]): PracticeCardView
 	const { occurrence } = active, problemId = active.pluginProblem.problemId;
 	const poseAt = messages.findIndex(m => m.id === occurrence.messageId);
 	let face: PracticeCardFace | null = null;
-	const flips: PracticeCardFlip[] = [], answers: string[] = [];
-	let waiting = false;
+	const flips: PracticeCardFlip[] = [], answers: string[] = [], chat: PracticeCardChatLine[] = [];
+	let waiting = false, chatting = false;
 	for (let i = poseAt + 1; i < messages.length; i++) {
 		const m = messages[i]!;
 		if (m.role === "toolResult") {
@@ -512,14 +529,40 @@ export function practiceCardOf(messages: readonly LhMessage[]): PracticeCardView
 		} else if (m.role === "custom" && m.customType === "plugin-problem-submission") {
 			const submission = readPluginProblemSubmission(m.details);
 			const card = submission?.problemId === problemId ? readPracticeCardSubmission(submission.submission) : null;
-			if (card) { answers.push(card.answer); waiting = true; }
+			if (card) { answers.push(card.answer); waiting = true; chatting = false; }
+		} else if (m.role === "user") {
+			chatting = true;
+			const text = textOf(m.content);
+			if (text) chat.push({ id: m.id, from: "learner", text });
+		} else if (m.role === "assistant" && chatting) {
+			const text = textOf(m.content);
+			if (text) chat.push({ id: m.id, from: "tutor", text });
 		}
 	}
 	if (!face) return null;
 	const last = flips.at(-1);
 	const phase: PracticeCardPhase = waiting ? { kind: "grading" } : !last ? { kind: "front" }
 		: last.state === "retry" ? { kind: "retry", flip: last } : last.state === "right" ? { kind: "right", flip: last } : { kind: "wrong-again", flip: last };
-	return { occurrence, snapshot: active.pluginProblem, face, phase, flips, answers };
+	return { occurrence, snapshot: active.pluginProblem, face, phase, flips, answers, chat };
+}
+
+/** Learn this on a Practice session's active card: what the Learn session attaches, and the session to come back to. */
+export interface LearnThisDraft extends PracticeCardLearn {
+	readonly session: string;
+}
+
+export function learnThisDraft(record: { readonly id: string; readonly kind?: string; readonly messages: readonly LhMessage[] } | null | undefined): LearnThisDraft | undefined {
+	if (record?.kind !== "practice" || !isCardSession(record.messages)) return undefined;
+	const learn = practiceCardOf(record.messages)?.face.learn;
+	return learn && { ...learn, session: record.id };
+}
+
+/** The Practice session a Learn session was opened from by Learn this, or null. */
+export function cardReturnOf(messages: readonly LhMessage[]): string | null {
+	const marker = messages[0];
+	if (marker?.role !== "custom" || marker.customType !== "graph-context") return null;
+	const session = (marker.details as { card?: { session?: unknown } } | undefined)?.card?.session;
+	return typeof session === "string" && session ? session : null;
 }
 
 /** The active-problem fold (the conclude-before-next-problem gate): the

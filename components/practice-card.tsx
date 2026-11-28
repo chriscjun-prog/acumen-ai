@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { ArrowRightIcon, CheckIcon, KeyboardIcon, LightbulbIcon, MicIcon, SkipForwardIcon, SquareIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, GraduationCapIcon, KeyboardIcon, LightbulbIcon, MicIcon, SkipForwardIcon, SquareIcon } from "lucide-react";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Button } from "@/components/ui/button";
 import { finishDictation, joinDictation, useDictationTarget, type Dictation } from "@/components/dictation";
@@ -22,6 +22,8 @@ export interface PracticeCardScreenProps {
 	sendError?: string;
 	send(input: ChatInput, onAccepted?: () => void): Promise<boolean>;
 	move(move: "next" | "skip", problemId: string): Promise<string | null>;
+	/** Opens Learn on what the card tests. */
+	learnThis(): void;
 }
 
 const LABEL = "text-xs font-medium uppercase tracking-wide text-muted-foreground";
@@ -29,7 +31,7 @@ const PLAIN = "lh-prose whitespace-pre-wrap";
 
 const shownDrafts = new WeakMap<CardDraft, () => void>();
 
-export function PracticeCardScreen({ card, draft, busy, ended, available, dictation, sendError, send, move }: PracticeCardScreenProps) {
+export function PracticeCardScreen({ card, draft, busy, ended, available, dictation, sendError, send, move, learnThis }: PracticeCardScreenProps) {
 	const rootRef = useRef<HTMLElement>(null);
 	const problemId = card?.snapshot.problemId;
 	const phase = card?.phase.kind;
@@ -38,7 +40,9 @@ export function PracticeCardScreen({ card, draft, busy, ended, available, dictat
 	const [, render] = useReducer((n: number) => n + 1, 0);
 	const answerText = draft?.answer ?? "";
 	const hintsShown = draft?.hints ?? 1;
+	const chatText = draft?.chat ?? "";
 	const [submitting, setSubmitting] = useState(false);
+	const [chatting, setChatting] = useState(false);
 	const [refused, setRefused] = useState(false);
 	const [moving, setMoving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -64,6 +68,8 @@ export function PracticeCardScreen({ card, draft, busy, ended, available, dictat
 	const lastFlip = card?.flips.at(-1);
 	const retry = card?.phase.kind === "retry" ? card.phase.flip : phase === "grading" && lastFlip?.state === "retry" ? lastFlip : null;
 	const hints = retry?.hints ?? [];
+	const flipped = !!lastFlip;
+	const replying = chatting || (busy && card?.chat.at(-1)?.from === "learner");
 	const shownError = error ?? (refused ? sendError : undefined);
 
 	const controls = useCallback((): readonly HTMLElement[] => [
@@ -86,6 +92,17 @@ export function PracticeCardScreen({ card, draft, busy, ended, available, dictat
 			submission: { answer: shared.answer.trim(), hints: retry ? shared.hints : 0 }, thinking: "",
 		}, () => edit({ answer: "" }, shared));
 		if (!accepted) { setSubmitting(false); setRefused(true); }
+	};
+	const sendChat = async () => {
+		const shared = draftRef.current;
+		const text = shared?.chat.trim();
+		if (!card || !text || busy || chatting || ended || !available) return;
+		setChatting(true);
+		setError(null);
+		setRefused(false);
+		const accepted = await send({ type: "text", text }, () => edit({ chat: "" }, shared));
+		setChatting(false);
+		if (!accepted) setRefused(true);
 	};
 	const go = async (which: "next" | "skip") => {
 		if (!card || moving || busy || ended) return;
@@ -226,10 +243,48 @@ export function PracticeCardScreen({ card, draft, busy, ended, available, dictat
 				</div>
 			)}
 
-			{done && !ended && (
-				<Button type="button" size="lg" data-testid="card-next" disabled={moving || busy} onClick={() => void go("next")} className="self-end">
-					Next <ArrowRightIcon />
-				</Button>
+			{flipped && !ended && (face.learn || done) && (
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					{face.learn && (
+						<Button type="button" size="lg" data-testid="card-learn-this" onClick={learnThis}>
+							<GraduationCapIcon /> Learn this <ArrowRightIcon />
+						</Button>
+					)}
+					{done && (
+						<Button type="button" size="lg" variant="outline" data-testid="card-next" disabled={moving || busy} onClick={() => void go("next")} className="ml-auto">
+							Next <ArrowRightIcon />
+						</Button>
+					)}
+				</div>
+			)}
+
+			{flipped && (!ended || card.chat.length > 0) && (
+				<section data-testid="card-chat" aria-label="Chat with the tutor about this card" className="flex flex-col gap-3 border-t border-border/70 pt-4">
+					{card.chat.map(line => (
+						<p key={line.id} data-testid="card-chat-line" data-from={line.from}
+							className={cn(PLAIN, "text-sm", line.from === "learner" ? "max-w-[85%] self-end rounded-lg bg-muted px-3 py-2" : "max-w-[92%]")}>
+							{line.text}
+						</p>
+					))}
+					{replying && <div className={LABEL}><Shimmer duration={1}>The tutor is replying…</Shimmer></div>}
+					{!ended && (
+						<div className="flex items-end gap-1 rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50">
+							<textarea
+								data-testid="card-chat-input"
+								aria-label="Ask the tutor about this card"
+								value={chatText}
+								rows={1}
+								onChange={e => edit({ chat: e.target.value })}
+								onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendChat(); } }}
+								placeholder="Ask the tutor about this card"
+								className="lh-input field-sizing-content max-h-40 min-h-10 flex-1 resize-none bg-transparent px-3 py-2.5 text-sm outline-none placeholder:text-muted-foreground"
+							/>
+							<Button type="button" variant="ghost" size="sm" data-testid="card-chat-send" disabled={!chatText.trim() || busy || chatting || !available} onClick={() => void sendChat()} className="m-1">
+								Send
+							</Button>
+						</div>
+					)}
+				</section>
 			)}
 
 			{shownError && <p role="alert" className="text-sm text-destructive">{shownError}</p>}

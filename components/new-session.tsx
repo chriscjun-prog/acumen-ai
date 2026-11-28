@@ -21,6 +21,8 @@ import { SessionStarter } from "@/components/start-session";
 import { taughtInTopic, type ChatSettings, type GraphSnapshot, type Topic } from "@/src/core";
 
 export type DraftPick = { id: string; name: string; statement: string };
+/** A Learn draft that Learn this opened: the Practice session it came from, and the name the learner sees for its attachments. */
+export type DraftFromCard = { session: string; label: string };
 
 /**
  * The sessionless draft view at /chat/new (owner, 2026-09-13): "+ New
@@ -50,8 +52,9 @@ export async function startDraftSession(
 	starter = new SessionStarter(),
 	settingsIdentity?: string,
 	topic?: Topic,
+	fromCard?: DraftFromCard,
 ): Promise<string | null> {
-	const t = text.trim() || topic?.label;
+	const t = text.trim() || fromCard?.label || topic?.label;
 	if (!t) return null;
 	return starter.start(
 		{
@@ -59,6 +62,7 @@ export async function startDraftSession(
 			...(mode === "practice" ? { kind: "practice" as const } : {}),
 			...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}),
 			...(topic ? { topic: topic.id } : {}),
+			...(fromCard ? { card: fromCard.session } : {}),
 		},
 		fetchLike,
 		settingsIdentity,
@@ -84,6 +88,7 @@ export function DraftShell({
 	overlay,
 	topic,
 	taughtIdeaCount,
+	fromCard,
 }: {
 	busy: boolean;
 	text: string;
@@ -113,6 +118,8 @@ export function DraftShell({
 	overlay?: ReactNode;
 	topic?: Topic;
 	taughtIdeaCount?: number;
+	/** Learn this's draft: it names what it attaches by the label, and offers no picker. */
+	fromCard?: DraftFromCard;
 }) {
 	const controller = useOptionalInteractionLayers();
 	const pathname = usePathname();
@@ -193,7 +200,9 @@ export function DraftShell({
 											: mode === "practice"
 											? "Pick nodes from your knowledge graph, describe what you want to practice, or bring your own problem."
 											: topic
-												? picks.length > 0
+												? fromCard
+													? `Type a goal, or press Enter to start on ${fromCard.label}.`
+													: picks.length > 0
 													? `Type a goal, or press Enter to start with the ${picks.length} attached ${picks.length === 1 ? "idea" : "ideas"}.`
 													: `Type a goal, or press Enter to cover all of ${topic.label}.`
 												: "The teacher will open by probing what you already know."
@@ -205,7 +214,7 @@ export function DraftShell({
 						<div className="bg-background pb-4">
 							<div className={DOCK}>
 								<ComposerActions
-									picker={(picks.length > 0 || mode === "practice") && (
+									picker={!fromCard && (picks.length > 0 || mode === "practice") && (
 										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} label={pickerLabel} disabled={pickIdeas && taughtIdeaCount === 0} />
 									)}
 									setup={setupCta}
@@ -253,13 +262,14 @@ export function DraftShell({
 	);
 }
 
-export function NewSession({ initialConfigured, mode = "teach", topic, draft, topicSessions, attached = [] }: {
+export function NewSession({ initialConfigured, mode = "teach", topic, draft, topicSessions, attached = [], fromCard }: {
 	initialConfigured: boolean;
 	mode?: "teach" | "practice";
 	topic?: Topic;
 	draft?: string;
 	topicSessions?: readonly string[];
 	attached?: DraftPick[];
+	fromCard?: DraftFromCard;
 }) {
 	const router = useRouter();
 	const [text, setText] = useState("");
@@ -333,7 +343,7 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, to
 		setBusy(true);
 		setStartError(false);
 		void startDraftSession(draft, fetch, mode === "practice" ? "practice" : undefined, picksRef.current,
-			starterRef.current, JSON.stringify(catalog?.slots.strong), topic)
+			starterRef.current, JSON.stringify(catalog?.slots.strong), topic, fromCard)
 			.then((target) => {
 				if (target) router.push(target);
 				else { startingRef.current = false; setBusy(false); }
@@ -343,7 +353,7 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, to
 				setBusy(false);
 				setStartError(true);
 			});
-	}, [router, configured, zeroKeys, catalog, mode, topic]);
+	}, [router, configured, zeroKeys, catalog, mode, topic, fromCard]);
 
 	return (
 		<>
@@ -355,6 +365,7 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, to
 				onSend={send}
 				mode={mode}
 				topic={topic}
+				fromCard={fromCard}
 				picks={picks}
 				taughtIdeaCount={pickIdeas && shown ? shown.propositions.length : undefined}
 				onOpenPicker={openPicker}
