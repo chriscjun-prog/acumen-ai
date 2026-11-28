@@ -325,14 +325,12 @@ describe("GraphSection — master switch + chunk budget (wave 7 + 2026-10-02)", 
 		assert.ok(tagOf(html, "toggle-extraction-enabled").includes('aria-checked="false"'));
 	});
 
-	it("the GRAPH RENDERING row (2026-10-06): display-only — absent record = factory ON, stored off shows off", () => {
-		const html = renderToStaticMarkup(<GraphSection graph={undefined} onSectionChange={() => true} />);
-		assert.ok(html.includes('data-testid="graph-row-rendering"'));
-		assert.ok(html.includes(">Graph rendering<"));
-		assert.ok(tagOf(html, "toggle-graph-rendering-enabled").includes('aria-checked="true"'), "the home defaults to the canvas");
-		const off = renderToStaticMarkup(<GraphSection graph={{ rendering: false }} onSectionChange={() => true} />);
-		assert.ok(tagOf(html, "toggle-extraction-enabled").includes('aria-checked="true"'), "rendering off does NOT touch extraction");
-		assert.ok(tagOf(off, "toggle-graph-rendering-enabled").includes('aria-checked="false"'));
+	it("offers no Graph rendering switch: Home never draws the canvas (D5), even for a stored off", () => {
+		for (const graph of [undefined, { rendering: false }]) {
+			const html = renderToStaticMarkup(<GraphSection graph={graph} onSectionChange={() => true} />);
+			assert.ok(!html.includes('data-testid="graph-row-rendering"') && !html.includes("Graph rendering"));
+			assert.ok(html.includes('data-testid="graph-row-enabled"'), "the extraction switch stays");
+		}
 	});
 
 	it("the chunk-budget row: unset shows EMPTY with the factory placeholder + hint — one truth with the trigger", () => {

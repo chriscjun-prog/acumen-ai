@@ -4,9 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
-import { DumbbellIcon } from "lucide-react";
+import { ArrowRightIcon, DumbbellIcon } from "lucide-react";
 import { useFieldCycle } from "@/components/field-cycle";
-import { GraphView } from "@/components/graph-view";
 import { MinimalHome } from "@/components/minimal-home";
 import { SetupDialog } from "@/components/setup-dialog";
 import { ComposerActions } from "@/components/composer-actions";
@@ -22,11 +21,13 @@ const START_FAILURE = "Couldn’t start the session. Try again.";
 const ACTION =
 	"flex items-center gap-1 rounded-sm border border-border/60 px-2 py-0.5 text-[11px] uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
 
-export function TopicCards({ busy, onPractice, lines = {}, levels = [] }: {
+export function TopicCards({ busy, onPractice, lines = {}, levels = [], graphPage }: {
 	busy: boolean;
 	onPractice: (topic?: Topic, level?: Level) => void;
 	lines?: Readonly<Record<string, string>>;
 	levels?: readonly Level[];
+	/** The knowledge graph page's path, while a deck's plugin draws one. */
+	graphPage?: string;
 }) {
 	const cycleActions = useCallback(
 		(): readonly HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('[data-testid="topic-cards"] :is(a, button:enabled)')),
@@ -78,6 +79,18 @@ export function TopicCards({ busy, onPractice, lines = {}, levels = [] }: {
 					Practice
 				</button>
 			</div>
+			{graphPage && (
+				<div data-testid="graph-page-entry" className="mt-1.5 flex items-center gap-3 rounded-xl border border-dashed border-border/60 px-3 py-2 @xl:py-2.5">
+					<span className="min-w-0 flex-1 truncate">
+						<span className="font-prose text-(length:--lh-prose-size)">Knowledge graph</span>
+						<span className="ml-2 text-xs text-muted-foreground">Every Subtopic, lit up as you show you know it</span>
+					</span>
+					<Link href={graphPage} data-testid="graph-page-link" aria-label="Open your knowledge graph" className={ACTION}>
+						Open
+						<ArrowRightIcon aria-hidden="true" className="size-3" />
+					</Link>
+				</div>
+			)}
 		</div>
 	);
 }
@@ -100,17 +113,14 @@ function useFreshTopicLines(router: ReturnType<typeof useRouter>) {
 
 export function Home({
 	initialConfigured,
-	rendering = true,
 	topicLines,
 	levels,
+	graphPage,
 }: {
 	initialConfigured: boolean;
-	/** GRAPH RENDERING off (owner, 2026-10-06): the home's main view is
-	 * the chains view, not the canvas. Read server-side per navigation —
-	 * changing the setting applies on the next visit home. */
-	rendering?: boolean;
 	topicLines?: Readonly<Record<string, string>>;
 	levels?: readonly Level[];
+	graphPage?: string;
 }) {
 	const router = useRouter();
 	useFreshTopicLines(router);
@@ -168,7 +178,7 @@ export function Home({
 
 			<div ref={bodyRef} className="absolute inset-0">
 			<main className="absolute inset-0">
-				{rendering ? <GraphView /> : <MinimalHome />}
+				<MinimalHome />
 			</main>
 
 
@@ -191,7 +201,7 @@ export function Home({
 						)}
 					/>
 					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{START_FAILURE}</p>}
-					<TopicCards busy={busy} onPractice={(topic, level) => void practice(topic, level)} lines={topicLines} levels={levels} />
+					<TopicCards busy={busy} onPractice={(topic, level) => void practice(topic, level)} lines={topicLines} levels={levels} graphPage={graphPage} />
 					<StatsBar turns={[] as TurnUsage[]} />
 				</div>
 			</div>

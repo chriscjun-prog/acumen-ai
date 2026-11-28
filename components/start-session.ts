@@ -10,9 +10,7 @@ interface SessionCreation {
 	level?: LevelId;
 	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[] };
 	cardSession?: string;
-	/** What the learner sees for the attached propositions, in place of them. */
 	label?: string;
-	subtopics?: readonly string[];
 }
 
 /** Per source-composer instance. Retain a successful creation if storage

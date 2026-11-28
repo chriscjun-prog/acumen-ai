@@ -2,16 +2,7 @@
 
 /**
  * THE MINIMAL HOME (owner, 2026-10-06 — the no-graph home, take two):
- * when GRAPH RENDERING is off (graph.rendering in settings), the home's
- * main view is this — deliberately quiet, deliberately minimal. The
- * eventual plan is the DATA VIEW as home; until that is designed and
- * built, this is the placeholder that asks for nothing new: the SAME
- * composer blob home already floats (teach/practice switcher + pick
- * pill — untouched), the graph chrome's survivors in the SAME places
- * the graph view keeps them (top-right column: actions row, cost pill
- * BELOW it), and a centered, quiet summary of the knowledge base in
- * numbers. No recent sessions (the sidebar owns that), no canvas, no
- * list scrolling under the composer.
+ * Home's background behind the Topic cards.
  *
  * The CHAIN TABLE stays behind its button exactly as on the graph view:
  * the standard overlay, unchanged — this component owns only the button.
@@ -23,61 +14,7 @@ import { ListTreeIcon } from "lucide-react";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { GraphCostControl } from "@/components/graph-view.tsx";
 import { Hint } from "@/components/ui/hint";
-import type { ChatSummary, GraphCostSummary, GraphSnapshot } from "@/src/core";
-
-/** The quiet centered summary — a pure body (props in, markup out) so
- * the render suite can pin it statically. Very quiet by owner ruling:
- * muted small text, no cards, no chrome. */
-export function KnowledgeSummary({
-	propositions,
-	chains,
-	teachSessions,
-	practiceSessions,
-	importedNotes,
-}: {
-	propositions: number;
-	chains: number;
-	teachSessions: number;
-	practiceSessions: number;
-	importedNotes: number;
-}) {
-	const empty =
-		propositions === 0 && chains === 0 && teachSessions === 0 && practiceSessions === 0 && importedNotes === 0;
-	return (
-		<div data-testid="knowledge-summary" className="flex flex-col items-center text-center">
-			{/* Own-line law (owner, 2026-10-06): every count sits on its own
-			    row — no dot separators; the two blocks (graph, sessions)
-			    part with one empty line; the notes COUNT (never the file
-			    list) rides after the same parting. */}
-			<div className="flex flex-col gap-1">
-				<p className="font-ui text-sm text-muted-foreground">
-					{propositions} {propositions === 1 ? "proposition" : "propositions"}
-				</p>
-				<p className="font-ui text-sm text-muted-foreground">
-					{chains} {chains === 1 ? "chain" : "chains"}
-				</p>
-			</div>
-			<div className="h-4" aria-hidden="true" />
-			<div className="flex flex-col gap-1">
-				<p className="font-ui text-sm text-muted-foreground">
-					{teachSessions} {teachSessions === 1 ? "teaching session" : "teaching sessions"}
-				</p>
-				<p className="font-ui text-sm text-muted-foreground">
-					{practiceSessions} {practiceSessions === 1 ? "practice session" : "practice sessions"}
-				</p>
-			</div>
-			<div className="h-4" aria-hidden="true" />
-			<p className="font-ui text-sm text-muted-foreground">
-				{importedNotes} {importedNotes === 1 ? "imported note" : "imported notes"}
-			</p>
-			{empty && (
-				<div className="pt-2 font-ui text-xs text-muted-foreground/70">
-					<p>Start a session to begin learning.</p>
-				</div>
-			)}
-		</div>
-	);
-}
+import type { GraphCostSummary, GraphSnapshot } from "@/src/core";
 
 export function MinimalHome({
 	chainSelectOpen = false,
@@ -94,7 +31,6 @@ export function MinimalHome({
 }) {
 	const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
 	const [costs, setCosts] = useState<GraphCostSummary | null>(null);
-	const [chats, setChats] = useState<ChatSummary[]>([]);
 	const [chainsOpen, setChainsOpen] = useState(false);
 
 	const readState = useCallback(() => {
@@ -105,10 +41,6 @@ export function MinimalHome({
 		fetch("/api/graph/costs")
 			.then((res) => res.json() as Promise<GraphCostSummary>)
 			.then(setCosts)
-			.catch(() => {});
-		fetch("/api/chats")
-			.then((res) => res.json() as Promise<{ chats: ChatSummary[] }>)
-			.then((body) => setChats(body.chats))
 			.catch(() => {});
 	}, []);
 	useEffect(() => {
@@ -123,22 +55,8 @@ export function MinimalHome({
 		if (chainSelectOpen) setChainsOpen(true);
 	}, [chainSelectOpen]);
 
-	const teachSessions = chats.filter((c) => c.kind === "teach").length;
-	const practiceSessions = chats.filter((c) => c.kind === "practice").length;
-
 	return (
 		<div className="relative h-full">
-			{/* The quiet summary — centered, biased up off the composer. */}
-			<div className="pointer-events-none flex h-full items-center justify-center pb-40">
-				<KnowledgeSummary
-					propositions={snapshot?.propositions.length ?? 0}
-					chains={snapshot?.chains.length ?? 0}
-					teachSessions={teachSessions}
-					practiceSessions={practiceSessions}
-					importedNotes={Object.keys(snapshot?.fileSources ?? {}).length}
-				/>
-			</div>
-
 			{/* The chrome survivors in the graph view's own places (owner,
 			    2026-10-06): the top-right column — actions row (Chains +
 			    Import, the same 36px band pills), the cost pill BELOW it.

@@ -33,6 +33,13 @@ it("Free for all offers Practice only", () => {
 	assert.equal(entry?.querySelectorAll("a, button").length, 1);
 });
 
+it("links to the knowledge graph page only while a deck's plugin draws one", () => {
+	const linked = parseHTML(`<body>${renderToStaticMarkup(<TopicCards busy={false} onPractice={() => {}} graphPage="/plugins/ib/graph" />)}</body>`).document;
+	assert.equal(linked.querySelector('[data-testid="graph-page-link"]')?.getAttribute("href"), "/plugins/ib/graph");
+	assert.ok(linked.querySelector('[data-testid="graph-page-entry"]')?.textContent?.includes("Knowledge graph"));
+	assert.equal(page().querySelector('[data-testid="graph-page-link"]'), null);
+});
+
 it("a start in progress disables every Practice button", () => {
 	const buttons = [...page(true).querySelectorAll("button")];
 	assert.equal(buttons.length, 10);

@@ -7,6 +7,8 @@ import { cardDeck, cardProblemType, deckInput, isCardSession, taughtCache, type 
 import { EMPTY_CURRICULUM, loadCurriculum, type SubtopicId } from "./curriculum.ts";
 import { nextCard, type NextCard } from "./deck.ts";
 import { CARD_INSTRUCTIONS, gradeCardTool } from "./grade-card.ts";
+import { readGraphPage } from "./graph-page.ts";
+import { GRAPH_PAGE } from "./graph-view.ts";
 import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
 import { openRecord } from "./practice-record.ts";
 import { progressLines } from "./progress-line.ts";
@@ -39,6 +41,7 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 		ctx.registerTools({ agents: ["practice"], create: context => cardTurn(context) ? [gradeCardTool(grading, context)] : [] });
 	}
 	ctx.handle(DECK_NEXT, raw => deckNext(deck, content, raw));
+	ctx.handle(GRAPH_PAGE, () => readGraphPage(deck, content));
 	const autoRecap = createLeftOpenTrigger(ctx, chatId => writeRoundSummary({ record, curriculum: content.curriculum }, chatId));
 	ctx.events.on(event => autoRecap.observe(event));
 	ctx.cleanup(() => autoRecap.dispose());

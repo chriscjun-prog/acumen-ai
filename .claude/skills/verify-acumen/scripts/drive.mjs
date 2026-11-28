@@ -900,9 +900,9 @@ const features = {
 
 		await ctx.goHome();
 		await W(2000);
-		await t.shot("1-graph-with-curriculum");
+		await t.shot("1-home-with-curriculum");
 		const shown = new Set((await api(base, "/api/graph")).propositions.map((p) => p.id));
-		t.ok(ideas.every((i) => shown.has(i.id)), `GET /api/graph: the graph view shows all ${ideas.length} Ideas, untaught ones included`);
+		t.ok(ideas.every((i) => shown.has(i.id)), `GET /api/graph lists all ${ideas.length} Ideas, untaught ones included`);
 
 		await page.click('[data-testid="topic-practice-accounting"]');
 		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
@@ -1619,12 +1619,12 @@ const features = {
 		t.ok(ctx.consoleErrors.length === 0, `no page errors (${ctx.consoleErrors.join(" | ")})`);
 	},
 
-	// Seeded knowledge graph on Home, Chains table, search, Mod+G from a session.
 	async graph(ctx, t) {
 		const { page, base } = ctx;
 		await ctx.goHome();
 		await W(2500);
-		await t.shot("1-graph-home");
+		await t.shot("1-home-no-canvas");
+		t.ok(await page.evaluate(() => !document.querySelector("main canvas") && !document.querySelector('[data-testid="knowledge-summary"]')), "Home draws no proposition canvas and no proposition count; the knowledge graph has its own page");
 		// Security cleanup: notes import is gone (no button, no route).
 		t.ok(!(await ids(page)).includes("import-notes"), "no Extract files (notes import) control");
 		// JSON, not multipart: Next treats a multipart POST to a missing route as a Server Action (409).
@@ -1633,7 +1633,6 @@ const features = {
 		const g = await api(base, "/api/graph");
 		const nodeCount = (g.nodes ?? []).length;
 		t.ok(nodeCount > 100, `graph API returns the seeded nodes (${nodeCount})`);
-		t.ok(await page.evaluate(() => !!document.querySelector("canvas, svg")), "graph canvas/svg is mounted");
 		await domClick(page, '[data-testid="open-chain-table"]');
 		await page.waitForSelector('[data-testid="chain-table"]', { timeout: 10000 });
 		await W(800);
@@ -1654,8 +1653,8 @@ const features = {
 		await W(1500);
 		await chord(page, "g");
 		await page.waitForFunction(() => location.pathname === "/", { timeout: 10000 });
-		await t.shot("4-back-on-graph");
-		t.ok(true, "Mod+G from a session returns to the graph at /");
+		await t.shot("4-back-home");
+		t.ok(true, "Mod+G from a session returns Home at /");
 	},
 
 	async "practice-cards"(ctx, t) {
@@ -2495,6 +2494,209 @@ const features = {
 		await t.shot("8-ib-on");
 		t.ok(isDeepStrictEqual(await lines(), live) && (await levelButtons()) === allLevels, "turned back on, the lines and the Levels return with no reload");
 	},
+
+	async "graph-page"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const instance = path.join(dataDir, "..");
+		const contentFile = path.join(instance, "content-dir"), scriptFile = path.join(instance, "script.json");
+		const seeded = fs.existsSync(contentFile) && fs.existsSync(scriptFile) && !fs.existsSync(path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl"));
+		t.ok(seeded, "instance was launched with LH_CONTENT_DIR, --seed content --script graph-page.json, and no Practice Record yet");
+		if (!seeded) return;
+		const content = fs.readFileSync(contentFile, "utf8").trim();
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const prober = steps[2]?.content.find((b) => b.type === "text")?.text;
+		t.ok(steps.length === 3 && steps[0].content[0].arguments?.verdict === "wrong" && steps[1].content[0].arguments?.verdict === "wrong" && prober, "script has the graph-page shape (two wrong grades, the Prober's reply)");
+		const curriculum = JSON.parse(fs.readFileSync(path.join(content, "curriculum", "curriculum.json"), "utf8"));
+		const topics = JSON.parse(fs.readFileSync(path.join(root, "content", "topics.json"), "utf8")).topics;
+		const bank = topics.flatMap((topic) => fs.readFileSync(path.join(content, "bank", `${topic.id}.jsonl`), "utf8").split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line)));
+		const subtopicOf = new Map(curriculum.ideas.map((idea) => [idea.id, idea.subtopic]));
+		const ideasIn = (id) => curriculum.ideas.filter((idea) => idea.subtopic === id).map((idea) => idea.id);
+		const cardsIn = (ids) => bank.filter((item) => item.ideas.some((idea) => ids.includes(subtopicOf.get(idea)))).length;
+		const topicLabel = (id) => topics.find((topic) => topic.id === id).label;
+		const nameOf = (s) => `${topicLabel(s.topic)} · ${s.label}`;
+		const edges = new Set(curriculum.ideas.flatMap((idea) => idea.prereqs.map((p) => [subtopicOf.get(p), idea.subtopic]).filter(([from, to]) => from !== to).map((pair) => pair.join(" "))));
+		const shownNames = [...topics.map((topic) => topic.label), ...curriculum.subtopics.map((s) => s.label)].join("\n");
+		const hiddenNames = curriculum.ideas.map((idea) => idea.name).filter((name) => !shownNames.includes(name));
+		const noIdeaShown = async () => {
+			const [html, shown] = await page.evaluate(() => [document.querySelector("main, body").outerHTML, document.body.innerText]);
+			return curriculum.ideas.every((idea) => !html.includes(`"${idea.id}"`) && !shown.includes(idea.id)) && hiddenNames.every((name) => !shown.includes(name));
+		};
+		const chatOf = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
+		const states = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid="graph-subtopic"]')].map((n) => [n.dataset.subtopic, n.dataset.state])));
+		const detail = () => page.evaluate(() => {
+			const d = document.querySelector('[data-testid="graph-detail"]');
+			return d && !d.hidden ? { title: d.querySelector("h3").textContent, label: d.querySelector('[data-testid="graph-detail-label"]').textContent, history: d.querySelector('[data-testid="graph-detail-history"]').textContent } : null;
+		});
+		const openGraph = async ({ settled = false } = {}) => {
+			await ctx.goHome();
+			if (settled) await page.waitForNetworkIdle({ idleTime: 500, concurrency: 2, timeout: 15000 }).catch(() => {});
+			return page.evaluate(() => new Promise((resolve) => {
+				const started = performance.now();
+				document.querySelector('[data-testid="graph-page-link"]').click();
+				const ready = () => {
+					if (!document.querySelector('[data-testid="graph-page"][data-ready="true"]')) return requestAnimationFrame(ready);
+					const now = performance.now();
+					const call = performance.getEntriesByType("resource").filter((e) => e.startTime >= started && e.name.endsWith("/api/plugins/ib/call")).at(-1);
+					resolve({ total: now - started, own: call ? now - call.startTime : NaN });
+				};
+				ready();
+			}));
+		};
+		const tap = async (s) => {
+			await page.$eval(`[data-subtopic="${s.id}"]`, (node) => node.scrollIntoView({ block: "center" }));
+			await page.click(`[data-subtopic="${s.id}"] [data-testid="graph-open"]`);
+			await page.waitForFunction((title) => document.querySelector('[data-testid="graph-detail"] h3')?.textContent === title, { timeout: 10000 }, nameOf(s));
+			return detail();
+		};
+		const opened = async () => {
+			await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
+			await page.waitForSelector('[data-testid="practice-card"][data-phase="front"]', { timeout: 90000 });
+			await W(600);
+			const id = new URL(page.url()).pathname.split("/").pop();
+			const pose = chatOf(id).messages.find((m) => m.role === "toolResult" && m.details?.card);
+			const served = bank.find((item) => item.id === pose?.details?.pluginProblem?.input?.payload?.card);
+			const face = await page.evaluate(() => ({ tags: [...document.querySelectorAll('[data-testid="card-tag"]')].map((e) => e.textContent.trim()), progress: document.querySelector('[data-testid="card-progress"]')?.textContent.trim() ?? "" }));
+			return { id, served, face, record: chatOf(id) };
+		};
+		const settled = async (id) => { for (let i = 0; i < 100 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(300); await W(600); };
+		const answer = async (words) => {
+			if (await page.$('[data-testid="card-type"]')) await page.click('[data-testid="card-type"]');
+			await page.waitForSelector('[data-testid="card-answer"]');
+			await page.click('[data-testid="card-answer"]');
+			await page.keyboard.type(words);
+			await page.click('[data-testid="card-submit"]');
+		};
+		const subtopics = curriculum.subtopics.filter((s) => cardsIn([s.id]) > 0);
+		const firstIn = (topic, not = []) => subtopics.find((s) => s.topic === topic && !not.includes(s.id));
+
+		await ctx.goHome();
+		await t.shot("1-home-no-canvas");
+		t.ok(await page.evaluate(() => !document.querySelector("main canvas") && !document.querySelector('[data-testid="knowledge-summary"]')), "Home draws no proposition canvas and no proposition count behind the Topic cards");
+		t.ok(await page.evaluate(() => document.querySelector('[data-testid="graph-page-link"]')?.getAttribute("href") === "/plugins/ib/graph" && !!document.querySelector('[data-testid="topic-cards"]')), "Home links to the knowledge graph page under its Topic cards");
+
+		const freshMs = (await openGraph()).total;
+		await W(500);
+		await t.shot("2-graph-fresh-gray");
+		const fresh = await states();
+		t.ok(new URL(page.url()).pathname === "/plugins/ib/graph" && (await text(page, "h1")) === "Knowledge graph", `the link opens the Knowledge graph page (${new URL(page.url()).pathname}, ${Math.round(freshMs)} ms)`);
+		t.ok(Object.keys(fresh).length === curriculum.subtopics.length && Object.values(fresh).every((s) => s === "new"), `a fresh student sees the whole curriculum in gray: ${Object.keys(fresh).length} of ${curriculum.subtopics.length} Subtopics, every one Not started`);
+		const headings = await page.evaluate(() => [...document.querySelectorAll(".ib-graph-topic-title")].map((h) => h.textContent));
+		t.ok(isDeepStrictEqual(headings, topics.filter((topic) => curriculum.subtopics.some((s) => s.topic === topic.id)).map((topic) => topic.label)), `grouped under the ${headings.length} Topics in Home's order`);
+		const drawn = await page.evaluate(() => [...document.querySelectorAll(".ib-graph-edges path")].map((p) => `${p.dataset.from} ${p.dataset.to}`));
+		t.ok(drawn.length === edges.size && drawn.every((e) => edges.has(e)), `one edge per pair of Subtopics whose Ideas are prerequisites (${drawn.length} drawn, ${edges.size} in the curriculum file)`);
+		t.ok(await noIdeaShown(), `no Idea name or ID anywhere on the page (${curriculum.ideas.length} Ideas checked)`);
+
+		const one = firstIn("accounting");
+		let shown = await tap(one);
+		await t.shot("3-detail-not-started");
+		t.ok(isDeepStrictEqual(shown, { title: nameOf(one), label: "Not started", history: "No cards answered yet" }), `tapping ${nameOf(one)} shows Not started and no history yet`);
+		await page.click('[data-testid="graph-practice"] button');
+		const single = await opened();
+		await t.shot("4-practice-this-card");
+		t.ok(single.record.kind === "practice" && isDeepStrictEqual(single.record.subtopics, [one.id]) && single.record.topic === "accounting", `Practice this opens a Practice session on that Subtopic, filed under Accounting (${JSON.stringify(single.record.subtopics)})`);
+		t.ok(single.served?.ideas.some((idea) => subtopicOf.get(idea) === one.id), `its card carries one of the Subtopic's Ideas (${single.served?.id})`);
+		t.ok(single.face.tags.includes(`From the bank · ${topicLabel(single.served?.topic)}`) && single.face.progress.startsWith(`0 / ${cardsIn([one.id])}`), `the card is tagged from the bank and its progress counts the Subtopic's cards (${single.face.tags.join(" | ")}; ${single.face.progress})`);
+		await answer("a first answer that misses");
+		await page.waitForSelector('[data-testid="practice-card"][data-phase="retry"]', { timeout: 90000 });
+		await settled(single.id);
+		await answer("a second answer that misses again");
+		await page.waitForSelector('[data-testid="practice-card"][data-phase="wrong-again"]', { timeout: 90000 });
+		await settled(single.id);
+		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
+		const rows = fs.readFileSync(recordFile, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).answer).filter(Boolean);
+		t.ok(rows.at(-1)?.card === single.served?.id && rows.at(-1)?.result === "missed", `the miss is one missed row in the Practice Record (${rows.length} rows, last ${rows.at(-1)?.result})`);
+
+		await openGraph();
+		const touched = new Set(single.served.ideas.map((idea) => subtopicOf.get(idea)));
+		const afterMiss = await states();
+		shown = await tap(one);
+		await t.shot("5-shaky-after-a-miss");
+		t.ok(isDeepStrictEqual(shown, { title: nameOf(one), label: "Shaky", history: "0 right, 1 missed · today" }), `after one missed card, ${nameOf(one)} is Shaky with "0 right, 1 missed · today" (${shown?.label}, ${shown?.history})`);
+		t.ok(Object.entries(afterMiss).every(([id, state]) => state === (touched.has(id) ? "shaky" : "new")), `the card's ${touched.size} Subtopic(s) lit up Shaky and every other one stays gray`);
+		await page.click('[data-testid="graph-practice"] button');
+		await page.waitForFunction((id) => location.pathname === `/chat/${id}`, { timeout: 90000 }, single.id);
+		t.ok(true, "Practice this on the same Subtopic reopens its open session");
+
+		await openGraph();
+		const pair = [firstIn("valuation", [...touched]), firstIn("dcf", [...touched])];
+		for (const s of pair) {
+			await page.$eval(`[data-subtopic="${s.id}"]`, (node) => node.scrollIntoView({ block: "center" }));
+			await page.click(`[data-subtopic="${s.id}"] [data-testid="graph-select"]`);
+		}
+		const bar = await page.evaluate(() => ({ count: document.querySelector(".ib-graph-selection-count")?.textContent, button: document.querySelector('[data-testid="graph-practice-selected"] button')?.textContent }));
+		await t.shot("6-two-selected");
+		t.ok(bar.count === "2 Subtopics selected" && bar.button === "Practice these", `checking two Subtopics offers Practice for both (${bar.count}, ${bar.button})`);
+		await page.click('[data-testid="graph-practice-selected"] button');
+		const several = await opened();
+		await t.shot("7-practice-these-card");
+		t.ok(several.id !== single.id && isDeepStrictEqual(several.record.subtopics, pair.map((s) => s.id)) && several.record.topic === undefined, `Practice these opens a new session on both Subtopics, under no single Topic (${JSON.stringify(several.record.subtopics)})`);
+		t.ok(several.served?.ideas.some((idea) => pair.some((s) => s.id === subtopicOf.get(idea))) && several.face.progress.startsWith(`0 / ${cardsIn(pair.map((s) => s.id))}`), `its card is on one of them and its progress counts both Subtopics' cards (${several.served?.id}; ${several.face.progress})`);
+
+		await openGraph();
+		const learn = firstIn("accounting", [...touched, one.id]);
+		await tap(learn);
+		await page.click('[data-testid="graph-learn"] button');
+		await page.waitForFunction(() => location.pathname === "/chat/new", { timeout: 90000 });
+		await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 90000 });
+		await W(800);
+		const draft = new URL(page.url());
+		await t.shot("8-learn-this-draft");
+		t.ok(draft.searchParams.get("topic") === learn.topic && isDeepStrictEqual(draft.searchParams.getAll("attach"), ideasIn(learn.id)) && draft.searchParams.get("label") === nameOf(learn), `Learn this opens the Learn draft in ${topicLabel(learn.topic)} with the Subtopic's ${ideasIn(learn.id).length} Ideas attached and its name`);
+		t.ok((await text(page)).includes(`press Enter to start on ${nameOf(learn)}`) && !(await page.$('[data-testid="practice-props-chip"]')) && (await noIdeaShown()), `the draft names "${nameOf(learn)}", with no Pick nodes chip and no Idea`);
+		await page.click('div[aria-label="What do you want to learn?"]');
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
+		const learnId = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForFunction((r) => document.body.innerText.includes(r), { timeout: 90000 }, prober);
+		await settled(learnId);
+		await t.shot("9-learn-session");
+		const learnRecord = chatOf(learnId), marker = learnRecord.messages[0];
+		t.ok(learnRecord.kind === undefined && learnRecord.topic === learn.topic && marker?.customType === "graph-context" && isDeepStrictEqual(marker.details.propositions.map((p) => p.id), ideasIn(learn.id)) && isDeepStrictEqual(marker.details.card, { label: nameOf(learn) }),
+			`a Learn session with the Subtopic's Ideas attached, named by "${nameOf(learn)}", and no card to go back to`);
+		const contextCard = await text(page, '[data-testid="graph-context-card"]');
+		t.ok(contextCard.includes("From your knowledge graph") && contextCard.includes(learn.label) && !(await page.$('[data-testid="back-to-card"]')) && (await noIdeaShown()), `the session shows the Subtopic, not its Ideas, and no Back to your card (${contextCard.replace(/\s+/g, " ")})`);
+
+		const avoid = [...touched, one.id, learn.id, ...pair.map((s) => s.id)];
+		const holding = firstIn("lbo", avoid), solid = firstIn("merger-model", avoid);
+		const cardOn = (idea) => bank.find((item) => item.ideas.includes(idea));
+		const row = (n, idea, day) => { const card = cardOn(idea); return `${JSON.stringify({ answer: { id: `chat_seeded_graph:${n}`, session: "chat_seeded_graph", card: card.id, ideas: [idea], topic: card.topic, day, result: "right", hints: 0 } })}\n`; };
+		const solidIdeas = ideasIn(solid.id);
+		fs.appendFileSync(recordFile, [row(0, ideasIn(holding.id)[0], localDay(-1)), ...solidIdeas.flatMap((idea, i) => [row(2 * i + 1, idea, localDay(-3)), row(2 * i + 2, idea, localDay(-2))])].join(""));
+		const taughtIdea = curriculum.ideas.find((idea) => idea.id === ideasIn(learn.id)[0]);
+		fs.appendFileSync(path.join(dataDir, "graph", "nodes.jsonl"), `${JSON.stringify({ id: taughtIdea.id, name: taughtIdea.name, statement: taughtIdea.statement, aliases: [], createdAt: new Date().toISOString(), provenance: [{ chatId: learnId, messageId: "" }] })}\n`);
+
+		await openGraph();
+		await W(500);
+		await t.shot("10-four-labels");
+		const lit = await states();
+		const expected = { [one.id]: ["Shaky", "0 right, 1 missed · today"], [learn.id]: ["Taught", "No cards answered yet"], [holding.id]: ["Holding", "1 right, 0 missed · yesterday"], [solid.id]: ["Solid", `${2 * solidIdeas.length} right, 0 missed · 2 days ago`] };
+		for (const [id, [label, history]] of Object.entries(expected)) {
+			const s = curriculum.subtopics.find((x) => x.id === id);
+			shown = await tap(s);
+			if (label === "Solid") await t.shot("11-detail-solid");
+			t.ok(lit[id] === label.toLowerCase() && isDeepStrictEqual(shown, { title: nameOf(s), label, history }), `${nameOf(s)} is ${label}: "${shown?.history}"`);
+		}
+		t.ok(Object.entries(lit).every(([id, state]) => (id in expected || touched.has(id) ? state !== "new" : state === "new")), `after the seeded record and the lesson, ${Object.values(lit).filter((s) => s !== "new").length} Subtopics are lit and the rest stay gray`);
+		const call = await page.evaluate(async () => (await (await fetch("/api/plugins/ib/call", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation: "graph-page" }) })).json()).result);
+		t.ok(call.topics.flatMap((topic) => topic.subtopics).every((s) => (s.state ?? "new") === lit[s.id]), "the page draws exactly what the graph-page call returns");
+
+		const clicks = [];
+		for (let i = 0; i < 7; i++) clicks.push(await openGraph({ settled: true }));
+		const reloads = [];
+		for (let i = 0; i < 3; i++) {
+			const started = Date.now();
+			await page.goto(base + "/plugins/ib/graph", { waitUntil: "domcontentloaded", timeout: 90000 });
+			await page.waitForSelector('[data-testid="graph-page"][data-ready="true"]', { timeout: 60000 });
+			reloads.push(Date.now() - started);
+		}
+		const calls = [];
+		for (let i = 0; i < 10; i++) calls.push(await page.evaluate(async () => { const started = performance.now(); await fetch("/api/plugins/ib/call", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation: "graph-page" }) }).then((r) => r.json()); return performance.now() - started; }));
+		const median = (ms) => [...ms].sort((a, b) => a - b)[Math.floor(ms.length / 2)];
+		const spread = (ms) => `median ${Math.round(median(ms))}, min ${Math.round(Math.min(...ms))}, max ${Math.round(Math.max(...ms))} ms`;
+		const own = clicks.map((c) => c.own);
+		t.ok(own.every(Number.isFinite) && median(own) < 500, `page load with the full curriculum: the page's own work, from its graph-page call to the drawn page, ${spread(own)} over ${own.length} loads (bound 500 ms). From the Home link on a settled Home: ${spread(clicks.map((c) => c.total))}, which adds next dev's route change. The call alone: ${spread(calls)} over ${calls.length} calls. A full reload under next dev: ${spread(reloads)} over ${reloads.length}`);
+		t.ok(ctx.consoleErrors.length === 0, `no page errors (${ctx.consoleErrors.join(" | ")})`);
+	},
 };
 
 async function cardDraftsSurviveLeave(ctx, t, steps) {
@@ -2592,7 +2794,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave", "practice-cards", "progress-line", "learn-this", "round-summary"];
+	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave", "practice-cards", "progress-line", "learn-this", "round-summary", "graph-page"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });

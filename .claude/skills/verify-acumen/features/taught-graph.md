@@ -1,6 +1,6 @@
 # Taught-only graph reads, on the delivered Curriculum Graph
 
-With `LH_CONTENT_DIR` set, server start writes every Curriculum Graph Idea from the content checkout into the student's Knowledge Graph, as a proposition whose only source is `src_curriculum` and whose ID is the Idea ID (`src/server/curriculum.ts`). The Prober and the Practitioner read the graph through `list_sessions` and `list_propositions`, and those tools list only taught propositions: ones a student's own session contributed to ([ADR 0002](../../../../docs/adr/0002-curriculum-graph-never-counts-as-taught.md)). The graph view on Home still shows every node, so in development it draws every Idea until D5 takes the canvas off Home.
+With `LH_CONTENT_DIR` set, server start writes every Curriculum Graph Idea from the content checkout into the student's Knowledge Graph, as a proposition whose only source is `src_curriculum` and whose ID is the Idea ID (`src/server/curriculum.ts`). The Prober and the Practitioner read the graph through `list_sessions` and `list_propositions`, and those tools list only taught propositions: ones a student's own session contributed to ([ADR 0002](../../../../docs/adr/0002-curriculum-graph-never-counts-as-taught.md)). `GET /api/graph` still lists every node. Home no longer draws them (D5): the knowledge graph page draws the curriculum by Subtopic, see [graph-page](./graph-page.md).
 
 ## Sub-features
 
@@ -19,10 +19,10 @@ Preconditions: an instance launched with the content seed and the taught-graph s
 ```bash
 LH_CONTENT_DIR="/path/to/content" .claude/skills/verify-acumen/scripts/launch.sh --port 3011 --seed content --script .claude/skills/verify-acumen/scripts/model-scripts/taught-graph.json
 node .claude/skills/verify-acumen/scripts/drive.mjs taught-graph --port 3011
-node .claude/skills/verify-acumen/scripts/drive.mjs graph --port 3011   # the graph view still renders with the curriculum delivered
+node .claude/skills/verify-acumen/scripts/drive.mjs graph --port 3011   # Home and the Chains table still work with the curriculum delivered
 ```
 
-Screenshots: `1-graph-with-curriculum.png` (the "IB curriculum" cluster on the canvas), `2-practice-after-map-reads.png`, `3-practice-after-lesson-reads.png`, `4-map-reads-expanded.png`.
+Screenshots: `1-home-with-curriculum.png`, `2-practice-after-map-reads.png`, `3-practice-after-lesson-reads.png`, `4-map-reads-expanded.png`.
 
 ## The content seed
 
