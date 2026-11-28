@@ -1917,6 +1917,7 @@ const features = {
 		const scriptFile = path.join(dataDir, "..", "script.json");
 		t.ok(fs.existsSync(scriptFile), "instance was launched with --script");
 		if (!fs.existsSync(scriptFile)) return;
+		if (fs.existsSync(path.join(dataDir, "..", "content", "bank", "accounting.jsonl"))) return cardDraftsSurviveLeave(ctx, t, JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps);
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
 		const pose = steps[0]?.content.find((b) => b.type === "toolCall" && b.name === "problem")?.arguments;
 		const recap = steps[1]?.content.find((b) => b.type === "toolCall" && b.name === "write_recap");
@@ -1986,6 +1987,91 @@ const features = {
 		t.ok(back === "", `coming back after submitting shows no draft (${JSON.stringify(back)})`);
 	},
 };
+
+// The card half of draft-survives-leave, on a --seed cards instance: the answer typed on a card,
+// the hints opened on its retry and the retry typed under them stay while the student is away.
+async function cardDraftsSurviveLeave(ctx, t, steps) {
+	const { page, base, dataDir } = ctx;
+	const [wrong, partly] = [0, 1].map((i) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === "grade_card")?.arguments);
+	t.ok(steps.length === 2 && wrong?.hints?.length === 3 && partly?.misconception, "script has the draft-survives-cards shape (a wrong grade with three hints, then a partly right one)");
+	if (!(wrong && partly)) return;
+	const [first] = PRACTICE_CARDS;
+	const box = () => page.evaluate(() => document.querySelector('[data-testid="card-answer"]')?.value ?? null);
+	const hints = () => page.evaluate(() => document.querySelectorAll('[data-testid="card-hint"]').length);
+	const phase = (want) => page.waitForFunction((w) => document.querySelector('[data-testid="practice-card"]')?.dataset.phase === w, { timeout: 60000 }, want);
+	const settled = async (id) => { for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(300); await W(400); };
+	const openRow = async (title) => {
+		const from = await page.evaluate(() => location.pathname);
+		await page.evaluate((s) => [...document.querySelectorAll('[data-testid="session-row"]')].find((row) => row.innerText.split("\n")[0] === s).click(), title);
+		await page.waitForFunction((p) => location.pathname.startsWith("/chat/chat_") && location.pathname !== p, { timeout: 90000 }, from);
+		await W(1500);
+	};
+	const typeInto = async (words) => {
+		await page.click('[data-testid="card-answer"]');
+		await page.keyboard.press("End");
+		await page.keyboard.type(words);
+		await W(300);
+	};
+
+	await ctx.goHome();
+	await page.click('[data-testid="topic-practice-accounting"]');
+	await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
+	const chatId = new URL(page.url()).pathname.split("/").pop();
+	await page.waitForSelector('[data-testid="practice-card"][data-phase="front"]', { timeout: 60000 });
+	const cardId = await page.evaluate(() => document.querySelector('[data-testid="practice-card"]').dataset.card);
+	await page.click('[data-testid="card-type"]');
+	await page.waitForSelector('[data-testid="card-answer"]');
+	const half = "half-typed: net income falls by";
+	await typeInto(half);
+	await t.shot("c1-card-half-typed");
+
+	await chord(page, "g");
+	await page.waitForFunction(() => location.pathname === "/", { timeout: 90000 });
+	await W(1500);
+	await openRow("Accounting");
+	await page.waitForSelector('[data-testid="practice-card"]', { timeout: 90000 });
+	await t.shot("c2-card-back-after-mod-g");
+	t.ok((await box()) === half, `Mod+G to Home and back through the sidebar keeps the card's answer box open with the half answer (${JSON.stringify(await box())})`);
+	await openRow("test session. ask a few questions");
+	t.ok(!(await text(page)).includes(half) && !(await page.$('[data-testid="practice-card"]')), "another session does not show the card or its answer");
+	await openRow("Accounting");
+	await page.waitForSelector('[data-testid="practice-card"]', { timeout: 90000 });
+	t.ok((await box()) === half, `another session and back keeps the half answer (${JSON.stringify(await box())})`);
+
+	await typeInto(" $10");
+	await page.click('[data-testid="card-submit"]');
+	await phase("retry");
+	await settled(chatId);
+	await page.click('[data-testid="card-another-hint"]');
+	if (await page.$('[data-testid="card-type"]')) await page.click('[data-testid="card-type"]');
+	await page.waitForSelector('[data-testid="card-answer"]');
+	const retry = "half-typed retry: it falls by $7.50 after the";
+	await typeInto(retry);
+	t.ok((await hints()) === 2, `the retry shows two hints once Another hint is pressed (${await hints()})`);
+	await t.shot("c3-retry-two-hints-half-typed");
+	await chord(page, "g");
+	await page.waitForFunction(() => location.pathname === "/", { timeout: 90000 });
+	await W(1500);
+	await openRow("Accounting");
+	await page.waitForSelector('[data-testid="practice-card"][data-phase="retry"]', { timeout: 90000 });
+	await t.shot("c4-retry-back-after-mod-g");
+	t.ok((await hints()) === 2 && (await box()) === retry, `Mod+G and back keeps both hints open and the half-typed retry (${await hints()} hints, ${JSON.stringify(await box())})`);
+
+	await typeInto(" tax saving");
+	await page.click('[data-testid="card-submit"]');
+	await phase("wrong-again");
+	await settled(chatId);
+	const submissions = (await api(base, `/api/chats/${chatId}`)).messages.filter((m) => m.customType === "plugin-problem-submission").map((m) => m.details.submission);
+	t.ok(JSON.stringify(submissions) === JSON.stringify([{ answer: `${half} $10`, hints: 0 }, { answer: `${retry} tax saving`, hints: 2 }]), `the chat file holds both answers, the retry with the two hints opened (${JSON.stringify(submissions)})`);
+	await openRow("test session. ask a few questions");
+	await openRow("Accounting");
+	await page.waitForSelector('[data-testid="practice-card"][data-phase="wrong-again"]', { timeout: 90000 });
+	const shown = await page.evaluate(() => document.querySelector('[data-testid="practice-card"]').dataset.card);
+	await t.shot("c5-back-after-the-last-try");
+	t.ok(shown === cardId && (await box()) === null && (await text(page)).includes(first.modelAnswer), "coming back after the last try shows the same card with its model answer and no answer box");
+	const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
+	t.ok(fs.readFileSync(recordFile, "utf8").includes(`"hints":2`), "the card's row in the Practice Record counts the two hints");
+}
 
 async function main() {
 	const argv = process.argv.slice(2);

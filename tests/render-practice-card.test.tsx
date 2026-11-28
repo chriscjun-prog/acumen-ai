@@ -11,6 +11,7 @@ import { describe, it } from "node:test";
 import { renderWithInteractionLayers as renderToStaticMarkup } from "./interaction-layer-render.tsx";
 import { PracticeCardScreen } from "../components/practice-card.tsx";
 import type { Dictation } from "../components/dictation.tsx";
+import { newCardDraft } from "../components/session-core.ts";
 import type { PracticeCardPhase, PracticeCardView } from "../src/core/native-messages.ts";
 
 const dictation = { phase: "idle", active: false, error: null, blocked: false, toggle() {}, cancel() {}, stop() {}, finish: async () => {} } as unknown as Dictation;
@@ -25,7 +26,7 @@ const card = (phase: PracticeCardPhase, answers: string[] = []): PracticeCardVie
 	phase, flips: [], answers,
 });
 const render = (view: PracticeCardView | null, more: { ended?: boolean } = {}) => renderToStaticMarkup(
-	<PracticeCardScreen card={view} busy={false} ended={more.ended ?? false} available dictation={dictation} send={async () => true} move={async () => null} />,
+	<PracticeCardScreen card={view} draft={view && newCardDraft()} busy={false} ended={more.ended ?? false} available dictation={dictation} send={async () => true} move={async () => null} />,
 );
 const has = (html: string, testid: string) => html.includes(`data-testid="${testid}"`);
 
