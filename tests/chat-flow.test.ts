@@ -275,6 +275,26 @@ after(() => {
 });
 
 describe("teacher chat flow (scripted model)", () => {
+	it("runs a continue only when the record owes one, so a second tab's late continue starts no turn", async () => {
+		const { engine } = scriptedTeacher(defaultLesson);
+		const chat = createConfiguredChat("Test: owed continue");
+		createdChats.push(chat.id);
+		await drainTurn(post(chat.id, { type: "text", text: "quiz me" }), agentFactory(engine));
+		chatStore.saveMessages(chat.id, [...chatStore.getChat(chat.id)!.messages, newAnswerResult("call-1", "quiz", gradedAnswer(QUIZ_INPUT, ["Mercury"]))]);
+		let builds = 0;
+		const factory: Parameters<typeof handleChatRequest>[1] = opts => { builds++; return agentFactory(engine)!(opts); };
+		await drainTurn(post(chat.id, { type: "continue" }), factory);
+		assert.equal(builds, 1, "the saved answer owed its reaction");
+		const reacted = chatStore.getChat(chat.id)!.messages;
+		assert.equal(needsContinuation(reacted), false);
+		const late = await handleChatRequest(post(chat.id, { type: "continue" }), factory);
+		assert.equal(late.status, 200);
+		assert.deepEqual(eventsOf(await late.text()).map(e => e.type), ["turn-settled"]);
+		assert.equal(builds, 1, "nothing is owed, so no turn runs");
+		assert.equal(isTurnRunning(chat.id), false);
+		assert.deepEqual(chatStore.getChat(chat.id)!.messages, reacted);
+	});
+
 	it("quiz tool call persists as a pending part; the answer continues the lesson", async () => {
 		const { engine, calls } = scriptedTeacher(defaultLesson);
 		const chat = createConfiguredChat("Test: solar system");
