@@ -12,7 +12,7 @@ const { POST: end } = await import("../app/api/chats/[id]/end/route.ts");
 const { POST: create } = await import("../app/api/chats/route.ts");
 const { requirePluginProblemTarget } = await import("../src/server/plugin-problems.ts");
 const { chatStore } = await import("../src/store/chats.ts");
-const { moveCard, startCardSession, CardMoveError } = await import("../src/server/practice-cards.ts");
+const { moveCard, openCardSession, startCardSession, CardMoveError } = await import("../src/server/practice-cards.ts");
 const { activeProblemOf, isCardSession, needsContinuation, newMessageId, practiceCardOf, toLlmMessages, asAgentMessages } = await import("../src/core/native-messages.ts");
 const { preparePluginProblemType } = await import("../src/core/plugin-problems.ts");
 type LhMessage = import("../src/core/native-messages.ts").LhMessage;
@@ -208,13 +208,18 @@ describe("Practice on a Topic card", () => {
 		return ((await res.json()) as { id: string }).id;
 	};
 
-	it("reopens the Topic's open card session, and starts a new one once Done for now ended it", async () => {
+	it("reopens the Topic's open card session, and starts a new one once Done for now ended it", () => {
 		const f = fixture();
 		startCardSession(f.host, f.chat.id);
-		assert.equal(await practice("accounting"), f.chat.id, "the open session continues on its card");
-		assert.notEqual(await practice("dcf"), f.chat.id, "another Topic has its own session");
+		assert.equal(openCardSession(f.host, "accounting" as never)?.id, f.chat.id, "the open session continues on its card");
+		assert.equal(openCardSession(f.host, "dcf" as never), undefined, "another Topic has its own session");
+		assert.equal(openCardSession({ ...f.host, resolveDeck: () => ({ status: "unavailable" }) } as CardHost, "accounting" as never), undefined, "with the deck off, Practice starts a session that works without it");
 		chatStore.endChat(f.chat.id);
-		assert.notEqual(await practice("accounting"), f.chat.id, "an ended session is never reopened");
+		assert.equal(openCardSession(f.host, "accounting" as never), undefined, "an ended session is never reopened");
+	});
+
+	it("starts a new session when no card session is open", async () => {
+		assert.ok(await practice("accounting"));
 	});
 
 	it("lists an open card session with its deck's progress", () => {

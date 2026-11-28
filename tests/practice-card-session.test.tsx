@@ -16,6 +16,7 @@ const { chatStore } = await import("../src/store/chats.ts");
 const { moveCard, startCardSession } = await import("../src/server/practice-cards.ts");
 const { newMessageId, practiceCardOf } = await import("../src/core/native-messages.ts");
 const { preparePluginProblemType } = await import("../src/core/plugin-problems.ts");
+const { SessionModel } = await import("../components/session-core.ts");
 type LhMessage = import("../src/core/native-messages.ts").LhMessage;
 type CardHost = import("../src/server/practice-cards.ts").CardHost;
 type PracticeCardFlip = import("../src/core/practice-cards.ts").PracticeCardFlip;
@@ -228,5 +229,39 @@ describe("a card session on screen", () => {
 		} finally {
 			await s.fixture.close();
 		}
+	});
+});
+
+describe("a card move in the session model", () => {
+	const statement = (model: InstanceType<typeof SessionModel>) => practiceCardOf(model.getState().nativeMessages)?.snapshot.input.statement;
+	const onScreen = (chatId: string) => practiceCardOf(record(chatId))!.snapshot.problemId;
+	const saved = (chatId: string) => Response.json({ id: chatId, kind: "practice", messages: record(chatId), turnInFlight: false });
+
+	it("keeps a newer record read while its move was in flight", async () => {
+		const { host, chatId } = cardSession();
+		const first = onScreen(chatId);
+		let answerMove: (response: Response) => void = () => {};
+		const model = new SessionModel({ chatId, initialMessages: record(chatId), fetch: async input => String(input).endsWith("/card")
+			? new Promise<Response>(resolve => { answerMove = resolve; })
+			: saved(chatId) });
+		const moved = moveCard(host, chatId, "skip", first).messages;
+		const pending = model.moveCard("skip", first);
+		moveCard(host, chatId, "skip", onScreen(chatId));
+		await model.readRecord();
+		assert.equal(statement(model), "Question acc-3?", "another tab's later skip is read");
+		answerMove(Response.json({ messages: moved }));
+		assert.equal(await pending, null);
+		assert.equal(statement(model), "Question acc-3?", "the late answer to this move does not bring back the card it left");
+	});
+
+	it("reads the saved record after the server refuses a move", async () => {
+		const { host, chatId } = cardSession();
+		const stale = onScreen(chatId);
+		const model = new SessionModel({ chatId, initialMessages: record(chatId), fetch: async input => String(input).endsWith("/card")
+			? Response.json({ error: "This card has already moved on. Sync the saved session." }, { status: 409 })
+			: saved(chatId) });
+		moveCard(host, chatId, "skip", stale);
+		assert.match((await model.moveCard("skip", stale)) ?? "", /already moved on/);
+		assert.equal(statement(model), "Question acc-2?", "the card the other tab moved to shows");
 	});
 });
