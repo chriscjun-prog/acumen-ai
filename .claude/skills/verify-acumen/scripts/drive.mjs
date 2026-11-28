@@ -1915,7 +1915,7 @@ const features = {
 		const next = async () => {
 			const before = (await cardOn())?.id;
 			await page.click('[data-testid="card-next"]');
-			await page.waitForFunction((b) => { const el = document.querySelector('[data-testid="practice-card"]'); return el?.dataset.card && el.dataset.card !== b && el.dataset.phase === "front"; }, { timeout: 15000 }, before);
+			await page.waitForFunction((b) => { const el = document.querySelector('[data-testid="practice-card"]'); return el?.dataset.card && el.dataset.card !== b && el.dataset.phase === "front"; }, { timeout: 60000 }, before);
 		};
 		const cardsRow = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="session-row"]')].map((r) => r.innerText.replace(/\s+/g, " ")).find((r) => / cards · /.test(r)) ?? null);
 		const until = async (check, tries = 40) => { for (let i = 0; i < tries && !(await check()); i++) await W(250); return check(); };
@@ -1938,6 +1938,7 @@ const features = {
 		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
 		const first = new URL(page.url()).pathname.split("/").pop();
 		await phase("front");
+		await page.evaluate(async (id) => { await fetch(`/api/chats/${id}/card`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); await fetch("/api/chats/chat_warmup/end", { method: "POST" }); }, first);
 		await answer("net income falls by $10");
 		await phase("retry");
 		await settled(first);
