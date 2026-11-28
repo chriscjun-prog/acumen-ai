@@ -319,7 +319,6 @@ export interface GraphContextPick {
 	statement: string;
 }
 
-/** A Learn session opened by Learn this: the Practice session to go back to, and what the learner sees for the card's propositions. */
 export interface GraphContextCardReturn {
 	session: string;
 	label: string;
@@ -490,7 +489,6 @@ export type PracticeCardPhase =
 	| { readonly kind: "right"; readonly flip: Extract<PracticeCardFlip, { state: "right" }> }
 	| { readonly kind: "wrong-again"; readonly flip: Extract<PracticeCardFlip, { state: "wrong-again" }> };
 
-/** One message of the chat on a flipped card: the learner's, or the tutor's reply. */
 export interface PracticeCardChatLine {
 	readonly id: string;
 	readonly from: "learner" | "tutor";
@@ -546,7 +544,6 @@ export function practiceCardOf(messages: readonly LhMessage[]): PracticeCardView
 	return { occurrence, snapshot: active.pluginProblem, face, phase, flips, answers, chat };
 }
 
-/** Learn this on a Practice session's active card: what the Learn session attaches, and the session to come back to. */
 export interface LearnThisDraft extends PracticeCardLearn {
 	readonly session: string;
 }
@@ -557,7 +554,6 @@ export function learnThisDraft(record: { readonly id: string; readonly kind?: st
 	return learn && { ...learn, session: record.id };
 }
 
-/** The Practice session a Learn session was opened from by Learn this, or null. */
 export function cardReturnOf(messages: readonly LhMessage[]): string | null {
 	const marker = messages[0];
 	if (marker?.role !== "custom" || marker.customType !== "graph-context") return null;

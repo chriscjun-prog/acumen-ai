@@ -13,7 +13,6 @@ import { cn } from "@/lib/utils";
 
 export interface PracticeCardScreenProps {
 	card: PracticeCardView | null;
-	/** The card's unsent work, which the session keeps while the learner is away. */
 	draft: CardDraft | null;
 	busy: boolean;
 	ended: boolean;
@@ -22,7 +21,6 @@ export interface PracticeCardScreenProps {
 	sendError?: string;
 	send(input: ChatInput, onAccepted?: () => void): Promise<boolean>;
 	move(move: "next" | "skip", problemId: string): Promise<string | null>;
-	/** Opens Learn on what the card tests. */
 	learnThis(): void;
 }
 
@@ -69,7 +67,9 @@ export function PracticeCardScreen({ card, draft, busy, ended, available, dictat
 	const retry = card?.phase.kind === "retry" ? card.phase.flip : phase === "grading" && lastFlip?.state === "retry" ? lastFlip : null;
 	const hints = retry?.hints ?? [];
 	const flipped = !!lastFlip;
-	const replying = chatting || (busy && card?.chat.at(-1)?.from === "learner");
+	const unanswered = card?.chat.at(-1)?.from === "learner";
+	const replying = chatting || (busy && unanswered);
+	const replyFailed = !busy && !chatting && unanswered && !!sendError;
 	const shownError = error ?? (refused ? sendError : undefined);
 
 	const controls = useCallback((): readonly HTMLElement[] => [
@@ -87,20 +87,20 @@ export function PracticeCardScreen({ card, draft, busy, ended, available, dictat
 		setError(null);
 		setRefused(false);
 		await finishDictation();
+		const sent = shared.answer;
 		const accepted = await send({
 			type: "plugin-problem-submission", problemId: card.snapshot.problemId, occurrence: card.occurrence,
-			submission: { answer: shared.answer.trim(), hints: retry ? shared.hints : 0 }, thinking: "",
-		}, () => edit({ answer: "" }, shared));
+			submission: { answer: sent.trim(), hints: retry ? shared.hints : 0 }, thinking: "",
+		}, () => { if (shared.answer === sent) edit({ answer: "" }, shared); });
 		if (!accepted) { setSubmitting(false); setRefused(true); }
 	};
-	const sendChat = async () => {
-		const shared = draftRef.current;
-		const text = shared?.chat.trim();
-		if (!card || !text || busy || chatting || ended || !available) return;
+	const sendChat = async (input?: ChatInput) => {
+		const shared = draftRef.current, sent = shared?.chat ?? "";
+		if (!card || !shared || (!input && !sent.trim()) || busy || chatting || moving || ended || !available) return;
 		setChatting(true);
 		setError(null);
 		setRefused(false);
-		const accepted = await send({ type: "text", text }, () => edit({ chat: "" }, shared));
+		const accepted = await send(input ?? { type: "text", text: sent.trim() }, () => { if (!input && shared.chat === sent) edit({ chat: "" }, shared); });
 		setChatting(false);
 		if (!accepted) setRefused(true);
 	};
@@ -267,6 +267,12 @@ export function PracticeCardScreen({ card, draft, busy, ended, available, dictat
 						</p>
 					))}
 					{replying && <div className={LABEL}><Shimmer duration={1}>The tutor is replying…</Shimmer></div>}
+				{replyFailed && !ended && (
+					<div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+						<span>The tutor did not reply. {sendError}</span>
+						<Button type="button" variant="outline" size="sm" data-testid="card-chat-retry" disabled={!available} onClick={() => void sendChat({ type: "retry" })}>Try again</Button>
+					</div>
+				)}
 					{!ended && (
 						<div className="flex items-end gap-1 rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50">
 							<textarea
@@ -279,7 +285,7 @@ export function PracticeCardScreen({ card, draft, busy, ended, available, dictat
 								placeholder="Ask the tutor about this card"
 								className="lh-input field-sizing-content max-h-40 min-h-10 flex-1 resize-none bg-transparent px-3 py-2.5 text-sm outline-none placeholder:text-muted-foreground"
 							/>
-							<Button type="button" variant="ghost" size="sm" data-testid="card-chat-send" disabled={!chatText.trim() || busy || chatting || !available} onClick={() => void sendChat()} className="m-1">
+							<Button type="button" variant="ghost" size="sm" data-testid="card-chat-send" disabled={!chatText.trim() || busy || chatting || moving || !available} onClick={() => void sendChat()} className="m-1">
 								Send
 							</Button>
 						</div>

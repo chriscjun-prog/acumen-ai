@@ -240,7 +240,7 @@ posed only by code and is never offered to the model. One deck per host.
   tutor's text replies to them.
 - **Learn this.** A face's optional `learn` (`PracticeCardLearn`: a Topic, proposition
   IDs and the label the learner sees for them) puts **Learn this** on the flipped
-  card. It opens `/chat/new?card=<session>`, the Learn draft in that Topic with those
+  card. It opens `/chat/new?cardSession=<session>`, the Learn draft in that Topic with those
   propositions attached and named by the label. The Learn session it starts carries
   `card: { session, label }` on its graph-context marker, and its header shows **Back
   to your card**, which reopens the Practice session on its active card.

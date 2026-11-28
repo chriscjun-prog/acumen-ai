@@ -14,23 +14,20 @@ export const dynamic = "force-dynamic";
  * The draft's model control binds the STRONG SLOT (the new-session
  * default); the session the first send creates is stamped from it
  * server-side (per-session models, owner 2026-09-28).
- *
- * `card=<Practice session>` is Learn this: the draft opens in that card's
- * Topic with its propositions attached, named by the card's label.
  */
 export default async function NewSessionPage({
 	searchParams,
 }: {
-	searchParams: Promise<{ mode?: string; topic?: string; draft?: string; attach?: string | string[]; card?: string }>;
+	searchParams: Promise<{ mode?: string; topic?: string; draft?: string; attach?: string | string[]; cardSession?: string }>;
 }) {
-	const { mode, topic, draft, attach, card } = await searchParams;
-	const fromCard = typeof card === "string" ? learnThisDraft(getChat(card)) : undefined;
+	const { mode, topic, draft, attach, cardSession } = await searchParams;
+	const fromCard = typeof cardSession === "string" ? learnThisDraft(getChat(cardSession)) : undefined;
 	const practice = mode === "practice" && !fromCard;
 	const found = findTopic(fromCard ? fromCard.topic : topic);
 	const attached = propositionPicks(fromCard ? fromCard.propositions : [attach ?? []].flat());
 	return (
 		<NewSession
-			key={JSON.stringify([mode, topic, draft, attach, card])}
+			key={JSON.stringify([mode, topic, draft, attach, cardSession])}
 			initialConfigured={slotsConfigured(readSettingsRecord()?.models)}
 			mode={practice ? "practice" : "teach"}
 			topic={found}

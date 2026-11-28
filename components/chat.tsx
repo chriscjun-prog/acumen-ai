@@ -1817,7 +1817,7 @@ export function Chat({
 						sendError={error && !parseModelsRefusal(error.message) && !parseProviderKeyRefusal(error.message) ? error.message : undefined}
 						send={send}
 						move={moveCard}
-						learnThis={() => router.push(`/chat/new?card=${encodeURIComponent(chatId)}`)}
+						learnThis={() => router.push(`/chat/new?cardSession=${encodeURIComponent(chatId)}`)}
 					/>
 				) : (
 				<Conversation className="h-full min-w-0 flex-1" initial="instant" contextRef={scrollContextRef}>

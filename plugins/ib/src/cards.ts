@@ -132,7 +132,6 @@ export const rowId = (session: string, problemId: string) => `${session}:${probl
 
 const LIST = new Intl.ListFormat("en", { type: "conjunction" });
 
-/** Learn this on a card: its Topic and its Curriculum Graph Ideas, named by their Subtopics, such as "Accounting · Working capital". */
 export function learnOnCard(card: Pick<DeckCard, "topic" | "ideas">, curriculum: Pick<Curriculum, "ideas" | "subtopics">): PracticeCardLearn | undefined {
 	const ideas = new Map(curriculum.ideas.map(idea => [idea.id as string, idea]));
 	const propositions = card.ideas.filter(id => ideas.has(id));

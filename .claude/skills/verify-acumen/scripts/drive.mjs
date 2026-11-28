@@ -2076,7 +2076,7 @@ const features = {
 		const draftUrl = new URL(page.url());
 		const draftText = await text(page);
 		await t.shot("5-learn-this-draft");
-		t.ok(draftUrl.searchParams.get("card") === practiceId && [...draftUrl.searchParams.keys()].join() === "card", `Learn this opens /chat/new?card=<the Practice session> (${draftUrl.pathname}${draftUrl.search})`);
+		t.ok(draftUrl.searchParams.get("cardSession") === practiceId && [...draftUrl.searchParams.keys()].join() === "cardSession", `Learn this opens /chat/new?cardSession=<the Practice session> (${draftUrl.pathname}${draftUrl.search})`);
 		t.ok(draftText.includes("Learn Accounting") && draftText.includes(`press Enter to start on ${label}`), `the draft names the card's Subtopic: "${label}"`);
 		t.ok((await noIdeaOnPage()) && !(await page.$('[data-testid="practice-props-chip"]')), "the draft shows no Idea name or ID and no Pick nodes chip");
 		t.ok((await chatsOf(base)).length === before, "no session exists until the goal is sent");
@@ -2116,8 +2116,6 @@ const features = {
 	},
 };
 
-// The card half of draft-survives-leave, on a --seed cards instance: the answer typed on a card,
-// the hints opened on its retry and the retry typed under them stay while the student is away.
 async function cardDraftsSurviveLeave(ctx, t, steps) {
 	const { page, base, dataDir } = ctx;
 	const [wrong, partly] = [0, 1].map((i) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === "grade_card")?.arguments);

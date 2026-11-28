@@ -17,6 +17,7 @@ after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
 const { POST } = await import("../app/api/chats/route.ts");
 const { chatStore } = await import("../src/store/chats.ts");
+const { graphStore } = await import("../src/store/graph.ts");
 const { cardPosePair, cardReturnOf, learnThisDraft, newCardSessionMessage, practiceCardOf } = await import("../src/core/native-messages.ts");
 const { newPluginProblemSnapshot, preparePluginProblemType, validatePluginProblemInput } = await import("../src/core/plugin-problems.ts");
 const { readPracticeCardFace } = await import("../src/core/practice-cards.ts");
@@ -26,6 +27,7 @@ type PracticeCardFace = import("../src/core/practice-cards.ts").PracticeCardFace
 type PluginProblemInput = import("../src/core/plugin-problems.ts").PluginProblemInput;
 
 const learn = { topic: "accounting", propositions: ["wc-cash-direction", "da-tax-shield"], label: "Accounting · Working capital" };
+for (const id of learn.propositions) graphStore.appendNode({ id, name: `Name of ${id}`, statement: `Statement of ${id}.`, aliases: [], createdAt: "2026-11-01T00:00:00.000Z", provenance: [{ chatId: "src_curriculum", messageId: "" }] });
 const face: PracticeCardFace = { tags: ["Easy", "From the bank · Accounting"], progress: { done: 0, total: 3 }, learn };
 const definition = preparePluginProblemType({
 	id: "card", label: "Card", contractVersion: 1, tool: { toolName: "pose_card", description: "Posed only by code." },
@@ -92,16 +94,16 @@ describe("a card's Learn this", () => {
 		assert.equal(learnThisDraft(undefined), undefined);
 	});
 
-	it("starts a Learn session in the card's Topic that knows which Practice session to go back to", async () => {
+	it("starts a Learn session in the card's Topic, with the card's Ideas, that knows which Practice session to go back to", async () => {
 		const practice = cardSession();
-		const { status, body } = await create({ title: "Accounting · Working capital", topic: "accounting", graphContext: { propositions: learn.propositions.map(pick) }, card: practice.id });
+		const { status, body } = await create({ title: "Accounting · Working capital", topic: "dcf", graphContext: { propositions: [pick("a-pick-from-another-card")] }, cardSession: practice.id });
 		assert.equal(status, 200);
 		const created = chatStore.getChat(body.id!)!;
 		assert.equal(created.kind, undefined, "a Learn session");
 		assert.equal(created.topic, "accounting");
 		const marker = created.messages[0]!;
 		assert.ok(marker.role === "custom" && marker.customType === "graph-context");
-		assert.deepEqual((marker.details as { propositions: { id: string }[] }).propositions.map(p => p.id), learn.propositions, "the card's Ideas are attached in order");
+		assert.deepEqual((marker.details as { propositions: { id: string }[] }).propositions.map(p => p.id), learn.propositions, "the card's Ideas are attached in order, whatever the draft sent");
 		assert.deepEqual((marker.details as { card?: unknown }).card, { session: practice.id, label: learn.label });
 		assert.equal(cardReturnOf(created.messages), practice.id);
 	});
@@ -114,13 +116,16 @@ describe("a card's Learn this", () => {
 
 	it("refuses a card that is not open, and Learn this into Practice", async () => {
 		const before = chatStore.listChats().length;
-		for (const card of ["chat_gone", 7, chatStore.createChat("Plain Practice", "practice").id]) {
-			const { status, body } = await create({ title: "Working capital", topic: "accounting", graphContext: { propositions: [pick("wc-cash-direction")] }, card });
-			assert.equal(status, 400, String(card));
+		for (const stale of ["chat_gone", 7, chatStore.createChat("Plain Practice", "practice").id]) {
+			const { status, body } = await create({ title: "Working capital", topic: "accounting", graphContext: { propositions: [pick("wc-cash-direction")] }, cardSession: stale });
+			assert.equal(status, 400, String(stale));
 			assert.match(body.error!, /no longer open/);
 		}
-		assert.equal((await create({ title: "x", kind: "practice", card: cardSession().id })).status, 400, "Learn this opens Learn, never Practice");
-		assert.equal(chatStore.listChats().length, before + 2, "no Learn session was created, only the two Practice sessions the test made");
+		assert.equal((await create({ title: "x", kind: "practice", cardSession: cardSession().id })).status, 400, "Learn this opens Learn, never Practice");
+		const unknown = await create({ title: "x", topic: "accounting", cardSession: cardSession({ ...face, learn: { ...learn, propositions: ["not-in-the-graph"] } }).id });
+		assert.equal(unknown.status, 400, "a card whose Ideas are not in the graph has nothing to attach");
+		assert.match(unknown.body.error!, /not in your knowledge graph/);
+		assert.equal(chatStore.listChats().length, before + 3, "no Learn session was created, only the three Practice sessions the test made");
 	});
 });
 

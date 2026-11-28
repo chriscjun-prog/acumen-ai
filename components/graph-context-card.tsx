@@ -18,7 +18,6 @@ import { cn } from "@/lib/utils";
 export interface GraphContextData {
 	propositions: { id: string; name: string; statement: string }[];
 	chains: string[];
-	/** Set when Learn this opened the session from a card. The learner sees only its label. */
 	card?: { session: string; label: string };
 }
 

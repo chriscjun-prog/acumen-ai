@@ -274,7 +274,7 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 		const picks = [{ id: "n_1", name: "Tax shield", statement: "Depreciation lowers taxes." }];
 		const fromCard = { session: "chat_practice", label: "Accounting · Taxes" };
 		await startDraftSession("", f, undefined, picks, undefined, undefined, accounting, fromCard);
-		assert.deepEqual(calls.map((c) => c.body), [{ title: "Accounting · Taxes", graphContext: { propositions: picks }, topic: "accounting", card: "chat_practice" }]);
+		assert.deepEqual(calls.map((c) => c.body), [{ title: "Accounting · Taxes", graphContext: { propositions: picks }, topic: "accounting", cardSession: "chat_practice" }]);
 		const html = renderToStaticMarkup(<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} topic={accounting} picks={picks} fromCard={fromCard} />);
 		assert.match(html, /Learn Accounting/);
 		assert.ok(html.includes("Type a goal, or press Enter to start on Accounting · Taxes."));

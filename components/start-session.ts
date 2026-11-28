@@ -8,8 +8,7 @@ interface SessionCreation {
 	deck?: true;
 	topic?: TopicId;
 	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[] };
-	/** The Practice session whose card Learn this was pressed on. */
-	card?: string;
+	cardSession?: string;
 }
 
 /** Per source-composer instance. Retain a successful creation if storage

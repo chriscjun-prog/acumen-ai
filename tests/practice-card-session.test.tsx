@@ -73,7 +73,7 @@ async function mountCards({ build, holdReads = false, pageRead = false }: { buil
 	build?.(chatId);
 	const reads: string[] = [], pushed: string[] = [], chatPosts: Array<{ input?: { type?: string; text?: string; submission?: { hints?: number } } }> = [];
 	let hold = holdReads;
-	let reply = () => Response.json({ accepted: true });
+	let reply: () => Response | Promise<Response> = () => Response.json({ accepted: true });
 	const availability = () => {
 		const card = practiceCardOf(record(chatId));
 		return card ? { problemId: card.snapshot.problemId, status: "available" as const } : undefined;
@@ -117,9 +117,10 @@ async function mountCards({ build, holdReads = false, pageRead = false }: { buil
 	const wait = async (done: () => boolean) => { for (let i = 0; i < 50 && !done(); i++) await settle(); };
 	const shown = () => q("practice-card")?.dataset.card;
 	const enabled = (testid: string) => !!q<HTMLButtonElement>(testid) && !q<HTMLButtonElement>(testid)!.disabled;
-	const type = async (text: string) => {
-		const field = q<HTMLTextAreaElement>("card-answer")!;
+	const type = async (text: string, testid = "card-answer") => {
+		const field = q<HTMLTextAreaElement>(testid)!;
 		await act(async () => {
+			field.dispatchEvent(new window.Event("focusin", { bubbles: true }));
 			Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, text);
 			field.dispatchEvent(new window.Event("input", { bubbles: true }));
 			field.dispatchEvent(new window.Event("keyup", { bubbles: true }));
@@ -129,7 +130,7 @@ async function mountCards({ build, holdReads = false, pageRead = false }: { buil
 	return {
 		fixture, q, settle, wait, shown, enabled, type, key, reads, chatPosts, pushed, chatId,
 		holdReads(value: boolean) { hold = value; },
-		replyWith(next: () => Response) { reply = next; },
+		replyWith(next: () => Response | Promise<Response>) { reply = next; },
 	};
 }
 
@@ -228,13 +229,7 @@ describe("a card session on screen", () => {
 						usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "stop", timestamp: Date.now() } as LhMessage]);
 				return Response.json({ accepted: true });
 			});
-			const box = s.q<HTMLTextAreaElement>("card-chat-input")!;
-			await act(async () => {
-				box.dispatchEvent(new window.Event("focusin", { bubbles: true }));
-				Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), "value")!.set!.call(box, "Why does tax fall?");
-				box.dispatchEvent(new window.Event("input", { bubbles: true }));
-				box.dispatchEvent(new window.Event("keyup", { bubbles: true }));
-			});
+			await s.type("Why does tax fall?", "card-chat-input");
 			await s.wait(() => s.enabled("card-chat-send"));
 			await s.fixture.click(s.q("card-chat-send")!);
 			await s.wait(() => s.fixture.document.querySelectorAll('[data-testid="card-chat-line"]').length === 2);
@@ -249,12 +244,49 @@ describe("a card session on screen", () => {
 		}
 	});
 
+	it("keeps a follow-up typed while the chat message waits for its acknowledgment", async () => {
+		const s = await mountCards({ build: chatId => answer(chatId, "-10", 0, retry) });
+		try {
+			await s.wait(() => s.enabled("card-skip"));
+			let acknowledge = () => {};
+			s.replyWith(() => new Promise<Response>(resolve => { acknowledge = () => resolve(Response.json({ accepted: true })); }));
+			await s.type("Why does tax fall?", "card-chat-input");
+			await s.wait(() => s.enabled("card-chat-send"));
+			await s.fixture.click(s.q("card-chat-send")!);
+			await s.wait(() => s.chatPosts.length === 1);
+			await s.type("And what about the deferred tax?", "card-chat-input");
+			await act(async () => { acknowledge(); });
+			await s.settle();
+			assert.equal(s.q<HTMLTextAreaElement>("card-chat-input")?.value, "And what about the deferred tax?", "the acknowledgment clears only what was sent");
+		} finally {
+			await s.fixture.close();
+		}
+	});
+
+	it("shows a reply that failed on the card, and Try again retries without sending the message twice", async () => {
+		const failed = { id: newMessageId(), role: "assistant", content: [], api: "faux", provider: "test", model: "m", errorMessage: "The provider is overloaded.",
+			usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "error", timestamp: Date.now() } as LhMessage;
+		const s = await mountCards({ build: chatId => {
+			answer(chatId, "-10", 0, retry);
+			chatStore.saveMessages(chatId, [...record(chatId), { id: newMessageId(), role: "user", content: "Why does tax fall?", timestamp: Date.now() }, failed]);
+		} });
+		try {
+			await s.wait(() => s.enabled("card-chat-retry"));
+			assert.ok(s.q("card-chat")!.textContent!.includes("The tutor did not reply. The provider is overloaded."));
+			await s.fixture.click(s.q("card-chat-retry")!);
+			await s.wait(() => s.chatPosts.length > 0);
+			assert.deepEqual(s.chatPosts.map(post => post.input), [{ type: "retry" }]);
+		} finally {
+			await s.fixture.close();
+		}
+	});
+
 	it("Learn this on a flipped card opens the Learn draft for this session's card", async () => {
 		const s = await mountCards({ build: chatId => answer(chatId, "-10", 0, retry) });
 		try {
 			await s.wait(() => !!s.q("card-learn-this"));
 			await s.fixture.click(s.q("card-learn-this")!);
-			assert.deepEqual(s.pushed, [`/chat/new?card=${s.chatId}`]);
+			assert.deepEqual(s.pushed, [`/chat/new?cardSession=${s.chatId}`]);
 		} finally {
 			await s.fixture.close();
 		}

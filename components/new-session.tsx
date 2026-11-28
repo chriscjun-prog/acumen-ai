@@ -21,7 +21,6 @@ import { SessionStarter } from "@/components/start-session";
 import { taughtInTopic, type ChatSettings, type GraphSnapshot, type Topic } from "@/src/core";
 
 export type DraftPick = { id: string; name: string; statement: string };
-/** A Learn draft that Learn this opened: the Practice session it came from, and the name the learner sees for its attachments. */
 export type DraftFromCard = { session: string; label: string };
 
 /**
@@ -62,7 +61,7 @@ export async function startDraftSession(
 			...(mode === "practice" ? { kind: "practice" as const } : {}),
 			...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}),
 			...(topic ? { topic: topic.id } : {}),
-			...(fromCard ? { card: fromCard.session } : {}),
+			...(fromCard ? { cardSession: fromCard.session } : {}),
 		},
 		fetchLike,
 		settingsIdentity,
@@ -118,7 +117,6 @@ export function DraftShell({
 	overlay?: ReactNode;
 	topic?: Topic;
 	taughtIdeaCount?: number;
-	/** Learn this's draft: it names what it attaches by the label, and offers no picker. */
 	fromCard?: DraftFromCard;
 }) {
 	const controller = useOptionalInteractionLayers();
