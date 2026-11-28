@@ -16,7 +16,7 @@ import type { ChatStore } from "../core/ports.ts";
 import type { ChatRecord, ChatSettings, ChatSummary, ExtractionRunUsage, ImageSnapshot, PlanTree, SideChatThread, TopicId, TurnUsage } from "../core/contracts.ts";
 import { CURRENT_CHAT_VERSION } from "../core/contracts.ts";
 import type { LhMessage } from "../core/native-messages.ts";
-import { activeProblemOf, danglingQuestionOf } from "../core/native-messages.ts";
+import { activeProblemOf, danglingQuestionOf, isCardSession, practiceCardOf } from "../core/native-messages.ts";
 import { phaseAt3Lh } from "../core/phases.ts";
 import { removeLeftoverTemps, writeFileAtomicSync } from "./atomic-write.ts";
 
@@ -79,6 +79,12 @@ function getChat(id: string): ChatRecord | null {
 	return parsed as ChatRecord;
 }
 
+function cardProgressOf(summary: Pick<ChatRecord, "kind" | "endedAt">, messages: readonly LhMessage[]): Pick<ChatSummary, "cardProgress"> {
+	if (summary.kind !== "practice" || summary.endedAt || !isCardSession(messages)) return {};
+	const card = practiceCardOf(messages);
+	return card ? { cardProgress: card.face.progress } : {};
+}
+
 function listChats(): ChatSummary[] {
 	try {
 		fs.mkdirSync(PATHS.chats, { recursive: true });
@@ -115,6 +121,7 @@ function listChats(): ChatSummary[] {
 						// have no problem tool, and once a session has ended (Done
 						// for now leaves its last card unconcluded).
 						pendingProblem: !summary.endedAt && activeProblemOf(messages) !== null,
+						...cardProgressOf(summary, messages),
 					};
 				} catch (err) {
 					console.error(`[chat ${summary.id}] summary projection failed:`, err);

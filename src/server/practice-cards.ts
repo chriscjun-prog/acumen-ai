@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
 	SESSION_ENDED_TEXT, cardConclusionPair, cardPosePair, emit, isCardSession, newCardSessionMessage, practiceCardOf,
-	type CardOutcome, type ChatRecord, type LhMessage,
+	type CardOutcome, type ChatRecord, type ChatSummary, type LhMessage, type TopicId,
 } from "../core";
 import { newPluginProblemSnapshot, validatePluginProblemInput } from "../core/plugin-problems.ts";
 import { readPracticeCardFace } from "../core/practice-cards.ts";
@@ -43,6 +43,10 @@ export function startCardSession(host: CardHost, chatId: string): boolean {
 	host.chatStore.saveMessages(chatId, [newCardSessionMessage(), ...pose]);
 	emit("record-changed", { chatId });
 	return true;
+}
+
+export function openCardSession(chatStore: Pick<ChatStore, "listChats">, topic: TopicId | undefined): ChatSummary | undefined {
+	return chatStore.listChats().find(chat => chat.kind === "practice" && chat.topic === topic && chat.cardProgress !== undefined);
 }
 
 export function moveCard(host: CardHost, chatId: string, move: CardMove, problemId: string): ChatRecord {

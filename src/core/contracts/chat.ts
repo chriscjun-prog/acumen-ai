@@ -334,6 +334,8 @@ export interface ChatSummary {
 	pendingQuestion: boolean;
 	/** A practice problem is posed but not concluded. False on teaching sessions. */
 	pendingProblem: boolean;
+	/** An open card session's deck progress, as its card shows it, or null when the deck counts none. Absent on every other session. */
+	cardProgress?: { done: number; total: number } | null;
 	/** Saved per-session model/thinking choices included in the list payload. */
 	settings?: ChatSettings;
 }

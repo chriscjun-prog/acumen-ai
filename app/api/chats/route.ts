@@ -1,6 +1,6 @@
 import { chainsForSelection, emit, findTopic, formatChainLine } from "@/src/core";
 import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
-import { compactionInFlight, createChat, getCardHost, isTurnRunning, listChats, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
+import { compactionInFlight, createChat, getCardHost, isTurnRunning, listChats, openCardSession, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
 
 /** The session picker's list: record-derived summaries (phase, pending
@@ -27,6 +27,8 @@ export async function POST(req: Request) {
 	const kind = body.kind === "practice" ? ("practice" as const) : undefined;
 	const topic = findTopic(body.topic);
 	if (body.topic !== undefined && !topic) return Response.json({ error: "Unknown topic" }, { status: 400 });
+	const open = kind === "practice" && body.deck === true && body.graphContext === undefined ? openCardSession(stores.chatStore, topic?.id) : undefined;
+	if (open) return Response.json({ id: open.id, title: open.title });
 	const chat = createChat(titleFromPrompt(title || "Untitled session"), kind, topic?.id);
 	// PER-SESSION MODELS (owner, 2026-09-28): a session owns its model +
 	// thinking level from birth — stamped verbatim from the STRONG slot,
