@@ -321,13 +321,13 @@ export function createPluginHost(deps: PluginHostDependencies) {
 					},
 					registerPracticeDeck(deck) {
 						requireLive();
-						if (!deck || typeof deck.typeId !== "string" || typeof deck.next !== "function" || typeof deck.skip !== "function") throw new Error("A practice deck needs a typeId, next and skip");
+						if (!deck || typeof deck.typeId !== "string" || [deck.next, deck.skip, deck.end, deck.summary].some(method => typeof method !== "function")) throw new Error("A practice deck needs a typeId, next, skip, end and summary");
 						const definition = activation.problems.get(deck.typeId);
 						if (!definition) throw new Error(`A practice deck's problem type must be registered first: ${deck.typeId}`);
 						if (!checkPluginSchema(definition.submissionSchema, { answer: "", hints: 0 })) throw new Error(`Problem type ${deck.typeId} must take card submissions ({ answer, hints })`);
 						const holder = [...packages.values()].find(other => other.activation?.deck && live(other, other.activation));
 						if (holder) throw new Error(`A practice deck is already registered by ${holder.info.id}`);
-						const registered: PracticeDeck = Object.freeze({ typeId: deck.typeId, next: deck.next.bind(deck), skip: deck.skip.bind(deck) });
+						const registered: PracticeDeck = Object.freeze({ typeId: deck.typeId, next: deck.next.bind(deck), skip: deck.skip.bind(deck), end: deck.end.bind(deck), summary: deck.summary.bind(deck) });
 						activation.deck = registered;
 						if (activation.ready) change();
 						return () => {

@@ -56,11 +56,17 @@ export interface OwnCard {
 	readonly ideas: readonly [IdeaId, ...IdeaId[]];
 }
 
+/** A Subtopic to revisit, with its Ideas the session left coming back: what its Learn this attaches. */
+export interface Revisit {
+	readonly subtopic: SubtopicId;
+	readonly ideas: readonly [IdeaId, ...IdeaId[]];
+}
+
 export interface RoundSummary {
 	readonly session: string;
 	readonly day: IsoDate;
 	readonly improved: readonly SubtopicId[];
-	readonly revisit: readonly SubtopicId[];
+	readonly revisit: readonly Revisit[];
 }
 
 /** One line of the record file. */
@@ -101,7 +107,8 @@ const ownCardSchema = z.strictObject({
 	ideas: z.array(ideaId).min(1).transform(ideas => ideas as [IdeaId, ...IdeaId[]]),
 });
 const subtopicId = z.custom<SubtopicId>(nonEmpty, "must be a nonempty string");
-const summarySchema = z.strictObject({ session: z.string().min(1), day: isoDateSchema, improved: z.array(subtopicId), revisit: z.array(subtopicId) });
+const revisitSchema = z.strictObject({ subtopic: subtopicId, ideas: z.array(ideaId).min(1).transform(ideas => ideas as [IdeaId, ...IdeaId[]]) });
+const summarySchema = z.strictObject({ session: z.string().min(1), day: isoDateSchema, improved: z.array(subtopicId), revisit: z.array(revisitSchema) });
 const entrySchema: z.ZodType<RecordEntry> = z.union([
 	z.strictObject({ answer: answerSchema }),
 	z.strictObject({ card: ownCardSchema }),
@@ -132,7 +139,7 @@ interface Parsed {
 export function openRecord(directory: string): RecordStore {
 	const file = path.join(directory, RECORD_LOG_FILE);
 	let parsed: Parsed | null = null;
-	// Until D3b retires write_recap, Pick ideas sessions and left-open Recaps still write version 1
+	// Until D4 retires write_recap with non-card Practice, Pick ideas sessions and left-open Recaps still write version 1
 	// Recaps, so every read takes them as rows first, then the log's card answers.
 	let recaps: { readonly key: string; readonly rows: readonly AnswerRow[] } | null = null;
 	let merged: { readonly recaps: object; readonly log: PracticeRecord; readonly record: PracticeRecord } | null = null;

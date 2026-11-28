@@ -77,6 +77,15 @@ A retry's answer is bound to the side of the card it was written on: the host re
 an answer with no hints opened once the retry shows its first hint, and one with hints
 before it, so a stale tab cannot spend the retry.
 
+**Done for now** shows the round summary (`src/round-summary.ts`), which code writes
+from the session's rows with no model call: the Subtopics that improved, and the
+Subtopics to revisit, each with **Learn this**, which opens Learn in the Subtopic's
+Topic with its Ideas that are coming back attached (`roundSummary` in `src/deck.ts`).
+A card session left open gets the same summary when the learner next opens Home or
+starts a session, and stays open. A summary is written only when it differs from the
+one last written and has something to show, and the record keeps the last one per
+session.
+
 The Practice Record is `practice-record.jsonl` in the plugin's data folder, one entry
 per line (ADR 0004). The plugin keeps one open store (`openRecord`): after the first
 read it parses only the lines appended since, and an append after a torn line starts
@@ -96,7 +105,9 @@ session's Topic with the Learn next Ideas: each proposition is attached to the s
 and a written label, which has no proposition, goes into the goal. Free for all has no
 session Topic, so its Learn next is grouped by Topic with one button each.
 
-A Practice session left without End session still gets a Recap (`src/auto-recap.ts`).
+Practice sessions without cards (a typed Practice draft, Pick ideas) keep `write_recap`
+until D4 retires them. A Practice session without cards left without End session still
+gets a Recap (`src/auto-recap.ts`).
 When the learner opens Home (`home-opened`, which Home posts each time it shows, browser
 Back included) or starts a session (`chat-created`), the plugin finds every Practice
 session left open: a completed reply (not one that errored or was aborted), not ended,

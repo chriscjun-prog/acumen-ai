@@ -195,6 +195,8 @@ The SDK is **type-only**. Call the contexts supplied by LearnHarness, not runtim
 | [PracticeDeck](practice-cards.md#practicedeck) | `practice-cards` |
 | [PracticeDeckCard](practice-cards.md#practicedeckcard) | `practice-cards` |
 | [PracticeDeckContext](practice-cards.md#practicedeckcontext) | `practice-cards` |
+| [PracticeLearnThis](practice-cards.md#practicelearnthis) | `practice-cards` |
+| [PracticeRoundSummary](practice-cards.md#practiceroundsummary) | `practice-cards` |
 | [SessionCheckpoint](contracts-graph.md#sessioncheckpoint) | `contracts-graph` |
 
 ## Supporting declarations
@@ -264,4 +266,4 @@ These are reachable through public data, event, inheritance or helper-type relat
 
 Standard JavaScript/DOM types (`Promise`, `AbortSignal`, `File`, `HTMLElement`, and utility types) use their standard contracts. Pi model/messages/tools and TypeBox schemas use the exact peer versions declared by the bundled SDK's `package.json`. Supply those peers when typechecking; they are development types, not permission to import private LearnHarness runtime modules.
 
-Coverage: **146 public types**, **58 supporting declarations**, **929 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.
+Coverage: **148 public types**, **58 supporting declarations**, **935 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.

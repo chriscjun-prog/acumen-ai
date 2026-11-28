@@ -261,24 +261,25 @@ describe("the round summary's lists", () => {
 	const S = (id: string) => id as SubtopicId;
 	const curriculum: DeckCurriculum = {
 		subtopics: ["st_1", "st_2", "st_3"].map(id => ({ id: S(id) })),
-		ideas: [["n_1", "st_1"], ["n_2", "st_2"], ["n_3", "st_3"]].map(([id, subtopic]) => ({ id: id as IdeaId, subtopic: S(subtopic!) })),
+		ideas: [["n_1", "st_1"], ["n_2", "st_2"], ["n_2b", "st_2"], ["n_2c", "st_2"], ["n_3", "st_3"]].map(([id, subtopic]) => ({ id: id as IdeaId, subtopic: S(subtopic!) })),
 	};
 	const now = (cardId: string, ideas: string[], result: Result, missed: string[] = []) => answer(cardId, ideas, TODAY, result, { session: "chat_now", missed });
-	const cases: Array<[rule: string, rows: AnswerRow[], improved: string[], revisit: string[]]> = [
-		["one right card and one missed card on two Subtopics", [now("c-1", ["n_1"], "right"), now("c-2", ["n_2"], "missed")], ["st_1"], ["st_2"]],
-		["a hinted card on a Subtopic keeps it from improving", [now("c-1", ["n_1"], "right"), now("c-2", ["n_1"], "hinted")], [], ["st_1"]],
+	const cases: Array<[rule: string, rows: AnswerRow[], improved: string[], revisit: Array<[subtopic: string, ...ideas: string[]]>]> = [
+		["one right card and one missed card on two Subtopics", [now("c-1", ["n_1"], "right"), now("c-2", ["n_2"], "missed")], ["st_1"], [["st_2", "n_2"]]],
+		["a hinted card on a Subtopic keeps it from improving", [now("c-1", ["n_1"], "right"), now("c-2", ["n_1"], "hinted")], [], [["st_1", "n_1"]]],
 		["only what this session answered", [answer("c-3", ["n_3"], day(-1), "missed"), now("c-1", ["n_1"], "right")], ["st_1"], []],
 		["a returning Idea answered right improved, and is not also to revisit", [answer("c-1", ["n_1"], day(-1), "missed"), now("c-2", ["n_1"], "right")], ["st_1"], []],
-		["a miss on one of a card's Ideas leaves its other Subtopic improving", [now("c-1", ["n_1", "n_2"], "missed", ["n_2"]), now("c-3", ["n_1"], "right")], ["st_1"], ["st_2"]],
+		["a miss on one of a card's Ideas leaves its other Subtopic improving", [now("c-1", ["n_1", "n_2"], "missed", ["n_2"]), now("c-3", ["n_1"], "right")], ["st_1"], [["st_2", "n_2"]]],
+		["a Subtopic to revisit lists each of its Ideas still coming back, in curriculum order", [now("c-4", ["n_2b"], "missed"), now("c-2", ["n_2"], "missed"), now("c-5", ["n_2c"], "right")], [], [["st_2", "n_2", "n_2b"]]],
 		["skips show nothing", [now("c-1", ["n_1"], "skipped")], [], []],
 	];
 	for (const [rule, rows, improved, revisit] of cases) {
-		it(rule, () => assert.deepEqual(roundSummary("chat_now", rows, curriculum), { improved, revisit }));
+		it(rule, () => assert.deepEqual(roundSummary("chat_now", rows, curriculum), { improved, revisit: revisit.map(([subtopic, ...ideas]) => ({ subtopic, ideas })) }));
 	}
 
 	it("is as of the session's last answer, not later sessions", () => {
 		const rows = [now("c-1", ["n_1"], "missed"), answer("c-1", ["n_1"], day(1), "right", { session: "chat_later" }), answer("c-1", ["n_1"], day(2), "right", { session: "chat_later" })];
-		assert.deepEqual(roundSummary("chat_now", rows, curriculum), { improved: [], revisit: ["st_1"] });
+		assert.deepEqual(roundSummary("chat_now", rows, curriculum), { improved: [], revisit: [{ subtopic: "st_1", ideas: ["n_1"] }] });
 	});
 });
 

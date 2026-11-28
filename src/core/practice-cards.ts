@@ -35,6 +35,22 @@ export interface PracticeDeckContext {
 	readonly chatId: string;
 }
 
+/** The Learn session a round summary's Learn this opens: a Topic, with propositions attached. */
+export interface PracticeLearnThis {
+	readonly topic: string;
+	readonly propositions: readonly string[];
+}
+
+/**
+ * A session's round summary, as the card screen shows it: what this
+ * session's answers improved, and what to revisit, each with Learn this.
+ * Labels are what students see, such as "Accounting · Working capital".
+ */
+export interface PracticeRoundSummary {
+	readonly improved: readonly string[];
+	readonly revisit: readonly { readonly label: string; readonly learn: PracticeLearnThis }[];
+}
+
 /**
  * A plugin's deck of cards for Practice sessions. With a deck registered, a
  * new Practice session opens on the deck's first card and every card after
@@ -48,6 +64,10 @@ export interface PracticeDeck {
 	next(context: PracticeDeckContext): PracticeDeckCard | null;
 	/** Record that the learner skipped the session's active card, before the host moves on. Synchronous. */
 	skip(context: PracticeDeckContext & { readonly problemId: string; readonly input: PluginProblemInput }): void;
+	/** The learner pressed Done for now: write the session's round summary. The host has ended the session already. Synchronous. */
+	end(context: PracticeDeckContext): void;
+	/** The round summary last written for the session, or null when none is. Synchronous. */
+	summary(context: PracticeDeckContext): PracticeRoundSummary | null;
 }
 
 const MAX_TAGS = 4, MAX_TAG = 80, MAX_LINE = 2_000, MAX_HINTS = 3;
@@ -78,6 +98,22 @@ export function readPracticeCardFlip(value: unknown): PracticeCardFlip | null {
 			return { state: "wrong-again", line: flip.line, misconception: flip.misconception };
 		default: return null;
 	}
+}
+
+const MAX_SUMMARY_ITEMS = 50, MAX_PROPOSITIONS = 50;
+export function readPracticeRoundSummary(value: unknown): PracticeRoundSummary | null {
+	if (!value || typeof value !== "object") return null;
+	const { improved, revisit } = value as { improved?: unknown; revisit?: unknown };
+	if (!Array.isArray(improved) || improved.length > MAX_SUMMARY_ITEMS || !improved.every(label => text(label, MAX_TAG))) return null;
+	if (!Array.isArray(revisit) || revisit.length > MAX_SUMMARY_ITEMS) return null;
+	const items: PracticeRoundSummary["revisit"][number][] = [];
+	for (const item of revisit as unknown[]) {
+		const { label, learn } = (item ?? {}) as { label?: unknown; learn?: { topic?: unknown; propositions?: unknown } };
+		const propositions = learn?.propositions;
+		if (!text(label, MAX_TAG) || !text(learn?.topic, MAX_TAG) || !Array.isArray(propositions) || propositions.length > MAX_PROPOSITIONS || !propositions.every(id => text(id, MAX_TAG))) return null;
+		items.push({ label, learn: { topic: learn.topic, propositions: [...propositions] } });
+	}
+	return { improved: [...improved], revisit: items };
 }
 
 export function readPracticeCardSubmission(value: unknown): PracticeCardSubmission | null {

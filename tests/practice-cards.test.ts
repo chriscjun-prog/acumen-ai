@@ -9,6 +9,9 @@ process.env.LH_DATA_DIR = TMP_DATA;
 after(() => fs.rmSync(TMP_DATA, { recursive: true, force: true }));
 
 const { POST: end } = await import("../app/api/chats/[id]/end/route.ts");
+const { GET: getRoute } = await import("../app/api/chats/[id]/route.ts");
+const { subscribe } = await import("../src/core/events.ts");
+const { readPracticeRoundSummary } = await import("../src/core/practice-cards.ts");
 const { POST: create } = await import("../app/api/chats/route.ts");
 const { requirePluginProblemTarget } = await import("../src/server/plugin-problems.ts");
 const { chatStore } = await import("../src/store/chats.ts");
@@ -19,6 +22,7 @@ type LhMessage = import("../src/core/native-messages.ts").LhMessage;
 type CardHost = import("../src/server/practice-cards.ts").CardHost;
 type PracticeDeckCard = import("../src/core/practice-cards.ts").PracticeDeckCard;
 type PracticeCardFlip = import("../src/core/practice-cards.ts").PracticeCardFlip;
+type PracticeRoundSummary = import("../src/core/practice-cards.ts").PracticeRoundSummary;
 
 const definition = preparePluginProblemType({
 	id: "card", label: "Card", contractVersion: 1, tool: { toolName: "pose_card", description: "Posed only by code." },
@@ -30,8 +34,11 @@ const card = (id: string): PracticeDeckCard => ({
 	face: { tags: ["Easy", "From the bank · Accounting"], progress: { done: 0, total: 3 } },
 });
 
-function fixture(cards = ["acc-1", "acc-2", "acc-3"]) {
-	const served: string[] = [], skipped: string[] = [];
+const SUMMARY: PracticeRoundSummary = { improved: ["Accounting · Working capital"], revisit: [{ label: "Accounting · Deferred taxes", learn: { topic: "accounting", propositions: ["dta-origin"] } }] };
+
+function fixture(cards = ["acc-1", "acc-2", "acc-3"], { endThrows = false } = {}) {
+	const served: string[] = [], skipped: string[] = [], ended: string[] = [];
+	const summaries = new Map<string, PracticeRoundSummary>();
 	let running = false;
 	const host: CardHost = {
 		chatStore,
@@ -42,11 +49,17 @@ function fixture(cards = ["acc-1", "acc-2", "acc-3"]) {
 				typeId: "card",
 				next: () => { const id = cards[served.length]; if (!id) return null; served.push(id); return card(id); },
 				skip: ({ input }) => { skipped.push((input.payload as { card: string }).card); },
+				end: ({ chatId }) => {
+					ended.push(chatId);
+					if (endThrows) throw new Error("the record is unreadable");
+					summaries.set(chatId, SUMMARY);
+				},
+				summary: ({ chatId }) => summaries.get(chatId) ?? null,
 			},
 		}),
 	};
 	const chat = chatStore.createChat("Accounting", "practice", "accounting" as never);
-	return { host, chat, served, skipped, running: (value: boolean) => { running = value; } };
+	return { host, chat, served, skipped, ended, running: (value: boolean) => { running = value; } };
 }
 
 const record = (id: string) => chatStore.getChat(id)?.messages ?? [];
@@ -245,9 +258,13 @@ describe("the Practitioner in a card session", () => {
 
 describe("Done for now", () => {
 	const endRoute = (id: string) => end(new Request(`http://test/api/chats/${id}/end`, { method: "POST" }), { params: Promise.resolve({ id }) });
+	const plugins = globalThis as typeof globalThis & { __lhPlugins?: unknown };
+	const serving = (f: ReturnType<typeof fixture>) => { plugins.__lhPlugins = { host: { resolvePracticeDeck: f.host.resolveDeck }, ready: Promise.resolve() }; };
+	after(() => { delete plugins.__lhPlugins; });
 
 	it("ends a card session in code, and a second press ends it once", async () => {
 		const f = fixture();
+		serving(f);
 		startCardSession(f.host, f.chat.id);
 		const before = record(f.chat.id);
 		const first = await endRoute(f.chat.id);
@@ -258,5 +275,56 @@ describe("Done for now", () => {
 		assert.equal(chatStore.getChat(f.chat.id)!.endedAt, endedAt);
 		assert.deepEqual(record(f.chat.id), before, "ending writes no message and calls no model");
 		assert.equal(chatStore.listChats().find(c => c.id === f.chat.id)?.pendingProblem, false, "the sidebar shows no problem waiting in an ended session");
+	});
+
+	it("has the deck write the round summary after the session ends, and answers with it", async () => {
+		const f = fixture();
+		serving(f);
+		startCardSession(f.host, f.chat.id);
+		const events: string[] = [];
+		const off = subscribe(event => { if (event.type === "record-changed") events.push(`${event.chatId} ended=${!!chatStore.getChat(event.chatId)?.endedAt}`); });
+		const body = (await (await endRoute(f.chat.id)).json()) as { endedAt: string; summary: PracticeRoundSummary | null };
+		off();
+		assert.deepEqual(body.summary, SUMMARY);
+		assert.deepEqual(f.ended, [f.chat.id]);
+		assert.deepEqual(events, [`${f.chat.id} ended=true`], "open views and the sidebar learn the session ended");
+	});
+
+	it("ends the session even when the deck cannot write the summary, or is off", async () => {
+		const broken = fixture(["acc-1"], { endThrows: true });
+		serving(broken);
+		startCardSession(broken.host, broken.chat.id);
+		const res = await endRoute(broken.chat.id);
+		assert.equal(res.status, 200);
+		assert.deepEqual(((await res.json()) as { summary: unknown }).summary, null);
+		assert.ok(chatStore.getChat(broken.chat.id)!.endedAt);
+
+		const off = fixture(["acc-1"]);
+		startCardSession(off.host, off.chat.id);
+		plugins.__lhPlugins = { host: { resolvePracticeDeck: () => ({ status: "unavailable" }) }, ready: Promise.resolve() };
+		const body = (await (await endRoute(off.chat.id)).json()) as { endedAt?: string; summary: unknown };
+		assert.ok(body.endedAt && chatStore.getChat(off.chat.id)!.endedAt === body.endedAt);
+		assert.equal(body.summary, null);
+		assert.deepEqual(off.ended, []);
+	});
+
+	it("serves the summary with the saved session", async () => {
+		const f = fixture();
+		serving(f);
+		startCardSession(f.host, f.chat.id);
+		const read = async () => (await (await getRoute(new Request(`http://test/api/chats/${f.chat.id}`), { params: Promise.resolve({ id: f.chat.id }) })).json()) as { roundSummary?: unknown };
+		assert.equal((await read()).roundSummary, null);
+		await endRoute(f.chat.id);
+		assert.deepEqual((await read()).roundSummary, SUMMARY);
+	});
+});
+
+describe("a round summary from a deck", () => {
+	it("is read at the boundary: labels, a Topic and propositions for each Learn this", () => {
+		assert.deepEqual(readPracticeRoundSummary(SUMMARY), SUMMARY);
+		assert.deepEqual(readPracticeRoundSummary({ improved: [], revisit: [] }), { improved: [], revisit: [] });
+		for (const bad of [null, "x", { improved: [""], revisit: [] }, { improved: [], revisit: [{ label: "A", learn: { topic: "accounting" } }] }, { improved: [], revisit: [{ label: "A", learn: { topic: "", propositions: [] } }] }]) {
+			assert.equal(readPracticeRoundSummary(bad), null, JSON.stringify(bad));
+		}
 	});
 });

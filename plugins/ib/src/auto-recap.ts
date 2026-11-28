@@ -18,17 +18,17 @@ type ServerEvent = Parameters<Parameters<PluginBackendContext["events"]["on"]>[0
 type Message = ChatRecord["messages"][number];
 type Reply = Extract<Message, { role: "assistant" }>;
 
-export function leftOpen(host: AutoRecapHost, except?: string): string[] {
+export function leftOpen(host: AutoRecapHost, except?: string) {
 	return host.learning.listSessions()
 		.filter(s => s.kind === "practice" && !s.endedAt && !s.busy && s.messageCount > 0 && s.id !== except)
-		.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
-		.map(s => s.id);
+		.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
 }
 
 const COMPLETED = new Set(["stop", "length", "toolUse"]);
 const completedReply = (message: Message): message is Reply => message.role === "assistant" && COMPLETED.has(message.stopReason);
 
-export function createAutoRecap(host: AutoRecapHost) {
+/** A card session left open gets its round summary from `summarize`, with no model call. Any other Practice session gets a Recap. */
+export function createAutoRecap(host: AutoRecapHost, summarize: (chatId: string) => void) {
 	const pending = new Map<string, AbortController>();
 	let queue: Promise<unknown> = Promise.resolve();
 	const cancel = (chatId: string) => {
@@ -47,8 +47,15 @@ export function createAutoRecap(host: AutoRecapHost) {
 	return {
 		observe(event: ServerEvent): void {
 			if (event.type === "turn-started") cancel(event.chatId);
-			else if (event.type === "home-opened") for (const chatId of leftOpen(host)) write(chatId);
-			else if (event.type === "chat-created") for (const chatId of leftOpen(host, event.chatId)) write(chatId);
+			else if (event.type === "home-opened" || event.type === "chat-created") {
+				for (const session of leftOpen(host, event.type === "chat-created" ? event.chatId : undefined)) {
+					if (session.cardProgress === undefined) write(session.id);
+					else {
+						try { summarize(session.id); }
+						catch (error) { console.warn(`[ib] The round summary for ${session.id} could not be written:`, error); }
+					}
+				}
+			}
 		},
 		dispose(): void {
 			for (const chatId of [...pending.keys()]) cancel(chatId);

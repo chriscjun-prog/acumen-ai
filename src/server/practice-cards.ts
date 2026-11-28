@@ -4,7 +4,7 @@ import {
 	type CardOutcome, type ChatRecord, type ChatSummary, type LhMessage, type TopicId,
 } from "../core";
 import { newPluginProblemSnapshot, validatePluginProblemInput } from "../core/plugin-problems.ts";
-import { readPracticeCardFace } from "../core/practice-cards.ts";
+import { readPracticeCardFace, readPracticeRoundSummary, type PracticeRoundSummary } from "../core/practice-cards.ts";
 import type { ChatStore } from "../core/ports.ts";
 import type { PracticeDeckResolution } from "./plugin-host.ts";
 
@@ -15,7 +15,7 @@ export class CardMoveError extends Error {
 }
 
 export interface CardHost {
-	chatStore: Pick<ChatStore, "getChat" | "saveMessages" | "listChats">;
+	chatStore: Pick<ChatStore, "getChat" | "saveMessages" | "listChats" | "endChat">;
 	isTurnRunning(chatId: string): boolean;
 	resolveDeck(): PracticeDeckResolution;
 }
@@ -77,4 +77,23 @@ export function moveCard(host: CardHost, chatId: string, move: CardMove, problem
 	host.chatStore.saveMessages(chatId, messages);
 	emit("record-changed", { chatId });
 	return { ...record, messages };
+}
+
+/** The round summary the deck last wrote for a card session, or null. A deck that is off or throws shows none. */
+export function roundSummaryOf(deck: PracticeDeckResolution, chatId: string): PracticeRoundSummary | null {
+	if (deck.status !== "available") return null;
+	try { return readPracticeRoundSummary(deck.deck.summary({ chatId })); }
+	catch (error) { console.warn(`[practice] ${deck.pluginId} could not read the round summary of ${chatId}:`, error); return null; }
+}
+
+/** Done for now: end the card session, then let the deck write its round summary. A deck that is off or throws never keeps the session open. */
+export function endCardSession(host: Pick<CardHost, "chatStore" | "resolveDeck">, chatId: string): { endedAt: string | undefined; summary: PracticeRoundSummary | null } {
+	const { endedAt } = host.chatStore.endChat(chatId);
+	const deck = host.resolveDeck();
+	if (deck.status === "available") {
+		try { deck.requireActive(); deck.deck.end({ chatId }); }
+		catch (error) { console.warn(`[practice] ${deck.pluginId} could not write the round summary of ${chatId}:`, error); }
+	}
+	emit("record-changed", { chatId });
+	return { endedAt, summary: roundSummaryOf(deck, chatId) };
 }
