@@ -17,7 +17,6 @@ export interface Level {
 	readonly label: string;
 }
 
-/** Easiest first. */
 export const LEVELS: readonly Level[] = topicsJson.levels.map((l) => ({ id: l.id as LevelId, label: l.label }));
 
 export function findLevel(id: unknown): Level | undefined {

@@ -131,7 +131,6 @@ export async function getTopicLines(topicIds: readonly string[]): Promise<Record
 	try { return (await getPluginHost()).topicLines(topicIds); }
 	catch (error) { console.error("[plugins] Topic card lines are unavailable:", error); return {}; }
 }
-/** Whether a plugin's deck of cards serves Practice, so Home offers its Levels. */
 export async function hasPracticeDeck(): Promise<boolean> {
 	try { return (await getPluginHost()).resolvePracticeDeck().status === "available"; }
 	catch (error) { console.error("[plugins] The practice deck is unavailable:", error); return false; }

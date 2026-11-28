@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// Seed an instance for the progress-line feature: a synthetic curriculum and a
-// bank with cards in every Topic in <instance>/content (never real bank text),
-// and a Practice Record from yesterday on DCF and Valuation. Accounting has
-// every Level and no record, so the drive's own answers move its line.
-//   node .claude/skills/verify-acumen/scripts/seed-progress.mjs <instance dir>
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +9,6 @@ const topics = JSON.parse(fs.readFileSync(path.resolve(here, "../../../../conten
 const PREFIX = { accounting: "acc", "ev-equity": "eve", valuation: "val", dcf: "dcf", "merger-model": "mrg", lbo: "lbo", restructuring: "rst", market: "mkt", "tech-banking": "tec" };
 
 const card = (topic, n, level) => ({ id: `${PREFIX[topic]}-${9200 + n}`, topic, level, ideas: [`progress-${PREFIX[topic]}-${n}`] });
-/** Accounting: two Easy, one Medium, two Hard. DCF three, Valuation two, every other Topic one. */
 export const CARDS = [
 	card("accounting", 1, "easy"), card("accounting", 2, "easy"), card("accounting", 3, "medium"), card("accounting", 4, "hard"), card("accounting", 5, "hard"),
 	card("dcf", 1, "easy"), card("dcf", 2, "easy"), card("dcf", 3, "medium"),
@@ -23,12 +17,10 @@ export const CARDS = [
 ];
 const byId = Object.fromEntries(CARDS.map((c) => [c.id, c]));
 const EARLIER_SESSION = "chat_progress_earlier";
-/** Yesterday: a DCF miss on one Idea, a right DCF card, a skipped DCF card, and a right Valuation card. */
 const RECORD = [["dcf-9201", "missed"], ["dcf-9202", "right"], ["dcf-9203", "skipped"], ["val-9201", "right"]];
-/** What each Topic card reads before the drive answers anything. */
-export const LINES = Object.fromEntries(topics.topics.map((t) => [t.id, `0 / ${CARDS.filter((c) => c.topic === t.id).length} cards`]));
-LINES.dcf = "2 / 3 cards · 1 to revisit";
-LINES.valuation = "1 / 2 cards";
+export const SEEDED_LINES = Object.fromEntries(topics.topics.map((t) => [t.id, `0 / ${CARDS.filter((c) => c.topic === t.id).length} cards`]));
+SEEDED_LINES.dcf = "2 / 3 cards · 1 to revisit";
+SEEDED_LINES.valuation = "1 / 2 cards";
 
 const item = (c) => ({
 	...c, kind: "conceptual", question: `Synthetic progress card ${c.id} (${c.level}).`, modelAnswer: `Synthetic model answer for ${c.id}.`,

@@ -15,7 +15,7 @@ import { isDeepStrictEqual } from "node:util";
 import { CURRICULUM_SOURCE, TEACH_CHAT, TAUGHT, UNTAUGHT } from "./seed-curriculum.mjs";
 import { CARDS as DECK_CARDS, answerLine, localDay } from "./seed-deck.mjs";
 import { CARDS as PRACTICE_CARDS } from "./seed-cards.mjs";
-import { CARDS as PROGRESS_CARDS, LINES as PROGRESS_LINES } from "./seed-progress.mjs";
+import { CARDS as PROGRESS_CARDS, SEEDED_LINES } from "./seed-progress.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skill = path.resolve(here, "..");
@@ -1987,8 +1987,6 @@ const features = {
 		t.ok(back === "", `coming back after submitting shows no draft (${JSON.stringify(back)})`);
 	},
 
-	// The progress line and Levels on Topic cards (BUILD-PLAN D6): launch.sh --seed progress
-	// --script model-scripts/progress-line.json. It uses up the script, so relaunch to repeat it.
 	async "progress-line"(ctx, t) {
 		const { page, base, dataDir } = ctx;
 		const instance = path.join(dataDir, "..");
@@ -2008,13 +2006,15 @@ const features = {
 		const chatOf = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
 		const lines = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid^="topic-line-"]')].map((e) => [e.dataset.testid.slice("topic-line-".length), e.textContent])));
 		const levelButtons = () => page.$$eval('[data-testid^="topic-level-"]', (els) => els.length);
-		const card = () => page.evaluate(() => {
-			const el = document.querySelector('[data-testid="practice-card"]');
-			const all = (sel) => [...(el?.querySelectorAll(sel) ?? [])].map((e) => e.innerText.trim());
-			// data-card is the pose's problem ID; the seed writes the bank card's ID into its question.
-			const id = all('[data-testid="card-question"]')[0]?.match(/\b[a-z]{3}-\d{4}\b/)?.[0];
-			return el && { phase: el.dataset.phase, problem: el.dataset.card, id, tags: all('[data-testid="card-tag"]'), progress: all('[data-testid="card-progress"]')[0] ?? "" };
-		});
+		const bankCardOf = (chatId, problemId) => chatOf(chatId).messages.find((m) => m.details?.pluginProblem?.problemId === problemId)?.details.pluginProblem.input.payload.card;
+		const card = async () => {
+			const shown = await page.evaluate(() => {
+				const el = document.querySelector('[data-testid="practice-card"]');
+				const all = (sel) => [...(el?.querySelectorAll(sel) ?? [])].map((e) => e.innerText.trim());
+				return el && { phase: el.dataset.phase, problem: el.dataset.card, tags: all('[data-testid="card-tag"]'), progress: all('[data-testid="card-progress"]')[0] ?? "" };
+			});
+			return shown && { ...shown, id: bankCardOf(new URL(page.url()).pathname.split("/").pop(), shown.problem) };
+		};
 		const onCard = async (chatId) => {
 			await page.waitForFunction((id) => (id ? location.pathname === `/chat/${id}` : location.pathname.startsWith("/chat/chat_")), { timeout: 90000 }, chatId);
 			await page.waitForSelector('[data-testid="practice-card"][data-card]', { timeout: 60000 });
@@ -2031,6 +2031,14 @@ const features = {
 			await page.waitForSelector('[data-testid="card-submit"]:not([disabled])', { timeout: 30000 });
 			await page.click('[data-testid="card-submit"]');
 		};
+		const savedIb = async (on) => {
+			for (let i = 0; i < 120; i++) {
+				const ib = (await api(base, "/api/plugins")).plugins.find((p) => p.id === "ib");
+				if (ib?.enabled === on && (!on || ib.status === "active")) return ib;
+				await W(500);
+			}
+			return (await api(base, "/api/plugins")).plugins.find((p) => p.id === "ib");
+		};
 		const setIb = async (on) => {
 			await chord(page, ",");
 			await page.waitForSelector('[data-testid="settings-dialog"]', { timeout: 15000 });
@@ -2039,13 +2047,7 @@ const features = {
 			await page.waitForSelector(toggle, { timeout: 15000 });
 			await page.waitForFunction((sel) => !document.querySelector(sel)?.disabled, { timeout: 30000 }, toggle);
 			await domClick(page, toggle);
-			// The switch flips before the save lands, so wait for the server's catalog.
-			let ib;
-			for (let i = 0; i < 120; i++) {
-				ib = (await api(base, "/api/plugins")).plugins.find((p) => p.id === "ib");
-				if (ib?.enabled === on && (!on || ib.status === "active")) break;
-				await W(500);
-			}
+			const ib = await savedIb(on);
 			await page.waitForFunction((sel) => !document.querySelector(sel)?.disabled, { timeout: 30000 }, toggle);
 			await page.keyboard.press("Escape");
 			return ib;
@@ -2054,7 +2056,7 @@ const features = {
 		await ctx.goHome();
 		await t.shot("1-lines");
 		const seen = await lines();
-		t.ok(isDeepStrictEqual(seen, PROGRESS_LINES), `each Topic card reads its line from the seeded record (${JSON.stringify(seen)})`);
+		t.ok(isDeepStrictEqual(seen, SEEDED_LINES), `each Topic card reads its line from the seeded record (${JSON.stringify(seen)})`);
 		t.ok(seen.accounting === `0 / ${accounting.length} cards` && seen.lbo === "0 / 1 cards", `a Topic never practiced reads "0 / N cards" and nothing to revisit (Accounting "${seen.accounting}", LBO "${seen.lbo}")`);
 		const offered = await page.$$eval('[data-testid^="topic-card-"]', (els) => els.map((e) => [...e.querySelectorAll('[data-testid^="topic-level-"]')].map((b) => b.textContent.trim()).join()));
 		t.ok(offered.length === topics.topics.length && offered.every((o) => o === topics.levels.map((l) => l.label).join()), `every Topic card offers ${topics.levels.map((l) => l.label).join(", ")} (${offered[0]})`);
@@ -2102,7 +2104,7 @@ const features = {
 		await t.shot("5-back-home");
 		const after = await lines();
 		t.ok(after.accounting === want, `after one missed Accounting card on one Idea, browser Back to Home reads "${after.accounting}" (want "${want}")`);
-		t.ok(isDeepStrictEqual({ ...after, accounting: PROGRESS_LINES.accounting }, PROGRESS_LINES), "every other Topic card keeps its line");
+		t.ok(isDeepStrictEqual({ ...after, accounting: SEEDED_LINES.accounting }, SEEDED_LINES), "every other Topic card keeps its line");
 
 		await page.click('[data-testid="topic-practice-accounting"]');
 		await page.waitForFunction((id) => location.pathname.startsWith("/chat/chat_") && location.pathname !== `/chat/${id}`, { timeout: 90000 }, hardId);

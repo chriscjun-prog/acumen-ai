@@ -25,7 +25,6 @@ export function TopicCards({ busy, onPractice, lines = {}, levels = [] }: {
 	busy: boolean;
 	onPractice: (topic?: Topic, level?: Level) => void;
 	lines?: Readonly<Record<string, string>>;
-	/** Each one narrows a Topic's deck. Empty when no plugin serves a deck. */
 	levels?: readonly Level[];
 }) {
 	const cycleActions = useCallback(

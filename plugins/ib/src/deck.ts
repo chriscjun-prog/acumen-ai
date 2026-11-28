@@ -290,7 +290,6 @@ export interface Progress {
 	readonly revisit: number;
 }
 
-/** Each scope's progress over one record, which is read once for them all. */
 export function progressBy(input: Pick<DeckInput, "cards" | "answers" | "curriculum">): (scope: DeckScope) => Progress {
 	const answered = new Set(input.answers.flatMap(row => (row.result !== "skipped" && row.card ? [row.card] : [])));
 	const states = ideaStates(input.answers);
