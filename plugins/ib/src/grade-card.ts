@@ -226,17 +226,24 @@ const STOPPED = `Grading stopped after ${MAX_REFUSALS} refused calls. The card i
 export function gradeCardTool(host: GradeHost, context: PluginToolContext) {
 	const thisTurn: Graded[] = [];
 	const numbersByTry = new Map<string, Map<string, Checked>>();
-	let refusals = 0;
+	let calls = 0, stopping = false;
+	const refusals = () => calls - thisTurn.length;
+	const stop = (result: Result): Result => ({ ...result, content: [{ type: "text", text: `${result.content[0].text}\n${STOPPED}` }], details: { ...result.details as Refused, cardUngraded: true }, terminate: true });
 	return {
 		name: GRADE_CARD,
 		label: "Grade",
 		description: "Grade the learner's answer to the active card. Call it once per answer; it writes the answer to the Practice Record, flips the card and ends your turn.",
 		parameters: gradeParameters,
 		executionMode: "sequential" as const,
+		// Pi refuses a call that fails the schema before execute runs, so the count lives here, where every call passes first.
+		prepareArguments(args: unknown) {
+			stopping = refusals() >= MAX_REFUSALS;
+			calls++;
+			return stopping ? { verdict: "wrong", line: STOPPED } : args;
+		},
 		async execute(_toolCallId: string, raw: unknown): Promise<Result> {
-			const result = grade(raw);
-			if (!result.isError || ++refusals < MAX_REFUSALS) return result;
-			return { ...result, content: [{ type: "text", text: `${result.content[0].text}\n${STOPPED}` }], details: { ...result.details as Refused, cardUngraded: true }, terminate: true };
+			const result = stopping ? refuse(["this turn has no refused calls left"]) : grade(raw);
+			return result.isError && refusals() >= MAX_REFUSALS ? stop(result) : result;
 		},
 	};
 
