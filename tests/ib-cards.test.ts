@@ -236,6 +236,14 @@ describe("the deck the host poses from", () => {
 		assert.deepEqual(f.rows().map(r => r.result), ["skipped", "missed"]);
 	});
 
+	it("a session narrowed to a Level poses only that Level's cards, and its progress counts only them", () => {
+		const chat = { ...session([]), level: "hard" } as ChatRecord;
+		const deck = cardDeck({ record: openRecord(scratch()), now, learning: { getSession: () => chat }, taught: () => new Map() }, { curriculum, bank });
+		const card = deck.next({ chatId: chat.id })!;
+		assert.equal((card.input.payload as { card: string }).card, "acc-0002");
+		assert.deepEqual(card.face, { tags: ["Hard", "From the bank · Accounting"], progress: { done: 0, total: 1 } });
+	});
+
 	const card = (own = false): DeckCard => ({ id: "acc-0001" as CardId, topic: "accounting" as TopicId, level: "easy" as LevelId, ideas: ["n_tax" as IdeaId], own });
 	const tags: Array<[string, NextCard, "topic" | "mixed", string]> = [
 		["a new bank card", { card: card(), reason: { group: "unseen" } }, "topic", "From the bank · Accounting"],

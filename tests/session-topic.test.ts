@@ -52,6 +52,25 @@ describe("a session's Topic", () => {
 		assert.equal(chatStore.listChats().length, before);
 	});
 
+	it("a Level round-trips with its Topic on a Practice session", async () => {
+		const res = await create({ title: "Accounting · Hard", kind: "practice", topic: "accounting", level: "hard" });
+		assert.equal(res.status, 200);
+		const { id } = (await res.json()) as { id: string };
+		assert.equal(chatStore.getChat(id)?.level, "hard");
+		assert.equal(chatStore.listChats().find((c) => c.id === id)?.level, "hard");
+		const plain = (await (await create({ title: "Accounting", kind: "practice", topic: "accounting" })).json()) as { id: string };
+		assert.equal("level" in chatStore.getChat(plain.id)!, false);
+	});
+
+	it("an unknown Level, or a Level with no Topic or on a Learn session, is refused and creates nothing", async () => {
+		const before = chatStore.listChats().length;
+		for (const body of [{ kind: "practice", topic: "accounting", level: "advanced" }, { kind: "practice", level: "hard" }, { topic: "accounting", level: "hard" }]) {
+			const res = await create({ title: "x", ...body });
+			assert.equal(res.status, 400, JSON.stringify(body));
+		}
+		assert.equal(chatStore.listChats().length, before);
+	});
+
 	it("an old session with no Topic lists without one and shows under the ungrouped heading", () => {
 		fs.writeFileSync(path.join(TMP_DATA, "chats", "chat_old.json"), JSON.stringify({
 			id: "chat_old", title: "an old session", createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z", messages: [],
