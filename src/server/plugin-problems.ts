@@ -3,15 +3,21 @@ import { activeProblemOf, activeProblemOccurrenceOf, newMessageId, practiceCardO
 import { clonePluginQuestionJson, freezePluginQuestionValue, samePluginQuestionOccurrence } from "../core/plugin-questions.ts";
 import { preparePluginProblemSubmissionImages } from "../core/plugin-submissions.ts";
 import { validatePluginProblemSubmission, readPluginProblemSubmission, type PluginProblemSnapshot, type PluginProblemProcessingOutcome, type PluginProblemSubmission } from "../core/plugin-problems.ts";
+import { readPracticeCardSubmission } from "../core/practice-cards.ts";
 import type { PluginProblemResolution } from "./plugin-host.ts";
 
 export type ProblemTypeResolver = (pluginId: string, typeId: string, contractVersion: number) => PluginProblemResolution;
-export function requirePluginProblemTarget(record: { kind?: string; messages: readonly LhMessage[] }, input: Pick<PluginProblemSubmissionInput, "problemId" | "occurrence">): PluginProblemSnapshot {
+export function requirePluginProblemTarget(record: { kind?: string; messages: readonly LhMessage[] }, input: Pick<PluginProblemSubmissionInput, "problemId" | "occurrence"> & { submission?: unknown }): PluginProblemSnapshot {
   const active = activeProblemOf(record.messages), occurrence = activeProblemOccurrenceOf(record.messages);
   if (record.kind !== "practice" || !active?.pluginProblem || active.pluginProblem.problemId !== input.problemId || !occurrence || !samePluginQuestionOccurrence(occurrence, input.occurrence))
     throw new ChatInputError("This problem is no longer active. Sync the saved session before trying again.");
-  const phase = practiceCardOf(record.messages)?.phase.kind;
-  if (phase === "right" || phase === "wrong-again") throw new ChatInputError("This card is already graded. Press Next for the next card.");
+  const card = practiceCardOf(record.messages);
+  if (card) {
+    if (card.phase.kind === "right" || card.phase.kind === "wrong-again") throw new ChatInputError("This card is already graded. Press Next for the next card.");
+    const sent = readPracticeCardSubmission(input.submission);
+    if (sent && (sent.hints > 0) !== (card.flips.at(-1)?.state === "retry"))
+      throw new ChatInputError("This card changed since this answer was written. Sync the saved session before trying again.");
+  }
   return active.pluginProblem;
 }
 export interface PreparedPluginProblemSubmission {
@@ -68,7 +74,7 @@ export function preparePluginProblemSubmission(record: { id: string; kind?: stri
     } } : {}),
     finish(current, processing) {
       requireAuthority(processingSignal);
-      const pending = requirePluginProblemTarget(current, target);
+      const pending = requirePluginProblemTarget(current, { ...target, submission: saved.submission });
       if (current.id !== chatId || JSON.stringify(pending) !== captured) throw new ChatInputError("This problem changed. Sync the saved session before trying again.");
       if (snapshot.requiresProcessing && !processingSettled) throw new ChatInputError("Submission processing has not completed");
       const envelope = readPluginProblemSubmission({ ...saved, ...(snapshot.requiresProcessing ? { processing } : {}), submittedAt: new Date().toISOString() });
