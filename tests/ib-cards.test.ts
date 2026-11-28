@@ -213,13 +213,16 @@ describe("grading a card", () => {
 });
 
 describe("the deck the host poses from", () => {
-	it("poses the bank's question with its model answer and rubric, and a face with the Level, tag and progress", () => {
+	it("poses the bank's question with its model answer and rubric, and a face with the Level, tag, progress and Learn this", () => {
 		const f = fixture();
 		const { card } = f.pose();
 		assert.equal(card.input.statement, "Question acc-0001?");
 		assert.equal(card.input.modelSolution, "Model answer acc-0001.");
 		assert.deepEqual((card.input.payload as { ideas: unknown }).ideas, [{ id: "n_tax", name: "Tax shield" }]);
-		assert.deepEqual(card.face, { tags: ["Easy", "From the bank · Accounting"], progress: { done: 0, total: 2 } });
+		assert.deepEqual(card.face, {
+			tags: ["Easy", "From the bank · Accounting"], progress: { done: 0, total: 2 },
+			learn: { topic: "accounting", propositions: ["n_tax"], label: "Accounting" },
+		});
 	});
 
 	it("Skip writes one skipped row, and skipping a retry keeps the first try's miss", async () => {
@@ -234,6 +237,14 @@ describe("the deck the host poses from", () => {
 		await f.turn({ verdict: "wrong", ...miss });
 		f.deck.skip({ chatId: "chat_cards", problemId: second.snapshot.problemId, input: second.snapshot.input });
 		assert.deepEqual(f.rows().map(r => r.result), ["skipped", "missed"]);
+	});
+
+	it("a session narrowed to a Level poses only that Level's cards, and its progress counts only them", () => {
+		const chat = { ...session([]), level: "hard" } as ChatRecord;
+		const deck = cardDeck({ record: openRecord(scratch()), now, learning: { getSession: () => chat }, taught: () => new Map() }, { curriculum, bank });
+		const card = deck.next({ chatId: chat.id })!;
+		assert.equal((card.input.payload as { card: string }).card, "acc-0002");
+		assert.deepEqual(card.face, { tags: ["Hard", "From the bank · Accounting"], progress: { done: 0, total: 1 } });
 	});
 
 	const card = (own = false): DeckCard => ({ id: "acc-0001" as CardId, topic: "accounting" as TopicId, level: "easy" as LevelId, ideas: ["n_tax" as IdeaId], own });
@@ -264,7 +275,7 @@ describe("the deck the host poses from", () => {
 
 describe("plugin activation", () => {
 	function activateWith(contentDir: string | undefined, chat: ChatRecord | null) {
-		const registered = { instructions: [] as string[], tools: [] as string[], types: [] as string[], decks: [] as string[] };
+		const registered = { instructions: [] as string[], tools: [] as string[], types: [] as string[], decks: [] as string[], lines: [] as Record<string, string>[] };
 		const previous = process.env.LH_CONTENT_DIR;
 		if (contentDir) process.env.LH_CONTENT_DIR = contentDir; else delete process.env.LH_CONTENT_DIR;
 		const info = console.info, warn = console.warn;
@@ -284,6 +295,7 @@ describe("plugin activation", () => {
 				},
 				registerProblemType(d: { id: string }) { registered.types.push(d.id); return () => {}; },
 				registerPracticeDeck(d: { typeId: string }) { registered.decks.push(d.typeId); return () => {}; },
+				registerTopicLines(p: { lines: (ids: string[]) => Record<string, string> }) { registered.lines.push(p.lines(["accounting", "dcf"])); return () => {}; },
 				handle: () => () => {},
 				events: { on: () => () => {} },
 				beforeStop() {},
@@ -312,6 +324,7 @@ describe("plugin activation", () => {
 	it("with a bank, a card session gets the card type, the deck, grade_card and the card rules, and no Recap", () => {
 		const cards = activateWith(content(), session([newCardSessionMessage()]));
 		assert.deepEqual([cards.types, cards.decks], [[CARD_TYPE], [CARD_TYPE]]);
+		assert.deepEqual(cards.lines, [{ accounting: "0 / 1 cards" }], "Home's Topic cards get the deck's progress, and a Topic with no cards gets no line");
 		assert.deepEqual(cards.tools, [GRADE_CARD], "only grade_card writes a card session's rows");
 		assert.ok(cards.instructions.includes(CARD_INSTRUCTIONS) && !cards.instructions.includes(RECAP_INSTRUCTIONS));
 		const practice = activateWith(content(), session([]));
@@ -321,7 +334,7 @@ describe("plugin activation", () => {
 
 	it("without a bank, there is no deck, and no bank_questions tool either way", () => {
 		const none = activateWith(undefined, session([]));
-		assert.deepEqual([none.types, none.decks, none.tools], [[], [], ["write_recap"]]);
+		assert.deepEqual([none.types, none.decks, none.tools, none.lines], [[], [], ["write_recap"], []]);
 		assert.ok(!none.instructions.includes(CARD_INSTRUCTIONS));
 	});
 });

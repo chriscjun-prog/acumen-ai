@@ -44,7 +44,7 @@ describe("the round summary", () => {
 		assert.deepEqual(summary, { session: "chat_a", day: TODAY, improved: ["accounting.working-capital"], revisit: ["accounting.deferred-taxes"] });
 		assert.deepEqual(roundSummaryView({ record, curriculum }, "chat_a"), {
 			improved: ["Accounting · Working capital"],
-			revisit: [{ label: "Accounting · Deferred taxes", learn: { topic: "accounting", propositions: ["dt-origin"] } }],
+			revisit: [{ topic: "accounting", propositions: ["dt-origin"], label: "Accounting · Deferred taxes" }],
 		});
 	});
 
@@ -68,7 +68,7 @@ describe("the round summary", () => {
 		assert.deepEqual(record.read().currentSummaries.map(s => [s.improved, s.revisit]), [[["dcf.discounting"], ["accounting.deferred-taxes"]]]);
 		const view = roundSummaryView({ record, curriculum }, "chat_a");
 		assert.deepEqual(view?.improved, ["DCF · Discounting"], "a Subtopic from another Topic is named with its own Topic");
-		assert.deepEqual(view?.revisit.map(r => r.learn.propositions), [["dt-origin", "dt-reversal"]], "Learn this attaches every Idea of the Subtopic the session left coming back");
+		assert.deepEqual(view?.revisit.map(r => r.propositions), [["dt-origin", "dt-reversal"]], "Learn this attaches every Idea of the Subtopic the session left coming back");
 	});
 
 	it("shows none once the session answers again, so a moved-on or failed final write never shows an older one", () => {

@@ -15,6 +15,7 @@ const { readPracticeRoundSummary } = await import("../src/core/practice-cards.ts
 const { POST: create } = await import("../app/api/chats/route.ts");
 const { requirePluginProblemTarget } = await import("../src/server/plugin-problems.ts");
 const { chatStore } = await import("../src/store/chats.ts");
+const { graphStore } = await import("../src/store/graph.ts");
 const { moveCard, openCardSession, startCardSession, CardMoveError } = await import("../src/server/practice-cards.ts");
 const { activeProblemOf, isCardSession, needsContinuation, newMessageId, practiceCardOf, toLlmMessages, asAgentMessages } = await import("../src/core/native-messages.ts");
 const { preparePluginProblemType } = await import("../src/core/plugin-problems.ts");
@@ -34,7 +35,7 @@ const card = (id: string): PracticeDeckCard => ({
 	face: { tags: ["Easy", "From the bank · Accounting"], progress: { done: 0, total: 3 } },
 });
 
-const SUMMARY: PracticeRoundSummary = { improved: ["Accounting · Working capital"], revisit: [{ label: "Accounting · Deferred taxes", learn: { topic: "accounting", propositions: ["dta-origin"] } }] };
+const SUMMARY: PracticeRoundSummary = { improved: ["Accounting · Working capital"], revisit: [{ topic: "accounting", propositions: ["dta-origin"], label: "Accounting · Deferred taxes" }] };
 
 function fixture(cards = ["acc-1", "acc-2", "acc-3"], { endThrows = false } = {}) {
 	const served: string[] = [], skipped: string[] = [], ended: string[] = [];
@@ -245,6 +246,19 @@ describe("Practice on a Topic card", () => {
 		const plain = chatStore.createChat("Accounting", "practice");
 		assert.equal(chatStore.listChats().find(c => c.id === plain.id)?.cardProgress, undefined);
 	});
+
+	it("a Level reopens only its own open session, and the full deck never reopens a Level's", () => {
+		const f = fixture();
+		const hard = chatStore.createChat("Accounting · Hard", "practice", "accounting" as never, "hard" as never);
+		startCardSession(f.host, hard.id);
+		assert.equal(openCardSession(f.host, "accounting" as never, "hard" as never)?.id, hard.id);
+		assert.equal(openCardSession(f.host, "accounting" as never, "easy" as never), undefined, "another Level has its own session");
+		assert.notEqual(openCardSession(f.host, "accounting" as never)?.id, hard.id, "the full deck is not the Hard deck");
+		startCardSession(f.host, f.chat.id);
+		assert.equal(openCardSession(f.host, "accounting" as never)?.id, f.chat.id);
+		chatStore.endChat(hard.id);
+		chatStore.endChat(f.chat.id);
+	});
 });
 
 describe("the Practitioner in a card session", () => {
@@ -308,6 +322,22 @@ describe("Done for now", () => {
 		assert.deepEqual(off.ended, []);
 	});
 
+	it("opens Learn this on a Subtopic to revisit in its Topic, with its Ideas, named by its label, and knows the session to go back to", async () => {
+		const f = fixture();
+		serving(f);
+		startCardSession(f.host, f.chat.id);
+		await endRoute(f.chat.id);
+		graphStore.appendNode({ id: "dta-origin", name: "Name of dta-origin", statement: "Statement.", aliases: [], createdAt: "2026-11-01T00:00:00.000Z", provenance: [{ chatId: "src_curriculum", messageId: "" }] });
+		const learn = (revisit: string) => create(new Request("http://test/api/chats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: revisit, topic: "dcf", cardSession: f.chat.id, revisit }) }));
+		const res = await learn("Accounting · Deferred taxes");
+		assert.equal(res.status, 200);
+		const learnSession = chatStore.getChat(((await res.json()) as { id: string }).id)!;
+		const marker = learnSession.messages[0] as { customType?: string; details?: { propositions: { id: string }[]; card?: unknown } };
+		assert.equal(learnSession.topic, "accounting", "the Subtopic's Topic, whatever the draft sent");
+		assert.deepEqual([marker.customType, marker.details?.propositions.map(p => p.id), marker.details?.card], ["graph-context", ["dta-origin"], { session: f.chat.id, label: "Accounting · Deferred taxes" }]);
+		assert.equal((await learn("Accounting · Working capital")).status, 400, "a label the summary does not list to revisit is refused");
+	});
+
 	it("serves the summary with the saved session", async () => {
 		const f = fixture();
 		serving(f);
@@ -320,10 +350,10 @@ describe("Done for now", () => {
 });
 
 describe("a round summary from a deck", () => {
-	it("is read at the boundary: labels, a Topic and propositions for each Learn this", () => {
+	it("is read at the boundary: labels, and a Topic and propositions for each Learn this", () => {
 		assert.deepEqual(readPracticeRoundSummary(SUMMARY), SUMMARY);
 		assert.deepEqual(readPracticeRoundSummary({ improved: [], revisit: [] }), { improved: [], revisit: [] });
-		for (const bad of [null, "x", { improved: [""], revisit: [] }, { improved: [], revisit: [{ label: "A", learn: { topic: "accounting" } }] }, { improved: [], revisit: [{ label: "A", learn: { topic: "", propositions: [] } }] }]) {
+		for (const bad of [null, "x", { improved: [""], revisit: [] }, { improved: [], revisit: [{ label: "A", topic: "accounting" }] }, { improved: [], revisit: [{ label: "A", topic: "accounting", propositions: [] }] }]) {
 			assert.equal(readPracticeRoundSummary(bad), null, JSON.stringify(bad));
 		}
 	});

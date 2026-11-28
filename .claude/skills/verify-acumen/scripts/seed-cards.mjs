@@ -14,7 +14,7 @@ const topics = JSON.parse(fs.readFileSync(path.resolve(here, "../../../../conten
 export const SUBTOPICS = [
 	{ id: "accounting.seeded-taxes", topic: "accounting", label: "Synthetic taxes" },
 	{ id: "accounting.seeded-cash", topic: "accounting", label: "Synthetic cash" },
-	{ id: "accounting.seeded-deferred", topic: "accounting", label: "Synthetic deferred tax" },
+	{ id: "accounting.seeded-deferred", topic: "accounting", label: "Synthetic tax timing" },
 ];
 const idea = (id, subtopic, name) => ({ id, subtopic: subtopic.id, name, statement: `Synthetic statement for ${name}.`, prereqs: [] });
 const IDEAS = [idea("card-tax-shield", SUBTOPICS[0], "Synthetic tax shield"), idea("card-inventory-cash", SUBTOPICS[1], "Synthetic inventory cash"), idea("card-deferred-tax", SUBTOPICS[2], "Synthetic deferred tax")];

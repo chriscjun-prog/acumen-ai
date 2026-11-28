@@ -54,6 +54,14 @@
 		{
 			"content": [
 				{
+					"type": "text",
+					"text": "Scripted Prober: we start at why a tax shield lowers the tax bill."
+				}
+			]
+		},
+		{
+			"content": [
+				{
 					"type": "toolCall",
 					"name": "grade_card",
 					"arguments": {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
 	SESSION_ENDED_TEXT, cardConclusionPair, cardPosePair, emit, isCardSession, newCardSessionMessage, practiceCardOf,
-	type CardOutcome, type ChatRecord, type ChatSummary, type LhMessage, type TopicId,
+	type CardOutcome, type ChatRecord, type ChatSummary, type LearnThisDraft, type LevelId, type LhMessage, type TopicId,
 } from "../core";
 import { newPluginProblemSnapshot, validatePluginProblemInput } from "../core/plugin-problems.ts";
 import { readPracticeCardFace, readPracticeRoundSummary, type PracticeRoundSummary } from "../core/practice-cards.ts";
@@ -45,9 +45,9 @@ export function startCardSession(host: CardHost, chatId: string): boolean {
 	return true;
 }
 
-export function openCardSession(host: Pick<CardHost, "chatStore" | "resolveDeck">, topic: TopicId | undefined): ChatSummary | undefined {
+export function openCardSession(host: Pick<CardHost, "chatStore" | "resolveDeck">, topic: TopicId | undefined, level?: LevelId): ChatSummary | undefined {
 	if (host.resolveDeck().status !== "available") return undefined;
-	return host.chatStore.listChats().find(chat => chat.kind === "practice" && chat.topic === topic && chat.cardProgress !== undefined);
+	return host.chatStore.listChats().find(chat => chat.kind === "practice" && chat.topic === topic && chat.level === level && chat.cardProgress !== undefined);
 }
 
 export function moveCard(host: CardHost, chatId: string, move: CardMove, problemId: string): ChatRecord {
@@ -83,6 +83,11 @@ export function roundSummaryOf(deck: PracticeDeckResolution, chatId: string): Pr
 	if (deck.status !== "available") return null;
 	try { return readPracticeRoundSummary(deck.deck.summary({ chatId })); }
 	catch (error) { console.warn(`[practice] ${deck.pluginId} could not read the round summary of ${chatId}:`, error); return null; }
+}
+
+export function revisitLearnDraft(deck: PracticeDeckResolution, chatId: string, label: string): LearnThisDraft | undefined {
+	const revisit = roundSummaryOf(deck, chatId)?.revisit.find(item => item.label === label);
+	return revisit && { ...revisit, session: chatId };
 }
 
 export function endCardSession(host: Pick<CardHost, "chatStore" | "resolveDeck">, chatId: string): { endedAt: string | undefined; summary: PracticeRoundSummary | null } {

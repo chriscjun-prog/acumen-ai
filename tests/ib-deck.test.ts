@@ -155,6 +155,14 @@ describe("which card comes next", () => {
 		assert.deepEqual(next(input([card("c-1", ["n_a"]), card("c-2", ["n_b"]), card("c-3", ["n_b"])], rows)), { card: "c-2", group: "unseen" });
 	});
 
+	it("never serves again a card skipped this session, even when it is the only card: it waits for the next session", () => {
+		const only = [card("c-1", ["n_a"])], skip = answer("c-1", ["n_a"], TODAY, "skipped", { session: "chat_now" });
+		assert.equal(nextCard(input(only, [skip])), null);
+		const both = [card("c-1", ["n_a"]), card("c-2", ["n_b"])], skips = [skip, answer("c-2", ["n_b"], TODAY, "skipped", { session: "chat_now" })];
+		assert.equal(nextCard(input(both, skips)), null);
+		assert.deepEqual(next(input(only, [skip], { session: "chat_next" })), { card: "c-1", group: "skipped" });
+	});
+
 	it("returns nothing when the scope holds no cards", () => {
 		assert.equal(nextCard(input([card("c-1", ["n_a"], "easy", dcf)], [])), null);
 	});

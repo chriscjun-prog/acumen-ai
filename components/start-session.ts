@@ -1,4 +1,4 @@
-import type { TopicId } from "@/src/core";
+import type { LevelId, TopicId } from "@/src/core";
 import { clearOpeningPrompt, OPENING_PROMPT_FAILURE, stashOpeningPrompt } from "./opening-prompt";
 
 interface SessionCreation {
@@ -7,7 +7,9 @@ interface SessionCreation {
 	/** Open on the deck's first card instead of sending an opening prompt. */
 	deck?: true;
 	topic?: TopicId;
+	level?: LevelId;
 	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[] };
+	cardSession?: string;
 }
 
 /** Per source-composer instance. Retain a successful creation if storage

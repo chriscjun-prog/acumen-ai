@@ -51,7 +51,7 @@ export { abortPluginWorkerActivity } from "./plugin-worker-activity.ts";
 export * from "./model-catalog.ts";
 export { subscriptionControlsResponse, subscriptionBrowserResponse } from "./web-subscription-http.ts";
 export { sessionCost } from "./pricing.ts";
-export { initializePlugins, getPluginHost, getPluginAgentContributions, getPluginQuestionTypeResolver, getCardHost, pluginTransport } from "./plugins.ts";
+export { initializePlugins, getPluginHost, getPluginAgentContributions, getPluginQuestionTypeResolver, getCardHost, cardLearnDraft, getTopicLines, hasPracticeDeck, pluginTransport } from "./plugins.ts";
 export { CardMoveError, endCardSession, moveCard, openCardSession, roundSummaryOf, startCardSession, type CardHost, type CardMove } from "./practice-cards.ts";
 export { createPluginDocumentRoute } from "./plugin-transport.ts";
 export { pluginProblemAvailabilityOf, type ProblemTypeResolver } from "./plugin-problems.ts";

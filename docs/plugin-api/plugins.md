@@ -30,6 +30,7 @@
 - [PluginToolRenderer](#plugintoolrenderer)
 - [PluginToolRenderProps](#plugintoolrenderprops)
 - [PluginTools](#plugintools)
+- [PluginTopicLines](#plugintopiclines)
 - [PluginView](#pluginview)
 
 ## PluginAction
@@ -263,6 +264,7 @@ export interface PluginBackendContext {
     createBackgroundTool<T extends TSchema>(context: PluginToolContext, definition: PluginBackgroundTool<T>): AgentTool<T>;
     registerInstructions(contribution: PluginInstructions): () => void;
     registerTools(contribution: PluginTools): () => void;
+    registerTopicLines(provider: PluginTopicLines): () => void;
     registerQuestionType<Q extends TSchema, A extends TSchema>(definition: PluginQuestionTypeDefinition<Q, A>): () => void;
     registerProblemType<Q extends TSchema, S extends TSchema>(definition: PluginProblemTypeDefinition<Q, S>): () => void;
     registerPracticeDeck(deck: PracticeDeck): () => void;
@@ -274,7 +276,7 @@ export interface PluginBackendContext {
 }
 ```
 
-**Related types:** [PluginAgentService](plugin-agents.md#pluginagentservice), [PluginBackgroundTool](plugin-workers.md#pluginbackgroundtool), [PluginCleanup](plugins.md#plugincleanup), [PluginInference](plugins.md#plugininference), [PluginInstructions](plugins.md#plugininstructions), [PluginLearningData](plugins.md#pluginlearningdata), [PluginManifest](plugins.md#pluginmanifest), [PluginProblemTypeDefinition](plugin-problems.md#pluginproblemtypedefinition), [PluginQuestionTypeDefinition](plugin-questions.md#pluginquestiontypedefinition), [PluginToolContext](plugins.md#plugintoolcontext), [PluginTools](plugins.md#plugintools), [PluginWorkerService](plugin-workers.md#pluginworkerservice), [PracticeDeck](practice-cards.md#practicedeck), [ServerEvent](events.md#serverevent).
+**Related types:** [PluginAgentService](plugin-agents.md#pluginagentservice), [PluginBackgroundTool](plugin-workers.md#pluginbackgroundtool), [PluginCleanup](plugins.md#plugincleanup), [PluginInference](plugins.md#plugininference), [PluginInstructions](plugins.md#plugininstructions), [PluginLearningData](plugins.md#pluginlearningdata), [PluginManifest](plugins.md#pluginmanifest), [PluginProblemTypeDefinition](plugin-problems.md#pluginproblemtypedefinition), [PluginQuestionTypeDefinition](plugin-questions.md#pluginquestiontypedefinition), [PluginToolContext](plugins.md#plugintoolcontext), [PluginTools](plugins.md#plugintools), [PluginTopicLines](plugins.md#plugintopiclines), [PluginWorkerService](plugin-workers.md#pluginworkerservice), [PracticeDeck](practice-cards.md#practicedeck), [ServerEvent](events.md#serverevent).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -291,6 +293,7 @@ export interface PluginBackendContext {
 - [createBackgroundTool](#pluginbackendcontext-createbackgroundtool)
 - [registerInstructions](#pluginbackendcontext-registerinstructions)
 - [registerTools](#pluginbackendcontext-registertools)
+- [registerTopicLines](#pluginbackendcontext-registertopiclines)
 - [registerQuestionType](#pluginbackendcontext-registerquestiontype)
 - [registerProblemType](#pluginbackendcontext-registerproblemtype)
 - [registerPracticeDeck](#pluginbackendcontext-registerpracticedeck)
@@ -438,6 +441,21 @@ registerTools(contribution: PluginTools): () => void;
 | Parameter | Type |
 | --- | --- |
 | `contribution` | `PluginTools` |
+
+**Returns:** `() => void`.
+
+### PluginBackendContext registerTopicLines
+
+Supply the line under each home-page Topic card. Invalid registration throws;
+returned unregister affects later renders.
+
+```ts
+registerTopicLines(provider: PluginTopicLines): () => void;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `provider` | `PluginTopicLines` |
 
 **Returns:** `() => void`.
 
@@ -2111,6 +2129,41 @@ create(context: PluginToolContext): AgentTool<any>[];
 | `context` | `PluginToolContext` |
 
 **Returns:** `AgentTool<any>[]`.
+
+## PluginTopicLines
+
+Public SDK type, exported as `PluginTopicLines`. Import with `import type`; the SDK has no runtime exports.
+
+One short line of text under each home-page Topic card, such as the student's progress.
+
+```ts
+export interface PluginTopicLines {
+    lines(topicIds: readonly string[]): Readonly<Record<string, string>>;
+}
+```
+
+**Member index** (including nested object members; inherited members are defined in the linked base types):
+
+- [lines](#plugintopiclines-lines)
+
+### PluginTopicLines lines
+
+Return a line for each Topic ID the plugin has one for, keyed by Topic ID. The host
+calls this synchronously on every home-page render with the IDs of the cards it
+shows, so read only what is fast to read. Whitespace collapses to one line; IDs not
+asked for, blank lines and non-string values are dropped. A throw, a promise or a
+non-object result drops this plugin's lines for that render only. When several
+plugins give a line for one Topic, the card shows the first by plugin ID.
+
+```ts
+lines(topicIds: readonly string[]): Readonly<Record<string, string>>;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `topicIds` | `readonly string[]` |
+
+**Returns:** `Readonly<Record<string, string>>`.
 
 ## PluginView
 
