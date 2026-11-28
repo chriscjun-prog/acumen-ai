@@ -160,6 +160,12 @@ describe("SessionRow practice badge (practice sessions, 2026-10-04)", () => {
 		assert.match(html, /Working…/);
 	});
 
+	it("an open card session shows its deck's progress, not a waiting problem", () => {
+		const html = render(item({ kind: "practice", pendingProblem: true, cardProgress: { done: 142, total: 380 } }));
+		assert.match(html, /142 \/ 380 cards ·/);
+		assert.doesNotMatch(html, /Problem waiting/);
+	});
+
 	it("a practice row with a posed problem says the problem is waiting", () => {
 		const html = render(item({ kind: "practice", pendingProblem: true }));
 		assert.match(html, /Problem waiting ·/);

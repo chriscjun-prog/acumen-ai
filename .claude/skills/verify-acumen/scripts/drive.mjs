@@ -1593,8 +1593,14 @@ const features = {
 		const timedMove = async (button) => {
 			await page.evaluate((testid) => {
 				const prev = document.querySelector('[data-testid="practice-card"]')?.dataset.card;
-				const timing = (window.__cardMove = { clicked: 0, shown: 0 });
+				const timing = (window.__cardMove = { clicked: 0, shown: 0, appeared: 0, controls: [] });
 				document.addEventListener("click", (e) => { if (e.target.closest(`[data-testid="${testid}"]`)) timing.clicked = performance.now(); }, { capture: true, once: true });
+				const disabled = (id) => document.querySelector(`[data-testid="${id}"]`)?.disabled ?? null;
+				new MutationObserver(() => {
+					const el = document.querySelector('[data-testid="practice-card"]');
+					if (!timing.appeared && el?.dataset.card && el.dataset.card !== prev) timing.appeared = performance.now();
+					if (timing.appeared) timing.controls.push({ at: Math.round(performance.now() - timing.appeared), skip: disabled("card-skip"), done: disabled("done-for-now") });
+				}).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled", "data-card"] });
 				const watch = () => {
 					const el = document.querySelector('[data-testid="practice-card"]');
 					if (timing.clicked && el?.dataset.card && el.dataset.card !== prev) requestAnimationFrame(() => { timing.shown = performance.now(); });
@@ -1604,8 +1610,24 @@ const features = {
 			}, button);
 			await page.click(`[data-testid="${button}"]`);
 			await page.waitForFunction(() => window.__cardMove.shown > 0, { timeout: 15000 });
-			const { clicked, shown } = await page.evaluate(() => window.__cardMove);
+			await page.keyboard.press("Escape");
+			await W(1500);
+			const { clicked, shown, controls } = await page.evaluate(() => window.__cardMove);
+			const dialog = !!(await page.$('[role="alertdialog"], [role="dialog"]'));
+			const doneDisabled = controls.filter((c) => c.done).map((c) => c.at);
+			const skipReady = controls.find((c) => c.skip === false)?.at;
+			const skipRedisabled = controls.filter((c) => skipReady !== undefined && c.at >= skipReady && c.skip).map((c) => c.at);
+			t.ok(!doneDisabled.length && skipReady !== undefined && !skipRedisabled.length && controls.at(-1)?.skip === false && !dialog,
+				`${button === "card-skip" ? "Skip" : "Next"} lands on a card that is ready at once: Done for now never disabled${doneDisabled.length ? ` (disabled at ${doneDisabled.join(", ")} ms)` : ""}, Skip enabled ${skipReady ?? "never"} ms after the card appeared and never disabled again${skipRedisabled.length ? ` (disabled at ${skipRedisabled.join(", ")} ms)` : ""}, and Escape opens no dialog${dialog ? " (dialog open)" : ""}`);
+			if (dialog) await page.keyboard.press("Escape");
 			return Math.round(shown - clicked);
+		};
+		const focused = () => page.evaluate(() => document.activeElement?.dataset?.testid ?? document.activeElement?.tagName);
+		const occurrenceOf = (messages) => {
+			const pose = messages.findLast((m) => m.role === "toolResult" && m.details?.card);
+			const at = messages.findLastIndex((m) => m.role === "assistant" && m.content.some((b) => b.type === "toolCall" && b.id === pose.toolCallId));
+			const contentIndex = messages[at].content.findIndex((b) => b.id === pose.toolCallId);
+			return { problemId: pose.details.pluginProblem.problemId, occurrence: { messageId: messages[at].id, contentIndex, toolCallId: pose.toolCallId, toolName: messages[at].content[contentIndex].name } };
 		};
 
 		await ctx.goHome();
@@ -1668,12 +1690,28 @@ const features = {
 		t.ok(modelCalls(chatId) === 2, `Next made no model call (${modelCalls(chatId)} model calls, both grades)`);
 		await t.shot("4-next-card");
 
-		await answer("buying inventory uses cash before the sale");
+		await page.evaluate(() => document.activeElement?.blur());
+		await page.keyboard.press("Tab");
+		const tabbed = await focused();
+		await page.keyboard.press("Enter");
+		await page.waitForSelector('[data-testid="card-answer"]', { timeout: 5000 }).catch(() => {});
+		const typing = await focused();
+		t.ok(tabbed === "card-type" && typing === "card-answer", `keyboard only: Tab reaches Type, and Enter opens the answer box with focus in it (${tabbed}, then ${typing})`);
+		await page.keyboard.type("buying inventory uses cash before the sale");
+		await page.keyboard.press("Enter");
 		await phase("right");
 		await settled(chatId);
 		c = await card();
-		t.ok(c.line === right.line && !!(await page.$('[data-testid="card-flip-right"] svg')), `a right answer shows the check and the line (${c.line})`);
+		t.ok(c.line === right.line && !!(await page.$('[data-testid="card-flip-right"] svg')), `a right answer, typed and sent by keyboard, shows the check and the line (${c.line})`);
 		await t.shot("5-flip-right");
+		const callsBefore = modelCalls(chatId);
+		const late = await page.evaluate(async ({ id, target }) => {
+			const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chatId: id, input: { type: "plugin-problem-submission", ...target, submission: { answer: "a second answer from a stale tab", hints: 0 }, thinking: "" } }) });
+			return { status: res.status, error: (await res.json().catch(() => ({}))).error };
+		}, { id: chatId, target: occurrenceOf(chatOf(chatId).messages) });
+		await W(500);
+		c = await card();
+		t.ok(late.status === 400 && /already graded/.test(late.error ?? "") && modelCalls(chatId) === callsBefore && c.phase === "right", `an answer sent to a finished card is refused with a reason and costs no model call (${late.status}: ${late.error})`);
 
 		const secondNextMs = await timedMove("card-next");
 		await W(300);
@@ -1688,8 +1726,15 @@ const features = {
 		const written = rows();
 		t.ok(JSON.stringify(written.map(brief)) === JSON.stringify(["acc-9101 missed hints 3 structural", "acc-9102 right hints 0", "acc-9103 skipped hints 0"]), `the record holds one row per answered or skipped card: ${JSON.stringify(written)}`);
 
-		await page.click('[data-testid="done-for-now"]');
+		await page.evaluate(() => document.activeElement?.blur());
+		const order = [];
+		for (let i = 0; i < 5; i++) { await page.keyboard.press("Tab"); order.push(await focused()); }
+		t.ok(JSON.stringify(order) === JSON.stringify(["card-type", "card-speak", "card-skip", "done-for-now", "card-type"]), `Tab walks the card's front: Type, Speak, Skip, Done for now, then back to Type (${order.join(", ")})`);
+		for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+		const ending = await focused();
+		await page.keyboard.press("Enter");
 		await page.waitForSelector('[data-testid="session-ended"]', { timeout: 15000 });
+		t.ok(ending === "done-for-now", `Enter on Done for now, reached by Tab, ends the session (${ending})`);
 		await W(500);
 		await t.shot("7-done-for-now");
 		const endedAt = (await api(base, `/api/chats/${chatId}`)).endedAt;
