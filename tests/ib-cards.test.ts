@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
 import { runToolCall, type AgentTool } from "@earendil-works/pi-agent-core";
-import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
+import { createFauxCore, fauxAssistantMessage, fauxToolCall, type AssistantMessage, type ToolCall } from "@earendil-works/pi-ai";
 import type { ChatRecord, PluginBackendContext, PluginToolContext, PracticeCardFlip } from "../src/core/plugins.ts";
 import { activate } from "../plugins/ib/src/backend.ts";
 import type { Bank, BankItem } from "../plugins/ib/src/bank.ts";
@@ -23,6 +23,7 @@ import { validatePluginSchema } from "../src/core/plugin-validation.ts";
 const scratchDirs: string[] = [];
 const scratch = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ib-cards-")); scratchDirs.push(dir); return dir; };
 after(() => { for (const dir of scratchDirs) fs.rmSync(dir, { recursive: true, force: true }); });
+process.env.LH_DATA_DIR = scratch();
 
 const TODAY = "2026-11-27" as IsoDate;
 const now = () => new Date(2026, 10, 27, 9);
@@ -61,25 +62,43 @@ function fixture(items: readonly BankItem[] = bank.items) {
 			details: { kind: "plugin-problem-submission", problemId, pluginId: "ib", typeId: CARD_TYPE, contractVersion: 1, submission: { answer: text, hints }, thinking: "", submittedAt: "" },
 		}]);
 	};
-	/** One grading turn: a fresh tool whose calls run through Pi's schema check, then the turn's messages saved as the host saves them. */
+	const tool = () => gradeCardTool({ record, learning: host.learning, pluginId: "ib", now }, { chatId: chat.id, agent: "practice" } as PluginToolContext);
+	/** One grading turn: a fresh tool whose calls run through Pi's schema check, then the turn's messages saved at its end, as the host saves them. */
 	const turn = async (...grades: unknown[]) => {
-		const tool = gradeCardTool({ record, learning: host.learning, pluginId: "ib", now }, { chatId: chat.id, agent: "practice" } as PluginToolContext);
-		const results = [];
+		const grading = tool(), results = [], messages: LhMessage[] = [];
 		for (const raw of grades) {
 			const id = `call_${newMessageId()}`;
-			const call = { type: "toolCall" as const, id, name: GRADE_CARD, arguments: raw as ToolCall["arguments"] };
+			const call = raw === UNPARSEABLE
+				? { type: "toolCall" as const, id, name: GRADE_CARD, arguments: {}, argumentsError: "Unexpected end of JSON input" }
+				: { type: "toolCall" as const, id, name: GRADE_CARD, arguments: raw as ToolCall["arguments"] };
 			const assistant = { id: newMessageId(), role: "assistant", content: [call], timestamp: 0 } as unknown as AssistantMessage;
-			const outcome = await runToolCall(call, { tools: [tool as unknown as AgentTool], assistantMessage: assistant, context: { messages: [] } });
+			const outcome = await runToolCall(call, { tools: [grading as unknown as AgentTool], assistantMessage: assistant, context: { messages: [] } });
 			const result = { ...outcome.result, isError: outcome.isError } as { content: { type: "text"; text: string }[]; details: unknown; isError: boolean; terminate?: boolean };
 			results.push(result);
-			chat = session([...chat.messages, assistant as unknown as LhMessage,
-				{ id: newMessageId(), role: "toolResult", toolCallId: id, toolName: GRADE_CARD, content: result.content, details: result.details, isError: result.isError, timestamp: 0 } as LhMessage]);
+			messages.push(assistant as unknown as LhMessage,
+				{ id: newMessageId(), role: "toolResult", toolCallId: id, toolName: GRADE_CARD, content: result.content, details: result.details, isError: result.isError, timestamp: 0 } as LhMessage);
 		}
+		chat = session([...chat.messages, ...messages]);
 		return results;
 	};
+	/** One grading turn through the Practitioner's own loop on the scripted model's replies; returns how many replies it asked for. */
+	const loop = async (...replies: AssistantMessage[]) => {
+		const { createPracticeAgent } = await import("../src/agent/teacher-agent.ts");
+		const faux = createFauxCore({});
+		faux.setResponses(replies);
+		const agent = createPracticeAgent({ chatId: chat.id } as never, { engine: { model: faux.getModel(), streamFn: faux.streamSimple }, messages: chat.messages, tools: { [GRADE_CARD]: tool() as unknown as AgentTool } });
+		await agent.continue();
+		chat = session([...chat.messages, ...agent.state.messages.slice(chat.messages.length).map(m => ({ id: newMessageId(), ...m }) as LhMessage)]);
+		return faux.state.callCount;
+	};
 	const conclude = (problemId: string) => { chat = session([...chat.messages, ...cardConclusionPair(`call_card_${problemId}`, "movedOn", "done")]); };
-	return { record, deck, pose, answer, turn, conclude, rows: () => record.read().answers, chat: () => chat };
+	return { record, deck, pose, answer, turn, loop, conclude, rows: () => record.read().answers, chat: () => chat };
 }
+
+const UNPARSEABLE = Symbol("arguments that are not JSON");
+const unparseableReply = () => fauxAssistantMessage([{ type: "toolCall", id: `call_${newMessageId()}`, name: GRADE_CARD, arguments: {}, argumentsError: "Unexpected end of JSON input" }], { stopReason: "toolUse" });
+const truncatedReply = () => fauxAssistantMessage([fauxToolCall(GRADE_CARD, { verdict: "right", line: "Right." })], { stopReason: "length" });
+const gradeReply = (raw: Record<string, unknown>) => fauxAssistantMessage([fauxToolCall(GRADE_CARD, raw)], { stopReason: "toolUse" });
 
 const flipOf = (result: { details: unknown }) => (result.details as { cardFlip?: PracticeCardFlip }).cardFlip;
 const problemsOf = (result: { details: unknown }) => (result.details as { problems?: string[] }).problems ?? [];
@@ -205,8 +224,70 @@ describe("grading a card", () => {
 		assert.equal(f.rows().length, 0);
 		assert.equal(needsContinuation(f.chat().messages), false, "a reopen does not grade it again on its own");
 		assert.equal(practiceCardOf(f.chat().messages)?.phase.kind, "grading");
+		f.answer(snapshot.problemId, "it falls by $7.50 net");
 		const [next] = await f.turn({ verdict: "right", line: "Right.", ...quote("falls by $7.50") });
-		assert.equal(flipOf(next!)?.state, "right", "the next turn still grades it");
+		assert.equal(flipOf(next!)?.state, "right", "a new answer is graded");
+	});
+
+	it("a later turn on a stopped answer, as a second tab starts, stops at once and writes nothing", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "net income rises by $7.50");
+		await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "positive" }] })));
+		const [flipped, graded] = await f.turn(
+			{ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "negative" }] },
+			{ verdict: "wrong", ...miss },
+		);
+		assert.deepEqual([flipped, graded].map(r => [r!.terminate === true, (r!.details as { cardUngraded?: boolean }).cardUngraded]), [[true, true], [true, true]]);
+		assert.equal(f.rows().length, 0, "no row the learner did not answer for");
+		assert.equal(needsContinuation(f.chat().messages), false);
+	});
+
+	it("counts refusals per answer, so a turn after an abort gets only what the answer has left", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "net income rises by $7.50");
+		await f.turn({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "positive" }] });
+		assert.equal(needsContinuation(f.chat().messages), true, "an aborted turn is continued on reopen");
+		const results = await f.turn({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "$7.50", sign: "positive" }] }, { verdict: "right", line: "Right." }, { verdict: "wrong", ...miss });
+		assert.deepEqual(results.map(r => r.terminate === true), [false, true, true], "the answer's third refusal is the stop");
+		assert.equal(f.rows().length, 0);
+	});
+
+	it("keeps code's grades for an answer sent again word for word, so a flipped sign gets nothing new", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "net income rises by $7.50");
+		await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "positive" }] })));
+		f.answer(snapshot.problemId, "net income  rises by $7.50 ");
+		const [flipped, graded] = await f.turn({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "negative" }] }, { verdict: "wrong", ...miss });
+		assert.match(problemsOf(flipped!).join(), /Change: wrong\. "rises by \$7\.50" reads as 7\.5/, "the same answer keeps its first grade");
+		assert.equal(flipOf(graded!)?.state, "retry", "the same answer is graded again, on its first grades");
+		assert.deepEqual(f.rows().map(r => r.result), ["missed"]);
+	});
+
+	it("counts calls that are not JSON and calls cut off at the length limit, and stops every call after the cap", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "it falls by $7.50");
+		await f.turn(UNPARSEABLE, UNPARSEABLE);
+		assert.equal(await f.loop(truncatedReply(), gradeReply({ verdict: "right", line: "Right.", ...quote("falls by $7.50") })), 1, "the truncated batch is the answer's third refusal");
+		assert.equal(needsContinuation(f.chat().messages), false);
+		const [after] = await f.turn({ verdict: "right", line: "Right.", ...quote("falls by $7.50") });
+		assert.equal((after!.details as { cardUngraded?: boolean }).cardUngraded, true);
+		assert.equal(f.rows().length, 0);
+	});
+
+	it("ends a run of calls that are not JSON, or are cut off, at the cap", async () => {
+		for (const reply of [unparseableReply, truncatedReply]) {
+			const f = fixture();
+			const { snapshot } = f.pose();
+			f.answer(snapshot.problemId, "it falls by $7.50");
+			assert.equal(await f.loop(...Array.from({ length: 10 }, reply)), 3);
+			assert.equal(needsContinuation(f.chat().messages), false);
+			assert.equal(await f.loop(...Array.from({ length: 10 }, reply)), 1, "a turn on the stopped answer ends after one reply");
+			assert.equal(f.rows().length, 0);
+		}
 	});
 
 	it("counts calls the schema refuses, so a run of malformed calls ends too", async () => {
