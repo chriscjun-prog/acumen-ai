@@ -70,7 +70,7 @@ export interface PracticeRecord {
 	/** In the order each row was first written. */
 	readonly answers: readonly AnswerRow[];
 	readonly cards: readonly OwnCard[];
-	/** At most one per session: the first one written. */
+	/** At most one per session: the last one written. */
 	readonly summaries: readonly RoundSummary[];
 }
 
@@ -160,7 +160,7 @@ export function openRecord(directory: string): RecordStore {
 			const entry = result.data;
 			if ("answer" in entry) { if (!entry.answer.id.startsWith(V1_ROW)) state.answers.set(entry.answer.id, entry.answer); }
 			else if ("card" in entry) { if (!state.cards.has(entry.card.id)) state.cards.set(entry.card.id, entry.card); }
-			else if (!state.summaries.has(entry.summary.session)) state.summaries.set(entry.summary.session, entry.summary);
+			else state.summaries.set(entry.summary.session, entry.summary);
 		}
 		state.record = null;
 	}
