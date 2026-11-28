@@ -16,6 +16,11 @@
 		},
 		{
 			"content": [
+				{ "type": "toolCall", "name": "write_recap", "arguments": { "ideas": [] } }
+			]
+		},
+		{
+			"content": [
 				{ "type": "text", "text": "Scripted Prober: tell me what you already know about Accounting." }
 			]
 		},
