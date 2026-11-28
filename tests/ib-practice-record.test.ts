@@ -38,15 +38,25 @@ describe("the Practice Record file", () => {
 		assert.deepEqual(readRecord(dir).answers.map(r => [r.id, r.result]), [["chat_a:1", "right"], ["chat_a:2", "right"]]);
 	});
 
-	it("keeps the first own card with an ID and the first round summary of a session", () => {
+	it("keeps the first own card with an ID and the last round summary of a session", () => {
 		const dir = scratch();
 		appendRecord(dir, { card: ownCard("own-1", "What is EBITDA?") });
 		appendRecord(dir, { card: ownCard("own-1", "Something else") });
 		appendRecord(dir, { summary: summary("chat_a", ["st_wc"]) });
+		appendRecord(dir, { summary: summary("chat_b", ["st_b"]) });
 		appendRecord(dir, { summary: summary("chat_a", ["st_other"]) });
 		const record = readRecord(dir);
 		assert.deepEqual(record.cards.map(c => c.question), ["What is EBITDA?"]);
-		assert.deepEqual(record.summaries.map(s => s.improved), [["st_wc"]]);
+		assert.deepEqual(record.summaries.map(s => [s.session, s.improved]), [["chat_a", ["st_other"]], ["chat_b", ["st_b"]]], "a left-open summary rewritten later keeps the rewrite");
+	});
+
+	it("keeps the last round summary when a store that read the first one reads again", () => {
+		const dir = scratch();
+		const store = openRecord(dir);
+		store.append({ summary: summary("chat_a", ["st_wc"]) });
+		assert.deepEqual(store.read().summaries.map(s => s.improved), [["st_wc"]]);
+		appendRecord(dir, { summary: summary("chat_a", ["st_other"]) });
+		assert.deepEqual(store.read().summaries.map(s => s.improved), [["st_other"]]);
 	});
 
 	it("skips a torn append and reads the lines around it", () => {
