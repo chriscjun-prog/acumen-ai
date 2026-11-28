@@ -3,6 +3,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
+import { runToolCall, type AgentTool } from "@earendil-works/pi-agent-core";
+import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
 import type { ChatRecord, PluginBackendContext, PluginToolContext, PracticeCardFlip } from "../src/core/plugins.ts";
 import { activate } from "../plugins/ib/src/backend.ts";
 import type { Bank, BankItem } from "../plugins/ib/src/bank.ts";
@@ -59,17 +61,19 @@ function fixture(items: readonly BankItem[] = bank.items) {
 			details: { kind: "plugin-problem-submission", problemId, pluginId: "ib", typeId: CARD_TYPE, contractVersion: 1, submission: { answer: text, hints }, thinking: "", submittedAt: "" },
 		}]);
 	};
-	/** One grading turn: a fresh tool, then the turn's messages saved as the host saves them. */
+	/** One grading turn: a fresh tool whose calls run through Pi's schema check, then the turn's messages saved as the host saves them. */
 	const turn = async (...grades: unknown[]) => {
 		const tool = gradeCardTool({ record, learning: host.learning, pluginId: "ib", now }, { chatId: chat.id, agent: "practice" } as PluginToolContext);
 		const results = [];
 		for (const raw of grades) {
-			const result = await tool.execute("call", raw);
-			results.push(result);
 			const id = `call_${newMessageId()}`;
-			chat = session([...chat.messages,
-				{ id: newMessageId(), role: "assistant", content: [{ type: "toolCall", id, name: GRADE_CARD, arguments: raw }], timestamp: 0 } as unknown as LhMessage,
-				{ id: newMessageId(), role: "toolResult", toolCallId: id, toolName: GRADE_CARD, content: result.content, details: result.details, isError: !!result.isError, timestamp: 0 } as LhMessage]);
+			const call = { type: "toolCall" as const, id, name: GRADE_CARD, arguments: raw as ToolCall["arguments"] };
+			const assistant = { id: newMessageId(), role: "assistant", content: [call], timestamp: 0 } as unknown as AssistantMessage;
+			const outcome = await runToolCall(call, { tools: [tool as unknown as AgentTool], assistantMessage: assistant, context: { messages: [] } });
+			const result = { ...outcome.result, isError: outcome.isError } as { content: { type: "text"; text: string }[]; details: unknown; isError: boolean; terminate?: boolean };
+			results.push(result);
+			chat = session([...chat.messages, assistant as unknown as LhMessage,
+				{ id: newMessageId(), role: "toolResult", toolCallId: id, toolName: GRADE_CARD, content: result.content, details: result.details, isError: result.isError, timestamp: 0 } as LhMessage]);
 		}
 		return results;
 	};
@@ -197,12 +201,33 @@ describe("grading a card", () => {
 		f.answer(snapshot.problemId, "it falls by $7.50");
 		const results = await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "right", line: "Right." })));
 		assert.deepEqual(results.map(r => !!r.isError), [true, true, true]);
-		assert.deepEqual(results.map(r => (r as { terminate?: boolean }).terminate === true), [false, false, true]);
+		assert.deepEqual(results.map(r => r.terminate === true), [false, false, true]);
 		assert.equal(f.rows().length, 0);
 		assert.equal(needsContinuation(f.chat().messages), false, "a reopen does not grade it again on its own");
 		assert.equal(practiceCardOf(f.chat().messages)?.phase.kind, "grading");
 		const [next] = await f.turn({ verdict: "right", line: "Right.", ...quote("falls by $7.50") });
 		assert.equal(flipOf(next!)?.state, "right", "the next turn still grades it");
+	});
+
+	it("counts calls the schema refuses, so a run of malformed calls ends too", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "it falls by $7.50");
+		const results = await f.turn(...Array.from({ length: 4 }, () => ({ verdict: "right", ...quote("falls by $7.50") })));
+		assert.deepEqual(results.map(r => r.isError), [true, true, true, true]);
+		assert.deepEqual(results.map(r => r.terminate === true), [false, false, false, true]);
+		assert.equal((results[3]!.details as { cardUngraded?: boolean }).cardUngraded, true);
+		assert.equal(f.rows().length, 0);
+	});
+
+	it("a call after the turn's stop writes no grade", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "it falls by $7.50");
+		const results = await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "right", line: "Right." })), { verdict: "right", line: "Right.", ...quote("falls by $7.50") });
+		assert.deepEqual(results.map(r => r.terminate === true), [false, false, true, true]);
+		assert.equal(flipOf(results[3]!), undefined);
+		assert.equal(f.rows().length, 0);
 	});
 
 	it("on a numeric card, right with no quote is refused, and a verified quote of the right number is right", async () => {
