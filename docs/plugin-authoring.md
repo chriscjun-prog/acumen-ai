@@ -542,6 +542,8 @@ transactional. Write derived feature data to plugin state, never core learning f
 are additive contributions targeting `prober`, `teacher` and/or `practice`. They do not
 replace host prompts, model settings or built-in tools. Each matching turn gets one
 fresh native Pi loadout with frozen `{chatId, agent}`; the host saves calls/results.
+An optional `when(context)` keeps instructions to the turns it returns true for, as
+`create` returning no tools does for tools.
 Instruction text composes into the system prompt, not separate transcript messages.
 
 Use distinctive native tool names: 1–64 provider-safe letters/digits/underscores/hyphens,

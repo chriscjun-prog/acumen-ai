@@ -1,4 +1,4 @@
-import type { PluginBackendModule } from "learnharness-plugin-api";
+import type { PluginBackendModule, PluginToolContext } from "learnharness-plugin-api";
 import * as z from "zod";
 import "./zod-messages.ts";
 import { createAutoRecap } from "./auto-recap.ts";
@@ -20,22 +20,20 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	const taught = taughtCache(ctx.learning);
 	ctx.events.on(event => taught.observe(event));
 	const deck: CardDeckHost = { record, learning: ctx.learning, taught: taught.read };
+	const cardTurn = ({ chatId }: PluginToolContext) => { const session = ctx.learning.getSession(chatId); return !!session && isCardSession(session); };
 	ctx.registerInstructions({ agents: ["prober"], text: OFF_TOPIC_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["prober"], create: ({ chatId }) => [topicSwitchTool(ctx.learning, chatId)] });
-	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS });
-	ctx.registerTools({ agents: ["practice"], create: context => [recapTool(ctx, context)] });
+	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS, when: context => !cardTurn(context) });
+	ctx.registerTools({ agents: ["practice"], create: context => cardTurn(context) ? [] : [recapTool(ctx, context)] });
 	if (content.bank.items.length) {
 		ctx.registerProblemType(cardProblemType);
 		ctx.registerPracticeDeck(cardDeck(deck, content));
 		setTimeout(() => {
 			try { record.read(); taught.read(); } catch (error) { console.warn("[ib] The deck could not read ahead:", error); }
 		}, 0).unref();
-		ctx.registerInstructions({ agents: ["practice"], text: CARD_INSTRUCTIONS });
+		ctx.registerInstructions({ agents: ["practice"], text: CARD_INSTRUCTIONS, when: cardTurn });
 		const grading = { record, learning: ctx.learning, pluginId: ctx.manifest.id };
-		ctx.registerTools({ agents: ["practice"], create: context => {
-			const session = ctx.learning.getSession(context.chatId);
-			return session && isCardSession(session) ? [gradeCardTool(grading, context)] : [];
-		} });
+		ctx.registerTools({ agents: ["practice"], create: context => cardTurn(context) ? [gradeCardTool(grading, context)] : [] });
 	}
 	ctx.handle(DECK_NEXT, raw => deckNext(deck, content, raw));
 	const autoRecap = createAutoRecap(ctx);

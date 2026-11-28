@@ -1540,15 +1540,17 @@ Agent contributions are additive and apply to explicitly selected agent kinds.
 export interface PluginInstructions {
     agents: PluginAgentKind[];
     text: string;
+    when?(context: PluginToolContext): boolean;
 }
 ```
 
-**Related types:** [PluginAgentKind](plugins.md#pluginagentkind).
+**Related types:** [PluginAgentKind](plugins.md#pluginagentkind), [PluginToolContext](plugins.md#plugintoolcontext).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
 - [agents](#plugininstructions-agents)
 - [text](#plugininstructions-text)
+- [when](#plugininstructions-when)
 
 ### PluginInstructions agents
 
@@ -1561,6 +1563,21 @@ agents: PluginAgentKind[];
 ```ts
 text: string;
 ```
+
+### PluginInstructions when
+
+Asked synchronously once per matching turn; the text joins only the turns it returns true for.
+A throw omits the package's whole contribution for that turn. Leave out to join every turn.
+
+```ts
+when?(context: PluginToolContext): boolean;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `context` | `PluginToolContext` |
+
+**Returns:** `boolean`.
 
 ## PluginLearningData
 

@@ -120,6 +120,9 @@ export type PluginAgentKind = "prober" | "teacher" | "practice";
 export interface PluginInstructions {
 	agents: PluginAgentKind[];
 	text: string;
+	/** Asked synchronously once per matching turn; the text joins only the turns it returns true for.
+	 * A throw omits the package's whole contribution for that turn. Leave out to join every turn. */
+	when?(context: PluginToolContext): boolean;
 }
 export interface PluginToolContext {
 	readonly chatId: string;

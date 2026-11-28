@@ -61,7 +61,9 @@ and the Ideas the miss was on. Code turns the verdict and the try into the flip
 (`FLIPS`), writes the answer's row to the Practice Record, and returns the flip for
 the card screen. One row per served card: a first miss is written as missed at once,
 and the retry's grade replaces it. **Skip** writes a skipped row, unless the card
-already has one. Numeric cards will get code's verdict from P1b's checker through
+already has one. Those are a card session's only writers: it gets neither
+`write_recap` nor the Recap rules, and a Practice session without cards never gets the
+card rules (`when` on each instruction block). Numeric cards will get code's verdict from P1b's checker through
 `codeVerdict`; until then the model's verdict stands.
 
 The Practice Record is `practice-record.jsonl` in the plugin's data folder, one entry

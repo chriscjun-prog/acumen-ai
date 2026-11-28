@@ -62,7 +62,7 @@ export interface PluginHostDependencies {
 	/** Startup installation/recovery failures, including failures before a package directory exists. */
 	installationErrors?: Record<string, string>;
 }
-interface Instructions { agents: Set<PluginAgentKind>; text: string }
+interface Instructions { agents: Set<PluginAgentKind>; text: string; when?: (context: PluginToolContext) => boolean }
 interface Tools { agents: Set<PluginAgentKind>; create: PluginTools["create"] }
 type QuestionDefinition = NativePluginQuestionDefinition;
 /** Frozen per-turn provenance, admitted atomically with ordinary package contributions. */
@@ -275,7 +275,9 @@ export function createPluginHost(deps: PluginHostDependencies) {
 						requireLive();
 						const agents = targets(contribution?.agents);
 						if (typeof contribution.text !== "string" || !contribution.text.trim()) throw new Error("Plugin instructions must contain nonempty text");
-						const registered = { agents, text: contribution.text };
+						const { when } = contribution;
+						if (when !== undefined && typeof when !== "function") throw new Error("Plugin instructions' when must be a function");
+						const registered: Instructions = { agents, text: contribution.text, ...(when ? { when: (context: PluginToolContext) => when.call(contribution, context) } : {}) };
 						activation.instructions.add(registered);
 						return () => { activation.instructions.delete(registered); };
 					},
@@ -458,7 +460,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		});
 		for (const { pkg, activation, instructions, factories, questions, problems } of contributions) {
 			try {
-				const texts = instructions.filter(item => item.agents.has(turn.agent)).map(item => item.text);
+				const texts = instructions.filter(item => item.agents.has(turn.agent) && (!item.when || item.when(turn) === true)).map(item => item.text);
 				const tools: AgentTool<any>[] = [];
 				const packageNames = new Set<string>();
 				for (const factory of factories.filter(item => item.agents.has(turn.agent))) {
