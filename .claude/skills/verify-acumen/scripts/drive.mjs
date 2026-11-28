@@ -1649,6 +1649,80 @@ const features = {
 		await page.setContent(`<pre style="font:12px monospace;white-space:pre-wrap">${JSON.stringify(log, null, 2).replace(/</g, "&lt;")}</pre>`);
 		await t.shot("1-deck-next-responses");
 	},
+
+	async "draft-survives-leave"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const scriptFile = path.join(dataDir, "..", "script.json");
+		t.ok(fs.existsSync(scriptFile), "instance was launched with --script");
+		if (!fs.existsSync(scriptFile)) return;
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const pose = steps[0]?.content.find((b) => b.type === "toolCall" && b.name === "problem")?.arguments;
+		const recap = steps[1]?.content.find((b) => b.type === "toolCall" && b.name === "write_recap");
+		const hint = steps[2]?.content.find((b) => b.type === "text")?.text;
+		t.ok(pose && recap && hint && steps.length === 3, "script has the draft-survives shape (problem, the left-open Recap, then a hint that leaves the problem open)");
+		if (!(pose && hint)) return;
+		const field = '[data-testid="practice-thinking-field"] [contenteditable]';
+		const draft = () => page.evaluate((s) => document.querySelector(s)?.innerText.trim() ?? null, field);
+		const settled = async (id) => {
+			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
+			await W(800);
+		};
+		const openRow = async (title, chatId) => {
+			await page.evaluate((s) => [...document.querySelectorAll('[data-testid="session-row"]')].find((row) => row.innerText.split("\n")[0] === s).click(), title);
+			if (chatId) await page.waitForFunction((id) => location.pathname === `/chat/${id}`, { timeout: 30000 }, chatId);
+			else await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 30000 });
+			await W(1500);
+		};
+		const backToAccounting = async (chatId) => {
+			await openRow("Accounting", chatId);
+			await page.waitForSelector(field, { timeout: 30000 });
+			return draft();
+		};
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-practice-accounting"]');
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
+		const chatId = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s), { timeout: 90000 }, pose.statement);
+		await settled(chatId);
+		const typed = "half-typed: the expense is deductible, so taxes fall by";
+		await page.click(field);
+		await page.keyboard.type(typed);
+		await W(300);
+		await t.shot("1-half-typed");
+
+		await chord(page, "g");
+		await page.waitForFunction(() => location.pathname === "/", { timeout: 30000 });
+		await W(1500);
+		let back = await backToAccounting(chatId);
+		await t.shot("2-back-after-mod-g");
+		t.ok(back === typed, `Mod+G to Home and back through the sidebar keeps the thinking (${JSON.stringify(back)})`);
+		const recorded = fs.readFileSync(path.join(dataDir, "core-plugin-data", "ib", "practice-record.json"), "utf8");
+		const session = await api(base, `/api/chats/${chatId}`);
+		t.ok(recorded.includes(chatId) && !session.endedAt, "Home wrote the left-open Recap and the session stays open");
+
+		const more = " 2.50";
+		await page.click(field);
+		await page.keyboard.press("End");
+		await page.keyboard.type(more);
+		await openRow("test session. ask a few questions");
+		await t.shot("3-other-session");
+		t.ok(!(await text(page)).includes(typed), "another session does not show the draft");
+		back = await backToAccounting(chatId);
+		await t.shot("4-back-after-sidebar");
+		t.ok(back === typed + more, `another session and back through the sidebar keeps the thinking (${JSON.stringify(back)})`);
+
+		await page.click('[data-testid="practice-send"]');
+		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, hint);
+		await settled(chatId);
+		await t.shot("5-submitted");
+		t.ok((await draft()) === "", "the field is empty once the thinking is submitted");
+		t.ok(JSON.stringify((await api(base, `/api/chats/${chatId}`)).messages).includes(typed + more), "GET /api/chats/:id holds the submitted thinking");
+		await openRow("test session. ask a few questions");
+		back = await backToAccounting(chatId);
+		await t.shot("6-back-after-submitting");
+		t.ok(back === "", `coming back after submitting shows no draft (${JSON.stringify(back)})`);
+	},
 };
 
 async function main() {
@@ -1663,7 +1737,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next"];
+	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });

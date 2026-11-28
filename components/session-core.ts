@@ -70,6 +70,14 @@ export interface SessionRecordReadOptions {
 	tolerateHttpFailure?: boolean;
 }
 export interface PluginQuestionDraft { answer: PluginQuestionAnswerState; thinking: string; readingThinking: string }
+export interface PracticeDraft { thinking: string; revision: number }
+export interface SessionDrafts {
+	questions: Map<string, QuestionDraft>;
+	pluginQuestions: Map<string, PluginQuestionDraft>;
+	pluginProblems: Map<string, PluginProblemDraft>;
+	practice: Map<string, PracticeDraft>;
+}
+export const newSessionDrafts = (): SessionDrafts => ({ questions: new Map(), pluginQuestions: new Map(), pluginProblems: new Map(), practice: new Map() });
 export type SessionStatus = "ready" | "submitted" | "streaming" | "error";
 
 /** How often to poll turnInFlight while a racing turn runs (409 retry). */
@@ -258,6 +266,7 @@ export interface SessionModelOptions extends SessionModelDeps {
 	initialMessages: LhMessage[];
 	/** Retained, memory-only server failure when reopening a session. */
 	initialError?: string;
+	drafts?: SessionDrafts;
 	/** Fires on every state change (the hook re-renders). */
 	onChange?: () => void;
 	/** The reattach settled terminal (turn-settled): no turn running, the
@@ -282,9 +291,10 @@ export class SessionModel {
 	// at every full sync; the write-ahead absorbs the optimistic entries.
 	private base: LhMessage[];
 	private tail: LhMessage[] = [];
-	private questionDrafts = new Map<string, QuestionDraft>();
-	private pluginQuestionDrafts = new Map<string, PluginQuestionDraft>();
-	private pluginProblemDrafts = new Map<string, PluginProblemDraft>();
+	private readonly questionDrafts: Map<string, QuestionDraft>;
+	private readonly pluginQuestionDrafts: Map<string, PluginQuestionDraft>;
+	private readonly pluginProblemDrafts: Map<string, PluginProblemDraft>;
+	private readonly practiceDrafts: Map<string, PracticeDraft>;
 	private pluginProblemAvailability?: PluginProblemAvailability;
 	private reconciliationValue: SessionState["reconciliation"] = "ready";
 	private pluginQuestionAvailability?: PluginQuestionAvailability;
@@ -335,6 +345,11 @@ export class SessionModel {
 
 	constructor(opts: SessionModelOptions) {
 		this.chatId = opts.chatId;
+		const drafts = opts.drafts ?? newSessionDrafts();
+		this.questionDrafts = drafts.questions;
+		this.pluginQuestionDrafts = drafts.pluginQuestions;
+		this.pluginProblemDrafts = drafts.pluginProblems;
+		this.practiceDrafts = drafts.practice;
 		this.base = copyImmutableData(opts.initialMessages);
 		this.tail = copyImmutableData(this.tail);
 		if (pluginQuestionCallsOf(this.base).some(call => call.status === "answerable" || call.status === "unreadable")) { this.reconciliationValue = "syncing"; this.readyRef = false; }
@@ -527,6 +542,12 @@ export class SessionModel {
 	pluginProblemDraft(snapshot: PluginProblemSnapshot): PluginProblemDraft {
 		let draft = this.pluginProblemDrafts.get(snapshot.problemId);
 		if (!draft) { draft = { submission: { status: "empty" }, thinking: "" }; this.pluginProblemDrafts.set(snapshot.problemId, draft); }
+		return draft;
+	}
+
+	practiceDraft(problemCallId: string): PracticeDraft {
+		let draft = this.practiceDrafts.get(problemCallId);
+		if (!draft) { draft = { thinking: "", revision: 0 }; this.practiceDrafts.set(problemCallId, draft); }
 		return draft;
 	}
 
@@ -1169,7 +1190,6 @@ export class SessionModel {
 		this.setStatus("ready");
 	}
 
-	/** Submission snapshots outlive the dock, not the session mount. */
 	questionDraft(questionKey: string): QuestionDraft | undefined {
 		return this.questionDrafts.get(questionKey);
 	}

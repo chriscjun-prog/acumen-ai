@@ -11,6 +11,7 @@ import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { PathInput } from "@/components/path-input";
 import type { PrepareThinkingSubmission } from "./plugin-submission-adapters";
+import type { PracticeDraft } from "./session-core";
 import { cn } from "@/lib/utils";
 
 /**
@@ -40,6 +41,7 @@ export interface PracticeDockProps {
 	/** The pose's arguments — only the statement is the learner's (the
 	 *  mode badge would edge toward announcing the target; dropped). */
 	input: { statement: string };
+	draft?: PracticeDraft;
 	/** Collapse state, owned by the DockOverlay. */
 	expanded: boolean;
 	onExpand: () => void;
@@ -67,18 +69,35 @@ export interface PracticeDockProps {
 	busy?: boolean;
 }
 
-export function PracticeDock({ viewReader, problemCallId, input, expanded, onExpand, onSubmit, onPrepareSubmission, customInput, hasPendingInput = false, preparing = false, onEscape, compactionRunning = false, busy = false }: PracticeDockProps) {
+const shownDocks = new WeakMap<PracticeDraft, (thinking: string) => void>();
+
+export function PracticeDock({ viewReader, problemCallId, input, draft, expanded, onExpand, onSubmit, onPrepareSubmission, customInput, hasPendingInput = false, preparing = false, onEscape, compactionRunning = false, busy = false }: PracticeDockProps) {
 	const controller = useOptionalInteractionLayers();
 	const rootRef = useRef<HTMLElement>(null);
-	const [nativeThinking, setNativeThinking] = useState("");
+	const [nativeThinking, setNativeThinking] = useState(draft?.thinking ?? "");
 	const custom = useRef(customInput); custom.current = customInput;
+	const nativeDraft = useRef(draft); nativeDraft.current = draft;
 	const thinking = customInput ? customInput.thinking : nativeThinking;
-	const setThinking = (value: string) => { if (custom.current) custom.current.onThinkingChange(value); else setNativeThinking(value); };
+	const setThinking = (value: string) => {
+		if (custom.current) return custom.current.onThinkingChange(value);
+		const shared = nativeDraft.current;
+		if (!shared) return setNativeThinking(value);
+		shared.thinking = value;
+		shownDocks.get(shared)?.(value);
+	};
 	// Ref MIRRORS the field ("nothing gets lost", the question-dock
 	// discipline): a submit resuming after `await finishDictation()` reads
 	// the tail, never a stale closure.
 	const thinkingRef = useRef(thinking); thinkingRef.current = thinking;
 	const editRevision = useRef(0);
+	const revision = () => nativeDraft.current?.revision ?? editRevision.current;
+	const edited = () => { if (nativeDraft.current) nativeDraft.current.revision++; else editRevision.current++; };
+	useLayoutEffect(() => {
+		if (!draft) return;
+		const show = (value: string) => { thinkingRef.current = value; setNativeThinking(value); };
+		shownDocks.set(draft, show);
+		return () => { if (shownDocks.get(draft) === show) shownDocks.delete(draft); };
+	}, [draft]);
 	useLayoutEffect(() => {
 		if (!viewReader) return;
 		const read = () => thinkingRef.current;
@@ -90,7 +109,7 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 		useCallback(
 			(t: string) => {
 				const v = joinDictation(thinkingRef.current, t);
-				thinkingRef.current = v; editRevision.current++;
+				thinkingRef.current = v; edited();
 				setThinking(v);
 			},
 			[],
@@ -104,9 +123,9 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 		const prepare = customInput?.prepare ?? onPrepareSubmission;
 		if (prepare) {
 			if (customInput ? !customInput.ready : (!thinkingRef.current.trim() && !hasPendingInput)) return;
-			let capturedRevision = editRevision.current;
-			prepare(() => { capturedRevision = editRevision.current; return customInput ? thinkingRef.current : thinkingRef.current.trim(); }, captured => {
-				if (editRevision.current === capturedRevision && (customInput ? thinkingRef.current : thinkingRef.current.trim()) === captured) { thinkingRef.current = ""; setThinking(""); }
+			let capturedRevision = revision();
+			prepare(() => { capturedRevision = revision(); return customInput ? thinkingRef.current : thinkingRef.current.trim(); }, captured => {
+				if (revision() === capturedRevision && (customInput ? thinkingRef.current : thinkingRef.current.trim()) === captured) { thinkingRef.current = ""; setThinking(""); }
 			});
 			return;
 		}
@@ -169,7 +188,7 @@ export function PracticeDock({ viewReader, problemCallId, input, expanded, onExp
 				<PathInput
 					value={thinking}
 					onValueChange={(value) => {
-						thinkingRef.current = value; editRevision.current++;
+						thinkingRef.current = value; edited();
 						setThinking(value);
 					}}
 					onKeyDown={(e) => {
