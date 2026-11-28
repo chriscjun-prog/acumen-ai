@@ -1966,7 +1966,7 @@ const features = {
 		const second = await browser.newPage();
 		await second.setViewport({ width: 1400, height: 900 });
 		await second.goto(base + "/", { waitUntil: "networkidle2", timeout: 90000 });
-		await W(800);
+		await until(() => summariesOf(first).length > 0);
 		const [written] = summariesOf(first);
 		t.ok(summariesOf(first).length === 1 && same(written?.improved, [cash]) && same(written?.revisit, [taxes]) && written?.day === localDay(0),
 			`Home opened in a second window writes the round summary from the rows: cash improved, taxes to revisit (${JSON.stringify(written)})`);
@@ -2030,6 +2030,7 @@ const features = {
 		await phase("right");
 		await settled(later);
 		await homeByKeyboard();
+		await until(() => summariesOf(later).length > 0);
 		t.ok(same(summariesOf(later).map((s) => [s.improved, s.revisit]), [[[deferred], []]]), `Mod+G writes the new session's summary (${JSON.stringify(summariesOf(later))})`);
 		await backFromSidebar(later);
 		t.ok(same(await roundSummaryOn(page), { improved: [SYNTHETIC_DEFERRED], revisit: [], learn: 0 }), "back in the session, it shows above the card");
@@ -2043,6 +2044,7 @@ const features = {
 		await W(800);
 		t.ok(!(await page.$('[data-testid="round-summary"]')), "a reload after answering again shows no summary: the one written before that answer no longer holds");
 		await homeByKeyboard();
+		await until(() => summariesOf(later).length > 1);
 		const rewritten = summariesOf(later);
 		t.ok(rewritten.length === 2 && same([rewritten[1].improved, rewritten[1].revisit], [[taxes, deferred], []]), `answering more rewrites it, as a second line (${JSON.stringify(rewritten.map((s) => s.improved))})`);
 		await backFromSidebar(later);
