@@ -317,6 +317,29 @@ describe("a question the learner pasted", () => {
 		assert.equal(p.record.read().cards.length, 1);
 	});
 
+	it("pasted again after the bank changed, stays in its first Topic, so the session and its card agree", () => {
+		const p = pasted();
+		p.deck.addQuestion({ chatId: p.open("chat_a", "accounting"), question: QUESTION });
+		const moved = { ...curriculum, subtopics: [{ id: "dcf.taxes", topic: "dcf", label: "Taxes" }], ideas: [{ id: "n_dcf_tax", subtopic: "dcf.taxes", name: "Taxes in free cash flow", statement: "Depreciation lowers the taxes a company pays.", prereqs: [] }] } as unknown as Curriculum;
+		const chats = new Map<string, ChatRecord>([["chat_b", { ...session([], "accounting"), id: "chat_b" }]]);
+		const updated = cardDeck({ record: p.record, now, learning: { getSession: id => chats.get(id) ?? null }, taught: () => new Map() },
+			{ curriculum: moved, bank: { items: [{ ...asked("dcf-0001", ["n_dcf_tax"], QUESTION), topic: "dcf" as TopicId }], rejects: [] } });
+		assert.equal(updated.questionTopic(QUESTION), "accounting");
+		const again = updated.addQuestion({ chatId: "chat_b", question: QUESTION })!;
+		assert.deepEqual([(again.input.payload as { card: string }).card, p.record.read().cards.length], ["own:chat_a", 1]);
+	});
+
+	it("two pastes that match no Idea and open with the same words are two Ideas, so each comes back as itself", () => {
+		const p = pasted();
+		const opening = "What do you remember most about how a company pays its taxes, growing up";
+		const ideaOf = (card: { input: { payload: unknown } }) => (card.input.payload as { ideas: { id: string }[] }).ideas[0]!.id;
+		const first = ideaOf(p.deck.addQuestion({ chatId: p.open("chat_a", "accounting"), question: `${opening} in a family business near the coast?` })!);
+		const second = ideaOf(p.deck.addQuestion({ chatId: p.open("chat_b", "accounting"), question: `${opening} in a city apartment?` })!);
+		assert.match(first, /^label:/);
+		assert.match(second, /^label:/);
+		assert.notEqual(first, second);
+	});
+
 	it("is refused, and nothing is kept, when no bank question shares a word with it", () => {
 		const p = pasted();
 		assert.equal(p.deck.questionTopic("Explain photosynthesis."), null);

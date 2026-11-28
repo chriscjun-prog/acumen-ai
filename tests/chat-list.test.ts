@@ -33,6 +33,15 @@ it("one chat file that can't be read hides no other session", () => {
 	finally { fs.unlinkSync(loop); }
 });
 
+it("a chat file that could not be read lists again once it can, with nothing else about the file changed", () => {
+	const chat = chatStore.createChat("Readable again");
+	const file = path.join(TMP_DATA, "chats", `${chat.id}.json`);
+	fs.chmodSync(file, 0o000);
+	try { chatStore.listChats(); }
+	finally { fs.chmodSync(file, 0o644); }
+	assert.ok(chatStore.listChats().some(c => c.id === chat.id));
+});
+
 it("hands out copies, so a caller's change never reaches the next list", () => {
 	const chat = chatStore.createChat("Kept");
 	const listed = chatStore.listChats().find(c => c.id === chat.id)!;
