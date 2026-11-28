@@ -100,7 +100,7 @@ import { PluginSessionTopBarActions } from "@/components/plugin-chrome";
 import { usePluginShortcutPage } from "@/components/plugin-shortcuts";
 import { createPluginSessionActionContext, type PluginSessionViewInput } from "@/src/core";
 import type { SessionInputViewReader, SessionViewTargets, NativeQuestionViewState, ViewReaderRef } from "./session-view-readers";
-import type { JobRecord, Phase3, QuestionAnswerData, QuestionFormDraft, TopicId, TurnUsage, SessionPricing } from "@/src/core";
+import type { JobRecord, Phase3, PracticeRoundSummary, QuestionAnswerData, QuestionFormDraft, TopicId, TurnUsage, SessionPricing } from "@/src/core";
 import type { LhViewMessage } from "@/src/core";
 import { PhaseChip, PhaseDivider } from "@/components/phase-divider";
 import {
@@ -275,11 +275,14 @@ export function Chat({
 	initialEndedAt,
 	topic,
 	initialPluginProblemAvailability,
+	initialRoundSummary = null,
 }: {
 	chatId: string;
 	title: string;
 	initialMessages: LhMessage[];
 	initialPluginProblemAvailability?: PluginProblemAvailability;
+	/** A card session's last round summary. */
+	initialRoundSummary?: PracticeRoundSummary | null;
 	/** Memory-only settlement notice supplied on reopening. */
 	initialError?: string;
 	/** The session kind (practice sessions, owner 2026-10-04): practice
@@ -594,14 +597,23 @@ export function Chat({
 	const [endedAt, setEndedAt] = useState(initialEndedAt);
 	const ended = endedAt !== undefined;
 	const [ending, setEnding] = useState(false);
+	const [roundSummary, setRoundSummary] = useState(initialRoundSummary);
 	const pressEndSession = async () => {
 		if (kind === "practice" && !cardSession) { void send({ type: "end" }); return; }
 		setEnding(true);
 		try {
 			const res = await fetch(`/api/chats/${encodeURIComponent(chatId)}/end`, { method: "POST" });
-			if (res.ok) setEndedAt(((await res.json()) as { endedAt: string }).endedAt);
+			if (!res.ok) return;
+			const ended = (await res.json()) as { endedAt: string; summary?: PracticeRoundSummary | null };
+			if (ended.summary !== undefined) setRoundSummary(ended.summary);
+			setEndedAt(ended.endedAt);
 		} finally { setEnding(false); }
 	};
+	const moveAndCloseSummary = useCallback(async (move: "next" | "skip", problemId: string) => {
+		const refused = await moveCard(move, problemId);
+		if (refused === null) setRoundSummary(null);
+		return refused;
+	}, [moveCard]);
 	const busyRef = useRef(busy);
 	busyRef.current = busy;
 	const abortableRef = useRef(busy);
@@ -1173,7 +1185,11 @@ export function Chat({
 		if (!record) return;
 		if (Array.isArray(record.turns)) setTurns(record.turns);
 		setPricing(record.pricing);
-		if (record.endedAt) { setEndedAt(record.endedAt); return; }
+		if (record.endedAt) {
+			if (record.roundSummary !== undefined) setRoundSummary(record.roundSummary);
+			setEndedAt(record.endedAt);
+			return;
+		}
 		// The continuation seam (contracts.ts protocol §4): a job result
 		// landing in the record leaves the agent owing a continuation — the
 		// record ENDS on un-consumed results, the dock owns no question, and
@@ -1326,6 +1342,7 @@ export function Chat({
 		const record = await syncTurns("replace");
 		if (!record) return;
 		if (record.title) setTitleText(record.title);
+		if (record.roundSummary !== undefined) setRoundSummary(record.roundSummary);
 		setCompacting(record.compacting === true);
 		if (record.turnInFlight === true) attachToRunningTurn();
 	}, [syncTurns, attachToRunningTurn]);
@@ -1800,7 +1817,8 @@ export function Chat({
 						dictation={dictation}
 						sendError={error && !parseModelsRefusal(error.message) && !parseProviderKeyRefusal(error.message) ? error.message : undefined}
 						send={send}
-						move={moveCard}
+						move={moveAndCloseSummary}
+						summary={roundSummary}
 					/>
 				) : (
 				<Conversation className="h-full min-w-0 flex-1" initial="instant" contextRef={scrollContextRef}>

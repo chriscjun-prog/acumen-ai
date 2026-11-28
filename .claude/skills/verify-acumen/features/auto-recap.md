@@ -1,5 +1,7 @@
 # Automatic Recap
 
+This covers Practice sessions without cards (the golden seed has no bank). A card session left open gets its round summary from code instead, with no model call; see [round-summary](./round-summary.md).
+
 A Practice session left open gets its Recap with no click, the next time the learner opens Home or starts a session. There is no idle timer and no server stop hook. A session counts as left open when it is a Practice session with at least one completed reply (one that errored or was aborted does not count), has not ended, and has no turn running. Opening Home writes the Recap of each one: Home posts `/api/home/opened` each time it shows, so a browser Back to Home counts too. Starting a session writes the Recap of each one except the new session. One background model call per session lists its Ideas through `write_recap`'s schema, with no retests: a miss whose retest never happened is recorded as missed.
 
 The session stays open. A learner who only glanced at Home goes back and keeps working. The Recap records the last reply it covers (`leftOpenThrough`). The next time the session is left it is rewritten once if more was answered, and not at all otherwise. End session writes its own Recap over it and ends the session; only End session ends a Practice session. A turn that starts in the session cancels a Recap still being written. A failed call is tried again on the next Home open or session start. Learn sessions are never Recapped this way.

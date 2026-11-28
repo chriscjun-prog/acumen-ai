@@ -43,7 +43,7 @@ import {
 import { copyImmutableData, pendingPluginQuestionOf, pluginQuestionCallsOf } from "../src/core/index.ts";
 import { pluginQuestionOccurrenceKey, samePluginQuestionOccurrence, type PluginQuestionAnswerState, type PluginQuestionSnapshot, type PluginQuestionOccurrence } from "../src/core/index.ts";
 
-import type { PluginProblemSnapshot, PluginProblemSubmissionState } from "../src/core/index.ts";
+import type { PluginProblemSnapshot, PluginProblemSubmissionState, PracticeRoundSummary } from "../src/core/index.ts";
 
 export interface PluginProblemAvailability { problemId: string; status: "available" | "unavailable" }
 export interface PluginProblemDraft { submission: PluginProblemSubmissionState; thinking: string }
@@ -59,6 +59,8 @@ export interface SessionRecordSnapshot {
 	endedAt?: string;
 	title?: string;
 	compacting?: boolean;
+	/** A card session's last round summary, or null. Absent on every other session. */
+	roundSummary?: PracticeRoundSummary | null;
 }
 export interface SessionRecordReadOptions {
 	adoption?: "replace" | "append" | "none";

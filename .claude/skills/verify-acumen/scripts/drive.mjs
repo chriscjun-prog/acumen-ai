@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { CURRICULUM_SOURCE, TEACH_CHAT, TAUGHT, UNTAUGHT } from "./seed-curriculum.mjs";
 import { CARDS as DECK_CARDS, answerLine, localDay } from "./seed-deck.mjs";
-import { CARDS as PRACTICE_CARDS } from "./seed-cards.mjs";
+import { CARDS as PRACTICE_CARDS, SUBTOPICS as CARD_SUBTOPICS } from "./seed-cards.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skill = path.resolve(here, "..");
@@ -56,6 +56,15 @@ export async function open({ port = 3010, width = 1400, height = 900 } = {}) {
 }
 
 const api = async (base, p) => (await fetch(base + p)).json();
+/** The round summary on screen: its Subtopic labels under Improved and To revisit, and how many Learn this buttons. */
+const roundSummaryOn = (page) => page.evaluate(() => {
+	const el = document.querySelector('[data-testid="round-summary"]');
+	const labels = (list) => [...(el?.querySelectorAll(`[data-testid="${list}"] [data-testid="round-summary-label"]`) ?? [])].map((label) => label.innerText.trim());
+	return el && { improved: labels("round-summary-improved"), revisit: labels("round-summary-revisit"), learn: el.querySelectorAll('[data-testid="round-summary-learn"]').length };
+});
+const [SYNTHETIC_TAXES, SYNTHETIC_CASH, SYNTHETIC_DEFERRED] = CARD_SUBTOPICS.map((subtopic) => `Accounting · ${subtopic.label}`);
+/** The cards seed after the tax-shield card is missed and the inventory card is right. */
+const SUMMARY_AFTER_ONE_OF_EACH = { improved: [SYNTHETIC_CASH], revisit: [SYNTHETIC_TAXES], learn: 1 };
 const chatsOf = async (base) => (await api(base, "/api/chats")).chats;
 
 const features = {
@@ -1666,7 +1675,7 @@ const features = {
 		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
 		const rows = () => {
 			const byId = new Map();
-			if (fs.existsSync(recordFile)) for (const line of fs.readFileSync(recordFile, "utf8").split("\n").filter(Boolean)) { const row = JSON.parse(line).answer; byId.set(row.id, row); }
+			if (fs.existsSync(recordFile)) for (const line of fs.readFileSync(recordFile, "utf8").split("\n").filter(Boolean)) { const row = JSON.parse(line).answer; if (row) byId.set(row.id, row); }
 			return [...byId.values()];
 		};
 		const brief = (row) => `${row.card} ${row.result} hints ${row.hints}${row.missClass ? ` ${row.missClass}` : ""}`;
@@ -1839,10 +1848,12 @@ const features = {
 		await t.shot("6b-practice-again");
 		t.ok(reopened === chatId && c.id === onCard && /2 \/ 3 cards/.test(c.progress), `Practice on Accounting again reopens the open session on the same card (${reopened === chatId ? "same session" : `new session ${reopened}`}, ${c.progress})`);
 		t.ok(/^Accounting 2 \/ 3 cards · /.test(row ?? "") && !(await text(page)).includes("Problem waiting"), `the sidebar row shows the deck's progress, not "Problem waiting" (${row})`);
+		const leftOpen = await roundSummaryOn(page);
+		t.ok(JSON.stringify(leftOpen) === JSON.stringify(SUMMARY_AFTER_ONE_OF_EACH), `the Home open wrote the left-open session's round summary, which shows above its card (${JSON.stringify(leftOpen)})`);
 		await page.evaluate(() => document.activeElement?.blur());
 		const order = [];
-		for (let i = 0; i < 5; i++) { await page.keyboard.press("Tab"); order.push(await focused()); }
-		t.ok(JSON.stringify(order) === JSON.stringify(["card-type", "card-speak", "card-skip", "done-for-now", "card-type"]), `Tab walks the card's front: Type, Speak, Skip, Done for now, then back to Type (${order.join(", ")})`);
+		for (let i = 0; i < 6; i++) { await page.keyboard.press("Tab"); order.push(await focused()); }
+		t.ok(JSON.stringify(order) === JSON.stringify(["card-type", "card-speak", "card-skip", "done-for-now", "round-summary-learn", "card-type"]), `Tab walks the card's front: Type, Speak, Skip, Done for now, the summary's Learn this, then back to Type (${order.join(", ")})`);
 		for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
 		const ending = await focused();
 		await page.keyboard.press("Enter");
@@ -1852,6 +1863,8 @@ const features = {
 		await t.shot("7-done-for-now");
 		const endedAt = (await api(base, `/api/chats/${chatId}`)).endedAt;
 		t.ok(endedAt && !(await page.$('[data-testid="done-for-now"]')) && !(await page.$('[data-testid="card-skip"]')), `Done for now ends the session in code (${endedAt})`);
+		const shown = await roundSummaryOn(page);
+		t.ok(JSON.stringify(shown) === JSON.stringify(SUMMARY_AFTER_ONE_OF_EACH) && !(await page.$('[data-testid="practice-card"]')), `Done for now shows the round summary in place of the card: one Subtopic improved, one to revisit with Learn this, and the skip shows nothing (${JSON.stringify(shown)})`);
 		const again = await page.evaluate(async (id) => (await (await fetch(`/api/chats/${id}/end`, { method: "POST" })).json()).endedAt, chatId);
 		t.ok(again === endedAt && rows().length === 3 && modelCalls(chatId) === 4, `a second Done for now changes nothing (${again}), and the session made exactly the script's four grading calls`);
 
@@ -1870,6 +1883,172 @@ const features = {
 		const firstUser = typedSession.messages.find((m) => m.role === "user");
 		t.ok(typedSession.kind === "practice" && !typedSession.messages.some((m) => m.customType === "practice-cards") && JSON.stringify(firstUser?.content).includes("goodwill") && !(await page.$('[data-testid="practice-card"]')),
 			"a Practice draft with a typed question keeps it: the Practitioner gets the question, and no card replaces it");
+		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
+	},
+
+	async "round-summary"(ctx, t) {
+		const { page, base, dataDir, browser } = ctx;
+		const instance = path.join(dataDir, "..");
+		const scriptFile = path.join(instance, "script.json");
+		const seeded = fs.existsSync(scriptFile) && fs.existsSync(path.join(instance, "content", "bank", "accounting.jsonl"));
+		t.ok(seeded, "instance was launched with --seed cards --script round-summary.json");
+		if (!seeded) return;
+		const grades = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps.map((step) => step.content.find((b) => b.type === "toolCall" && b.name === "grade_card")?.arguments);
+		const shaped = grades.length === 5 && grades[0]?.verdict === "wrong" && grades[1]?.verdict === "partly" && grades.slice(2).every((g) => g?.verdict === "right");
+		t.ok(shaped, "script has the round-summary shape (wrong, partly, then three right grades)");
+		if (!shaped) return;
+		const [taxShieldCard, inventoryCard, deferredCard] = PRACTICE_CARDS;
+		const [taxes, cash, deferred] = CARD_SUBTOPICS.map((subtopic) => subtopic.id);
+		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
+		const bytes = () => (fs.existsSync(recordFile) ? fs.readFileSync(recordFile, "utf8") : "");
+		const summariesOf = (id) => bytes().split("\n").filter(Boolean).map((line) => JSON.parse(line).summary).filter((summary) => summary?.session === id);
+		const chatOf = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
+		const modelCalls = (id) => chatOf(id).messages.filter((m) => m.role === "assistant" && m.provider !== "synthetic").length;
+		const settled = async (id) => { for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(300); await W(400); };
+		const phase = (want) => page.waitForFunction((w) => document.querySelector('[data-testid="practice-card"]')?.dataset.phase === w, { timeout: 60000 }, want);
+		const cardOn = () => page.evaluate(() => { const el = document.querySelector('[data-testid="practice-card"]'); return el && { id: el.dataset.card, phase: el.dataset.phase, question: el.querySelector('[data-testid="card-question"]')?.innerText ?? "" }; });
+		const answer = async (words) => {
+			if (await page.$('[data-testid="card-type"]')) await page.click('[data-testid="card-type"]');
+			await page.waitForSelector('[data-testid="card-answer"]');
+			await page.click('[data-testid="card-answer"]');
+			await page.keyboard.type(words);
+			await page.click('[data-testid="card-submit"]');
+		};
+		const next = async () => {
+			const before = (await cardOn())?.id;
+			await page.click('[data-testid="card-next"]');
+			await page.waitForFunction((b) => { const el = document.querySelector('[data-testid="practice-card"]'); return el?.dataset.card && el.dataset.card !== b && el.dataset.phase === "front"; }, { timeout: 15000 }, before);
+		};
+		const cardsRow = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="session-row"]')].map((r) => r.innerText.replace(/\s+/g, " ")).find((r) => / cards · /.test(r)) ?? null);
+		const until = async (check, tries = 40) => { for (let i = 0; i < tries && !(await check()); i++) await W(250); return check(); };
+		const homeByKeyboard = async () => {
+			await chord(page, "g");
+			await page.waitForFunction(() => location.pathname === "/", { timeout: 30000 });
+			await page.waitForSelector('[data-testid="topic-cards"]', { timeout: 30000 });
+			await W(1200);
+		};
+		const backFromSidebar = async (id) => {
+			await page.evaluate(() => [...document.querySelectorAll('[data-testid="session-row"]')].find((r) => / cards · /.test(r.innerText))?.click());
+			await page.waitForFunction((id) => location.pathname === `/chat/${id}`, { timeout: 30000 }, id);
+			await page.waitForSelector('[data-testid="practice-card"]', { timeout: 30000 });
+			await W(800);
+		};
+		const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-practice-accounting"]');
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
+		const first = new URL(page.url()).pathname.split("/").pop();
+		await phase("front");
+		await answer("net income falls by $10");
+		await phase("retry");
+		await settled(first);
+		await answer("net income falls by $12");
+		await phase("wrong-again");
+		await settled(first);
+		t.ok((await cardOn()).question.includes(taxShieldCard.question), "the first card, on the taxes Subtopic, is missed twice");
+		await next();
+		const followed = await until(async () => /^Accounting 1 \/ 3 cards · /.test((await cardsRow()) ?? ""), 16);
+		t.ok(followed, `the sidebar row follows Next with no turn (record-changed): ${await cardsRow()}`);
+		await answer("buying inventory uses cash before the sale");
+		await phase("right");
+		await settled(first);
+		t.ok((await cardOn()).question.includes(inventoryCard.question), "the second card, on the cash Subtopic, is right");
+		t.ok(!(await page.$('[data-testid="round-summary"]')) && summariesOf(first).length === 0, "nothing is summarized while the learner stays in the session");
+		await next();
+		const leftOn = (await cardOn()).id;
+		const half = "half-typed: book tax runs";
+		await page.click('[data-testid="card-type"]');
+		await page.waitForSelector('[data-testid="card-answer"]');
+		await page.click('[data-testid="card-answer"]');
+		await page.keyboard.type(half);
+		await t.shot("1-half-typed-card");
+
+		const calls = modelCalls(first);
+		const second = await browser.newPage();
+		await second.setViewport({ width: 1400, height: 900 });
+		await second.goto(base + "/", { waitUntil: "networkidle2", timeout: 90000 });
+		await W(800);
+		const [written] = summariesOf(first);
+		t.ok(summariesOf(first).length === 1 && same(written?.improved, [cash]) && same(written?.revisit, [{ subtopic: taxes, ideas: [taxShieldCard.ideas[0]] }]) && written?.day === localDay(0),
+			`Home opened in a second window writes the round summary from the rows: cash improved, taxes to revisit with its missed Idea (${JSON.stringify(written)})`);
+		t.ok(modelCalls(first) === calls, "with no model call");
+		await page.bringToFront();
+		await W(3000);
+		const kept = await page.$eval('[data-testid="card-answer"]', (el) => el.value).catch(() => null);
+		t.ok(!chatOf(first).endedAt && (await cardOn()).id === leftOn && kept === half && !!(await page.$('[data-testid="done-for-now"]')) && !(await page.$('[data-testid="round-summary"]')),
+			`the first window keeps its card, the half-typed answer (${JSON.stringify(kept)}) and Done for now, and nothing pops in: the session stays open`);
+		await t.shot("2-first-window-after-home");
+		const once = bytes();
+		await second.reload({ waitUntil: "networkidle2", timeout: 90000 });
+		await W(1200);
+		t.ok(bytes() === once, "Home opened again with nothing more answered: the record is byte-identical");
+		await second.close();
+
+		await homeByKeyboard();
+		await page.goBack({ waitUntil: "networkidle2", timeout: 90000 });
+		await page.waitForSelector('[data-testid="round-summary"]', { timeout: 30000 });
+		await W(600);
+		const leftOpen = await roundSummaryOn(page);
+		t.ok(same(leftOpen, SUMMARY_AFTER_ONE_OF_EACH), `browser Back to the session shows its summary above the card: one Subtopic improved, one to revisit with Learn this (${JSON.stringify(leftOpen)})`);
+		t.ok((await cardOn()).id === leftOn && !chatOf(first).endedAt && !!(await page.$('[data-testid="done-for-now"]')), "on the same card, and the session is still open");
+		const shown = await text(page);
+		t.ok(!shown.includes(taxShieldCard.ideas[0]) && !/Synthetic tax shield|Synthetic inventory cash/.test(shown), "the summary names Subtopics, never an Idea");
+		await t.shot("3-back-shows-summary");
+
+		await page.click('[data-testid="round-summary-learn"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new", { timeout: 30000 });
+		await page.waitForFunction(() => document.body.innerText.includes("1 attached idea"), { timeout: 30000 }).catch(() => {});
+		const draft = new URL(page.url());
+		t.ok(draft.searchParams.get("topic") === "accounting" && same(draft.searchParams.getAll("attach"), [taxShieldCard.ideas[0]]) && (await text(page)).includes("Learn Accounting") && (await text(page)).includes("1 attached idea"),
+			`Learn this opens a Learn draft in Accounting with the missed Idea attached (${draft.pathname}${draft.search})`);
+		await t.shot("4-learn-this");
+
+		await backFromSidebar(first);
+		t.ok(same(await roundSummaryOn(page), SUMMARY_AFTER_ONE_OF_EACH), "back from the sidebar, the page render shows the same summary");
+		await page.click('[data-testid="done-for-now"]');
+		await page.waitForSelector('[data-testid="session-ended"]', { timeout: 15000 });
+		await W(600);
+		const ended = await roundSummaryOn(page);
+		t.ok(same(ended, SUMMARY_AFTER_ONE_OF_EACH) && !(await page.$('[data-testid="practice-card"]')), `Done for now shows the round summary in place of the card: one Subtopic improved, one to revisit with Learn this (${JSON.stringify(ended)})`);
+		t.ok(!!chatOf(first).endedAt && summariesOf(first).length === 1, "the session ends, and Done for now's summary matches the left-open one, so the record holds it once");
+		await t.shot("5-done-for-now");
+		const endedBytes = bytes();
+		const again = await page.evaluate(async (id) => (await fetch(`/api/chats/${id}/end`, { method: "POST" })).json(), first);
+		t.ok(same(again.summary?.improved, [SYNTHETIC_CASH]) && same(again.summary?.revisit?.map((r) => [r.label, r.learn]), [[SYNTHETIC_TAXES, { topic: "accounting", propositions: [taxShieldCard.ideas[0]] }]]) && bytes() === endedBytes,
+			`a second Done for now answers the same summary and writes nothing (${JSON.stringify(again.summary)})`);
+		t.ok(await until(async () => !(await cardsRow())), `the sidebar row drops the deck's progress once the session ended (${await cardsRow()})`);
+		await page.reload({ waitUntil: "networkidle2", timeout: 90000 });
+		await page.waitForSelector('[data-testid="round-summary"]', { timeout: 30000 });
+		t.ok(same(await roundSummaryOn(page), SUMMARY_AFTER_ONE_OF_EACH) && !!(await page.$('[data-testid="session-ended"]')), "after a reload the ended session still shows its summary");
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-practice-accounting"]');
+		await page.waitForFunction((id) => location.pathname.startsWith("/chat/") && !location.pathname.endsWith(id), { timeout: 90000 }, first);
+		const later = new URL(page.url()).pathname.split("/").pop();
+		await phase("front");
+		t.ok((await cardOn()).question.includes(deferredCard.question), "Practice again starts a new session, on the unseen deferred-tax card");
+		await answer("book tax expense runs ahead of cash taxes");
+		await phase("right");
+		await settled(later);
+		await homeByKeyboard();
+		t.ok(same(summariesOf(later).map((s) => [s.improved, s.revisit]), [[[deferred], []]]), `Mod+G writes the new session's summary (${JSON.stringify(summariesOf(later))})`);
+		await backFromSidebar(later);
+		t.ok(same(await roundSummaryOn(page), { improved: [SYNTHETIC_DEFERRED], revisit: [], learn: 0 }), "back in the session, it shows above the card");
+		await next();
+		t.ok(!(await page.$('[data-testid="round-summary"]')) && (await cardOn()).question.includes(taxShieldCard.question), "Next closes it, since a new round has begun, and brings the missed card back");
+		await answer("net income falls by $7.50");
+		await phase("right");
+		await settled(later);
+		await homeByKeyboard();
+		const rewritten = summariesOf(later);
+		t.ok(rewritten.length === 2 && same([rewritten[1].improved, rewritten[1].revisit], [[taxes, deferred], []]), `answering more rewrites it, as a second line (${JSON.stringify(rewritten.map((s) => s.improved))})`);
+		await backFromSidebar(later);
+		const last = await roundSummaryOn(page);
+		t.ok(same(last, { improved: [SYNTHETIC_TAXES, SYNTHETIC_DEFERRED], revisit: [], learn: 0 }), `the session shows the last summary written, not the first (${JSON.stringify(last)})`);
+		t.ok(!chatOf(later).endedAt && !!(await page.$('[data-testid="done-for-now"]')), "and stays open");
+		await t.shot("6-rewritten-summary");
+		t.ok(modelCalls(first) + modelCalls(later) === 5, `the two sessions made exactly the script's five grading calls: no summary called a model (${modelCalls(first)} + ${modelCalls(later)})`);
 		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
 	},
 
@@ -1999,7 +2178,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave", "practice-cards"];
+	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave", "practice-cards", "round-summary"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });

@@ -8,10 +8,13 @@ import React from "react";
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { renderWithInteractionLayers as renderToStaticMarkup } from "./interaction-layer-render.tsx";
 import { PracticeCardScreen } from "../components/practice-card.tsx";
+import { newSessionPath } from "../components/plugin-manager.ts";
 import type { Dictation } from "../components/dictation.tsx";
 import type { PracticeCardPhase, PracticeCardView } from "../src/core/native-messages.ts";
+import type { PracticeRoundSummary } from "../src/core/practice-cards.ts";
 
 const dictation = { phase: "idle", active: false, error: null, blocked: false, toggle() {}, cancel() {}, stop() {}, finish: async () => {} } as unknown as Dictation;
 const card = (phase: PracticeCardPhase, answers: string[] = []): PracticeCardView => ({
@@ -24,9 +27,16 @@ const card = (phase: PracticeCardPhase, answers: string[] = []): PracticeCardVie
 	face: { tags: ["Easy", "From the bank · Accounting"], progress: { done: 142, total: 380 } },
 	phase, flips: [], answers,
 });
-const render = (view: PracticeCardView | null, more: { ended?: boolean } = {}) => renderToStaticMarkup(
-	<PracticeCardScreen card={view} busy={false} ended={more.ended ?? false} available dictation={dictation} send={async () => true} move={async () => null} />,
+const router = { bfcacheId: "fixture", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, async prefetch() {} };
+const render = (view: PracticeCardView | null, more: { ended?: boolean; summary?: PracticeRoundSummary } = {}) => renderToStaticMarkup(
+	<AppRouterContext.Provider value={router}>
+		<PracticeCardScreen card={view} busy={false} ended={more.ended ?? false} available dictation={dictation} send={async () => true} move={async () => null} summary={more.summary} />
+	</AppRouterContext.Provider>,
 );
+const summary: PracticeRoundSummary = {
+	improved: ["Accounting · Working capital"],
+	revisit: [{ label: "Accounting · Deferred taxes", learn: { topic: "accounting", propositions: ["dt-origin", "dt-reversal"] } }],
+};
 const has = (html: string, testid: string) => html.includes(`data-testid="${testid}"`);
 
 describe("the card screen", () => {
@@ -56,6 +66,23 @@ describe("the card screen", () => {
 	it("shows the check and Next when right", () => {
 		const html = render(card({ kind: "right", flip: { state: "right", line: "Right: the tax saving is in." } }, ["-7.5"]));
 		assert.ok(has(html, "card-flip-right") && html.includes("Right: the tax saving is in.") && has(html, "card-next"));
+	});
+
+	it("shows the round summary in place of the card after Done for now: what improved, and what to revisit with Learn this", () => {
+		const html = render(card({ kind: "front" }), { ended: true, summary });
+		assert.ok(has(html, "round-summary") && has(html, "session-ended") && !has(html, "practice-card"));
+		assert.ok(html.includes("Improved") && html.includes("Accounting · Working capital"));
+		assert.ok(html.includes("To revisit") && html.includes("Accounting · Deferred taxes"));
+		assert.equal(html.match(/data-testid="round-summary-learn"/g)?.length, 1, "Learn this on each Subtopic to revisit only");
+		assert.ok(html.includes('aria-label="Learn Accounting · Deferred taxes"'));
+		assert.ok(!html.includes("dt-origin"), "students never see an Idea");
+		assert.equal(newSessionPath(summary.revisit[0]!.learn), "/chat/new?topic=accounting&attach=dt-origin&attach=dt-reversal", "Learn this opens Learn in the Topic with the Ideas attached");
+	});
+
+	it("shows a left-open session's summary above its card, and the card stays answerable", () => {
+		const html = render(card({ kind: "front" }), { summary });
+		assert.ok(has(html, "round-summary") && has(html, "practice-card") && has(html, "card-type") && !has(html, "session-ended"));
+		assert.ok(html.indexOf('data-testid="round-summary"') < html.indexOf('data-testid="practice-card"'));
 	});
 
 	it("offers no move once the session has ended", () => {

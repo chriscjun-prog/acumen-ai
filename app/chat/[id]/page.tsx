@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { Chat } from "@/components/chat";
 import { isCardSession, slotsConfigured } from "@/src/core";
-import { compactionInFlight, getChat, getPluginHost, isTurnRunning, pluginProblemAvailabilityOf, readSettingsRecord, turnFailure, type ProblemTypeResolver } from "@/src/server";
+import type { PracticeRoundSummary } from "@/src/core";
+import { compactionInFlight, getChat, getPluginHost, isTurnRunning, pluginProblemAvailabilityOf, readSettingsRecord, roundSummaryOf, turnFailure, type ProblemTypeResolver } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +17,13 @@ export default async function ChatPage({
 	let chat = getChat(id);
 	if (!chat) notFound();
 	let resolveProblemType: ProblemTypeResolver | undefined;
+	let roundSummary: PracticeRoundSummary | null = null;
 	if (chat.kind === "practice" && isCardSession(chat.messages)) {
-		try { resolveProblemType = (await getPluginHost()).resolveProblemType; } catch {}
+		try {
+			const host = await getPluginHost();
+			resolveProblemType = host.resolveProblemType;
+			roundSummary = roundSummaryOf(host.resolvePracticeDeck(), id);
+		} catch {}
 		chat = getChat(id);
 		if (!chat) notFound();
 	}
@@ -45,6 +51,7 @@ export default async function ChatPage({
 			initiallyInFlight={isTurnRunning(chat.id)}
 			initiallyCompacting={compactionInFlight(chat.id)}
 			initialPluginProblemAvailability={resolveProblemType && pluginProblemAvailabilityOf(chat, resolveProblemType)}
+			initialRoundSummary={roundSummary}
 		/>
 	);
 }

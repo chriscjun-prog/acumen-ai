@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { finishDictation, joinDictation, useDictationTarget, type Dictation } from "@/components/dictation";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { useFieldCycle } from "@/components/field-cycle";
-import { SESSION_ENDED_TEXT, type ChatInput, type PracticeCardView } from "@/src/core";
+import { RoundSummary } from "@/components/round-summary";
+import { SESSION_ENDED_TEXT, type ChatInput, type PracticeCardView, type PracticeRoundSummary } from "@/src/core";
 import { cn } from "@/lib/utils";
 
 export interface PracticeCardScreenProps {
@@ -19,12 +20,14 @@ export interface PracticeCardScreenProps {
 	sendError?: string;
 	send(input: ChatInput, onAccepted?: () => void): Promise<boolean>;
 	move(move: "next" | "skip", problemId: string): Promise<string | null>;
+	/** Done for now shows it in place of the card. In an open session, it shows above the card until the card moves on. */
+	summary?: PracticeRoundSummary | null;
 }
 
 const LABEL = "text-xs font-medium uppercase tracking-wide text-muted-foreground";
 const PLAIN = "lh-prose whitespace-pre-wrap";
 
-export function PracticeCardScreen({ card, busy, ended, available, dictation, sendError, send, move }: PracticeCardScreenProps) {
+export function PracticeCardScreen({ card, busy, ended, available, dictation, sendError, send, move, summary }: PracticeCardScreenProps) {
 	const rootRef = useRef<HTMLElement>(null);
 	const problemId = card?.snapshot.problemId;
 	const phase = card?.phase.kind;
@@ -52,7 +55,7 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 
 	const controls = useCallback((): readonly HTMLElement[] => [
 		...(rootRef.current?.querySelectorAll<HTMLElement>("textarea, button:enabled") ?? []),
-		...document.querySelectorAll<HTMLElement>('button[data-testid="done-for-now"]:enabled'),
+		...document.querySelectorAll<HTMLElement>('button[data-testid="done-for-now"]:enabled, button[data-testid="round-summary-learn"]'),
 	], []);
 	useFieldCycle(controls);
 
@@ -91,6 +94,16 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 	}, rootRef);
 	const speak = () => { setOpen(true); dictation.toggle(); };
 
+	if (ended && summary) {
+		return (
+			<div className={COLUMN}>
+				<RoundSummary summary={summary}>
+					<p data-testid="session-ended" className="text-sm text-muted-foreground">{SESSION_ENDED_TEXT}</p>
+				</RoundSummary>
+			</div>
+		);
+	}
+
 	if (!card) {
 		return (
 			<CardFrame rootRef={rootRef}>
@@ -101,7 +114,7 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 
 	const { face } = card;
 	return (
-		<CardFrame rootRef={rootRef} phase={phase} problemId={card.snapshot.problemId}>
+		<CardFrame rootRef={rootRef} phase={phase} problemId={card.snapshot.problemId} before={summary && <RoundSummary summary={summary} />}>
 			<div className="flex flex-wrap items-center gap-2">
 				{face.tags.map((tag, i) => (
 					<span key={tag} data-testid="card-tag" className={cn("rounded-full border px-2 py-0.5 text-xs", i === 0 ? "border-primary/40 text-primary" : "border-border/80 text-muted-foreground")}>
@@ -235,9 +248,12 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 	);
 }
 
-function CardFrame({ rootRef, phase, problemId, children }: { rootRef: React.RefObject<HTMLElement | null>; phase?: string; problemId?: string; children: React.ReactNode }) {
+const COLUMN = "flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto px-4 py-10";
+
+function CardFrame({ rootRef, phase, problemId, before, children }: { rootRef: React.RefObject<HTMLElement | null>; phase?: string; problemId?: string; before?: React.ReactNode; children: React.ReactNode }) {
 	return (
-		<div className="flex min-h-0 flex-1 justify-center overflow-y-auto px-4 py-10">
+		<div className={COLUMN}>
+			{before}
 			<section
 				ref={rootRef}
 				data-testid="practice-card"

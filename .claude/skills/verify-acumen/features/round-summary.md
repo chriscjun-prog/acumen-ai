@@ -1,0 +1,37 @@
+# The round summary
+
+A Practice card session ends with a short round summary (BUILD-PLAN D3b): the Subtopics this session's answers improved, and the Subtopics to revisit, each with **Learn this**. Code writes it from the session's answer rows in the Practice Record, with no model call. **Done for now** shows it in place of the card. A card session left open gets the same summary the next time the learner opens Home or starts a session, and stays open: its card, and a half-typed answer in another window, are untouched, and only Done for now ends it. The session then shows the summary above its card until the card moves on. The record keeps the last summary written for a session, and a summary that matches the last one is not written again.
+
+`launch.sh --seed cards` gives each of its three synthetic cards an Idea in its own Subtopic: Synthetic taxes, Synthetic cash and Synthetic deferred tax. `scripts/model-scripts/round-summary.json` holds the five grades the run asks for: wrong then partly on the tax-shield card, then right on the inventory card, the deferred-tax card and the tax-shield card.
+
+## Sub-features
+
+- `sidebar-follows-next`: after **Next**, the sidebar row reads the new card's progress ("1 / 3 cards") with no turn, because the card move's `record-changed` now refreshes the sidebar. Before, it lagged one Next behind.
+- `left-open`: one missed card (taxes) and one right card (cash), then **Next** and a half-typed answer on the third card. Nothing is summarized while the learner stays. Home opened in a second window writes one summary line for the session, dated today: cash improved, taxes to revisit with the missed Idea. No model call runs. After 3 s the first window still has the same card, the half-typed answer and Done for now, nothing pops in, and the chat file has no `endedAt`. Reloading Home rewrites nothing (the record is byte-identical).
+- `back`: Mod+G to Home, then browser Back. The session, restored from the page cache, reads its saved summary and shows it above the same card: Improved "Accounting · Synthetic cash", To revisit "Accounting · Synthetic taxes" with one **Learn this**. No Idea name or ID shows.
+- `learn-this`: **Learn this** opens `/chat/new?topic=accounting&attach=card-tax-shield`, the Learn draft in Accounting with "1 attached idea".
+- `done-for-now`: back through the sidebar row (the page render shows the same summary), **Done for now** shows the summary in place of the card with "This session has ended.". The record still holds one summary line for the session, since Done for now's equals the left-open one. A second end answers the same summary and writes nothing. The sidebar row drops the deck's progress, and a reload still shows the summary.
+- `rewritten`: **Practice** on Accounting starts a new session on the unseen deferred-tax card. A right answer, then Mod+G, writes its summary (deferred tax improved). Back through the sidebar it shows above the card, and **Next** closes it and brings back the missed tax-shield card. A right answer, then Mod+G, writes a second summary line (taxes and deferred tax improved), and the session shows that last one. It stays open. The two sessions made exactly the script's five grading calls.
+
+## How to get to it (user POV)
+
+- Launch with `--seed cards --script .../round-summary.json`, open `/`, click **Practice** on Accounting. Answer the first card wrong twice, press **Next**, answer the second right, press **Next**, and start typing. Open Home in another window, or leave and come back. Then press **Done for now**.
+
+## Driving it with scripts/drive.mjs
+
+```bash
+.claude/skills/verify-acumen/scripts/launch.sh --port 3011 --seed cards --script .claude/skills/verify-acumen/scripts/model-scripts/round-summary.json
+node .claude/skills/verify-acumen/scripts/drive.mjs round-summary --port 3011
+.claude/skills/verify-acumen/scripts/cleanup.sh --port 3011
+```
+
+`all` skips this feature.
+
+Screenshots: `1-half-typed-card.png`, `2-first-window-after-home.png`, `3-back-shows-summary.png`, `4-learn-this.png`, `5-done-for-now.png`, `6-rewritten-summary.png`.
+
+## Gotchas
+
+- The feature uses up the script. Relaunch before you run it again.
+- The script makes the `grade_card` calls itself, so the run proves the rows, the summary rules, the triggers and the screen, not a real Practitioner's grading.
+- Practice sessions without cards (a typed Practice draft, Pick ideas) still end with the model's Recap; the `recap` and `auto-recap` features cover them until D4 retires those sessions.
+- A half-typed card answer lives in the card view, so in one window it goes when the learner leaves the session. Only the second-window path keeps it.

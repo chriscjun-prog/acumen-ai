@@ -31,7 +31,7 @@ export function roundSummaryView(host: Pick<RoundSummaryHost, "record" | "curric
 	const summary = host.record.read().summaries.find(s => s.session === session);
 	if (!summary) return null;
 	const subtopics = new Map<string, Subtopic>(host.curriculum.subtopics.map(subtopic => [subtopic.id, subtopic]));
-	const label = (subtopic: Subtopic) => `${TOPICS.topics.find(topic => topic.id === subtopic.topic)?.label ?? subtopic.topic} · ${subtopic.label}`;
+	const label = (subtopic: Subtopic) => `${TOPICS.topics.find(topic => topic.id === subtopic.topic)!.label} · ${subtopic.label}`;
 	return {
 		improved: summary.improved.flatMap(id => { const subtopic = subtopics.get(id); return subtopic ? [label(subtopic)] : []; }),
 		revisit: summary.revisit.flatMap(({ subtopic: id, ideas }) => {
