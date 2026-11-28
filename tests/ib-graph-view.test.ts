@@ -20,7 +20,7 @@ const page = {
 type Props = { label: string; disabled?: boolean; onClick: () => void };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
-async function mount(openPractice: (options: unknown) => Promise<void> = async () => {}) {
+async function mount(openPractice: (options: unknown) => Promise<void> = async () => {}, serve: () => Promise<GraphPage> = async () => page) {
 	const { document, window } = parseHTML("<body><main></main></body>");
 	Object.assign(globalThis, {
 		ResizeObserver: class { observe() {} disconnect() {} },
@@ -29,9 +29,10 @@ async function mount(openPractice: (options: unknown) => Promise<void> = async (
 	});
 	const container = document.querySelector("main") as unknown as HTMLElement;
 	const calls: string[] = [], practiced: unknown[] = [], learned: unknown[] = [];
+	const listeners: ((event: { type: string }) => void)[] = [];
 	const ctx = {
-		call: async (operation: string) => { calls.push(operation); return page; },
-		onAppEvent: () => () => {},
+		call: async (operation: string) => { calls.push(operation); return serve(); },
+		onAppEvent: (listener: (event: { type: string }) => void) => { listeners.push(listener); return () => {}; },
 		ui: {
 			mountButton(slot: HTMLElement, props: Props) {
 				const button = slot.ownerDocument.createElement("button");
@@ -58,7 +59,8 @@ async function mount(openPractice: (options: unknown) => Promise<void> = async (
 		box.checked = !box.checked;
 		box.dispatchEvent(new window.Event("change"));
 	};
-	return { container, $, node, press, select, calls, practiced, learned };
+	const emit = (type: string) => { for (const listener of listeners) listener({ type }); };
+	return { container, $, node, press, select, calls, practiced, learned, emit };
 }
 
 describe("the graph page view", () => {
@@ -110,6 +112,33 @@ describe("the graph page view", () => {
 		assert.deepEqual(view.practiced, [{ title: "Accounting · Working capital and DCF · WACC", subtopics: ["accounting.wc", "dcf.wacc"] }]);
 		view.press("graph-clear");
 		assert.equal(view.$('[data-testid="graph-selection"]').hidden, true);
+	});
+
+	it("redraws when a lesson's merge or a session change lands while the page is open", async () => {
+		let served = page;
+		const view = await mount(undefined, async () => served);
+		const taught = { ...page, topics: page.topics.map(topic => ({ ...topic, subtopics: topic.subtopics.map(s => s.id === "accounting.tax" ? { ...s, state: "taught" } : s) })) } as GraphPage;
+		for (const type of ["activity-changed", "sources-changed", "chats-changed"]) {
+			served = type === "chats-changed" ? taught : page;
+			view.emit(type);
+			await tick(); await tick();
+		}
+		assert.equal(view.calls.length, 4, "each event reads the page again");
+		assert.equal(view.node("accounting.tax").dataset.state, "taught");
+	});
+
+	it("draws the newest read when an older one answers last", async () => {
+		const pending: ((value: GraphPage) => void)[] = [];
+		let first = true;
+		const view = await mount(undefined, () => first ? (first = false, Promise.resolve(page)) : new Promise<GraphPage>(resolve => pending.push(resolve)));
+		const solid = { ...page, topics: page.topics.map(topic => ({ ...topic, subtopics: topic.subtopics.map(s => s.id === "accounting.wc" ? { ...s, state: "solid" } : s) })) } as GraphPage;
+		view.emit("record-changed");
+		view.emit("record-changed");
+		pending[1]!(solid);
+		await tick();
+		pending[0]!(page);
+		await tick();
+		assert.equal(view.node("accounting.wc").dataset.state, "solid");
 	});
 
 	it("a refused start shows why and lets the student try again", async () => {
