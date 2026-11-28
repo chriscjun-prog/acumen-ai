@@ -2011,7 +2011,9 @@ const features = {
 		const card = () => page.evaluate(() => {
 			const el = document.querySelector('[data-testid="practice-card"]');
 			const all = (sel) => [...(el?.querySelectorAll(sel) ?? [])].map((e) => e.innerText.trim());
-			return el && { phase: el.dataset.phase, id: el.dataset.card, tags: all('[data-testid="card-tag"]'), progress: all('[data-testid="card-progress"]')[0] ?? "" };
+			// data-card is the pose's problem ID; the seed writes the bank card's ID into its question.
+			const id = all('[data-testid="card-question"]')[0]?.match(/\b[a-z]{3}-\d{4}\b/)?.[0];
+			return el && { phase: el.dataset.phase, problem: el.dataset.card, id, tags: all('[data-testid="card-tag"]'), progress: all('[data-testid="card-progress"]')[0] ?? "" };
 		});
 		const onCard = async (chatId) => {
 			await page.waitForFunction((id) => (id ? location.pathname === `/chat/${id}` : location.pathname.startsWith("/chat/chat_")), { timeout: 90000 }, chatId);
@@ -2026,6 +2028,7 @@ const features = {
 			await page.waitForSelector('[data-testid="card-answer"]');
 			await page.click('[data-testid="card-answer"]');
 			await page.keyboard.type(words);
+			await page.waitForSelector('[data-testid="card-submit"]:not([disabled])', { timeout: 30000 });
 			await page.click('[data-testid="card-submit"]');
 		};
 		const setIb = async (on) => {
@@ -2034,10 +2037,18 @@ const features = {
 			await domClick(page, '[data-testid="settings-nav-core-plugins"]');
 			const toggle = '[data-testid="plugin-ib"] [role="switch"]';
 			await page.waitForSelector(toggle, { timeout: 15000 });
+			await page.waitForFunction((sel) => !document.querySelector(sel)?.disabled, { timeout: 30000 }, toggle);
 			await domClick(page, toggle);
-			await page.waitForFunction((sel, want) => document.querySelector(sel)?.getAttribute("aria-checked") === want, { timeout: 30000 }, toggle, String(on));
+			// The switch flips before the save lands, so wait for the server's catalog.
+			let ib;
+			for (let i = 0; i < 120; i++) {
+				ib = (await api(base, "/api/plugins")).plugins.find((p) => p.id === "ib");
+				if (ib?.enabled === on && (!on || ib.status === "active")) break;
+				await W(500);
+			}
+			await page.waitForFunction((sel) => !document.querySelector(sel)?.disabled, { timeout: 30000 }, toggle);
 			await page.keyboard.press("Escape");
-			return (await api(base, "/api/plugins")).plugins.find((p) => p.id === "ib");
+			return ib;
 		};
 
 		await ctx.goHome();
@@ -2069,13 +2080,14 @@ const features = {
 		t.ok(hardRecord.kind === "practice" && hardRecord.topic === "accounting" && hardRecord.level === "hard" && hardRecord.title === "Accounting · Hard", `chats/${hardId}.json: practice, topic accounting, level hard, title "Accounting · Hard" (${hardRecord.topic}, ${hardRecord.level}, ${hardRecord.title})`);
 		const skipped = shown.id;
 		await page.click('[data-testid="card-skip"]');
-		await page.waitForFunction((prev) => { const id = document.querySelector('[data-testid="practice-card"]')?.dataset.card; return id && id !== prev; }, { timeout: 15000 }, skipped);
+		await page.waitForFunction((prev) => { const id = document.querySelector('[data-testid="practice-card"]')?.dataset.card; return id && id !== prev; }, { timeout: 15000 }, shown.problem);
 		shown = await card();
 		await t.shot("3-after-skip");
 		t.ok(hard.includes(shown.id) && shown.id !== skipped && shown.tags[0] === "Hard", `Skip serves the other Hard card, never an easier one (${shown.id}, ${shown.tags[0]})`);
 		const missed = shown.id;
 		await answer("A scripted wrong answer.");
 		await phase("retry");
+		await settled(hardId);
 		await answer("Another scripted wrong answer.");
 		await phase("wrong-again");
 		await settled(hardId);
