@@ -169,16 +169,20 @@ export function cardDeck(host: CardDeckHost, content: DeckContent): PracticeDeck
 			face: { tags: [levels.get(served.card.level)!, cardTag(served, scope, input.today)], progress: { done: counts.answered, total: counts.total }, ...(learn ? { learn } : {}) },
 		};
 	}
+	const saved = (question: string) => { const asked = plain(question); return host.record.read().cards.find(card => plain(card.question) === asked); };
 	return {
 		typeId: CARD_TYPE,
 		next: ({ chatId }) => serve(chatId, nextCard),
-		questionTopic: question => match(question)?.topic ?? null,
+		questionTopic: question => (saved(question) ?? match(question))?.topic ?? null,
 		addQuestion({ chatId, question }) {
-			const text = question.trim(), placed = match(text);
-			if (!placed || !host.learning.getSession(chatId)) return null;
-			const asked = plain(text);
-			let own = host.record.read().cards.find(card => plain(card.question) === asked);
-			if (!own) host.record.append({ card: own = { id: ownCardId(chatId), session: chatId, day: localIsoDate(host.now?.() ?? new Date()), question: text, ...placed } });
+			const text = question.trim();
+			if (!host.learning.getSession(chatId)) return null;
+			let own = saved(text);
+			if (!own) {
+				const placed = match(text);
+				if (!placed) return null;
+				host.record.append({ card: own = { id: ownCardId(chatId), session: chatId, day: localIsoDate(host.now?.() ?? new Date()), question: text, ...placed } });
+			}
 			const card = deckCards([], [own])[0]!;
 			return serve(chatId, () => ({ card, reason: { group: "unseen" } }));
 		},
