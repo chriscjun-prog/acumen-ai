@@ -30,6 +30,18 @@
 					}
 				}
 			]
+		},
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "grade_card",
+					"arguments": {
+						"verdict": "right",
+						"line": "Scripted line: right, every step is there."
+					}
+				}
+			]
 		}
 	]
 }

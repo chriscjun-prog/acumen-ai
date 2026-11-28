@@ -2021,16 +2021,17 @@ const features = {
 			await W(500);
 			return new URL(page.url()).pathname.split("/").pop();
 		};
-		const phase = (want) => page.waitForFunction((w) => document.querySelector('[data-testid="practice-card"]')?.dataset.phase === w, { timeout: 60000 }, want);
+		const phase = (want, tab = page) => tab.waitForFunction((w) => document.querySelector('[data-testid="practice-card"]')?.dataset.phase === w, { timeout: 60000 }, want);
 		const settled = async (id) => { for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(300); await W(400); };
-		const answer = async (words) => {
-			if (await page.$('[data-testid="card-type"]')) await page.click('[data-testid="card-type"]');
-			await page.waitForSelector('[data-testid="card-answer"]');
-			await page.click('[data-testid="card-answer"]');
-			await page.keyboard.type(words);
-			await page.waitForSelector('[data-testid="card-submit"]:not([disabled])', { timeout: 30000 });
-			await page.click('[data-testid="card-submit"]');
+		const answer = async (words, tab = page) => {
+			if (await tab.$('[data-testid="card-type"]')) await tab.click('[data-testid="card-type"]');
+			await tab.waitForSelector('[data-testid="card-answer"]');
+			await tab.click('[data-testid="card-answer"]');
+			await tab.keyboard.type(words);
+			await tab.waitForSelector('[data-testid="card-submit"]:not([disabled])', { timeout: 30000 });
+			await tab.click('[data-testid="card-submit"]');
 		};
+		const lineIs = (topic, want) => page.waitForFunction((id, w) => document.querySelector(`[data-testid="topic-line-${id}"]`)?.textContent === w, { timeout: 30000 }, topic, want).catch(() => {});
 		const savedIb = async (on) => {
 			for (let i = 0; i < 120; i++) {
 				const ib = (await api(base, "/api/plugins")).plugins.find((p) => p.id === "ib");
@@ -2115,6 +2116,32 @@ const features = {
 		t.ok(!("level" in fullRecord) && fullRecord.topic === "accounting" && fullRecord.title === "Accounting", `Practice opens the full deck in its own session, with no Level (${fullId}, title ${fullRecord.title})`);
 		t.ok(shown.progress === `1 / ${accounting.length} cards`, `the full deck's bar counts every Accounting card (${shown.progress})`);
 		t.ok(shown.id === skipped && shown.tags.join() === "Hard,You skipped this", `the card skipped in the Hard session comes back first in the next session (${shown.id}, ${shown.tags.join(" | ")})`);
+
+		await ctx.goHome();
+		const other = await ctx.browser.newPage();
+		await other.setViewport({ width: 1400, height: 900 });
+		await other.goto(`${base}/chat/${fullId}`, { waitUntil: "networkidle2", timeout: 90000 });
+		await other.waitForSelector('[data-testid="practice-card"][data-card]', { timeout: 60000 });
+		await answer("A scripted right answer.", other);
+		await phase("right", other);
+		const graded = `2 / ${accounting.length} cards · 1 to revisit`;
+		await lineIs("accounting", graded);
+		await t.shot("6b-home-after-a-grade-elsewhere");
+		const live = await lines();
+		t.ok(live.accounting === graded, `a grade that lands in another tab while Home is open updates its line with no reload ("${live.accounting}")`);
+		await other.close();
+
+		await page.click('[data-testid="topic-level-accounting-medium"]');
+		const mediumId = await onCard();
+		shown = await card();
+		t.ok(shown.tags[0] === "Medium" && shown.progress === "0 / 1 cards", `Medium opens the Topic's only Medium card (${shown.id}, ${shown.tags[0]}, ${shown.progress})`);
+		await page.click('[data-testid="card-skip"]');
+		await page.waitForSelector('[data-testid="card-deck-empty"]', { timeout: 15000 });
+		await t.shot("6c-only-medium-skipped");
+		const empty = await text(page, '[data-testid="card-deck-empty"]');
+		const mediumRows = rows().filter((r) => r.session === mediumId).map((r) => r.result);
+		t.ok(/no more cards here for now/.test(empty) && mediumRows.join() === "skipped", `Skip on a one-card Level leaves the deck empty for this session instead of the same card again ("${empty}", rows ${mediumRows.join(", ")})`);
+
 		await ctx.goHome();
 		await page.click('[data-testid="topic-level-accounting-hard"]');
 		await onCard(hardId);
@@ -2124,15 +2151,16 @@ const features = {
 		await ctx.goHome();
 		const off = await setIb(false);
 		t.ok(off?.enabled === false, `GET /api/plugins: ib disabled (${off?.enabled})`);
-		await ctx.goHome();
+		await page.waitForFunction(() => !document.querySelector('[data-testid^="topic-line-"], [data-testid^="topic-level-"]'), { timeout: 30000 }).catch(() => {});
 		await t.shot("7-ib-off");
-		t.ok(Object.keys(await lines()).length === 0 && (await levelButtons()) === 0, "with the IB plugin off, no Topic card shows a line or a Level");
+		t.ok(Object.keys(await lines()).length === 0 && (await levelButtons()) === 0, "turned off from Home, the IB plugin's lines and Levels leave every card with no reload");
 		t.ok((await ids(page)).includes("topic-practice-accounting"), "Practice stays on every card with the IB plugin off");
 		const on = await setIb(true);
 		t.ok(on?.enabled === true && on.status === "active", `GET /api/plugins: ib enabled and active again (${on?.status})`);
-		await ctx.goHome();
+		const allLevels = topics.topics.length * topics.levels.length;
+		await page.waitForFunction((n) => document.querySelectorAll('[data-testid^="topic-level-"]').length === n && document.querySelector('[data-testid="topic-line-accounting"]'), { timeout: 30000 }, allLevels).catch(() => {});
 		await t.shot("8-ib-on");
-		t.ok(isDeepStrictEqual(await lines(), after) && (await levelButtons()) === topics.topics.length * topics.levels.length, "turned back on, the lines and the Levels return");
+		t.ok(isDeepStrictEqual(await lines(), live) && (await levelButtons()) === allLevels, "turned back on, the lines and the Levels return with no reload");
 	},
 };
 

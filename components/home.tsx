@@ -14,6 +14,7 @@ import { useModelSetup, startBlocker, openModelPicker, ZeroKeysPill } from "@/co
 import { SidebarToggle } from "@/components/sidebar";
 import { StatsBar } from "@/components/stats-bar";
 import { SessionStarter } from "@/components/start-session";
+import { useServerEvent } from "@/components/server-events";
 import { TOPICS, type Level, type Topic, type TurnUsage } from "@/src/core";
 
 const START_FAILURE = "Couldn’t start the session. Try again.";
@@ -83,7 +84,7 @@ export function TopicCards({ busy, onPractice, lines = {}, levels = [] }: {
 
 // Browser Back and Forward reuse Home's earlier server render, whose Topic lines can predate the last answer.
 const shownHomes = new Set<string>();
-function useRefreshOnBack(router: ReturnType<typeof useRouter>) {
+function useFreshTopicLines(router: ReturnType<typeof useRouter>) {
 	const [restored] = useState(() => shownHomes.has(router.bfcacheId));
 	const refreshed = useRef(false);
 	useEffect(() => {
@@ -93,6 +94,8 @@ function useRefreshOnBack(router: ReturnType<typeof useRouter>) {
 			router.refresh();
 		}
 	}, [router, restored]);
+	useServerEvent("turn-settled", () => router.refresh());
+	useServerEvent("plugins-changed", () => router.refresh());
 }
 
 export function Home({
@@ -110,7 +113,7 @@ export function Home({
 	levels?: readonly Level[];
 }) {
 	const router = useRouter();
-	useRefreshOnBack(router);
+	useFreshTopicLines(router);
 	const pathname = usePathname();
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const surfaceTarget = usePageSurfaceBoundary({ active: pathname === "/", viewKey: "/", bodyRef });
