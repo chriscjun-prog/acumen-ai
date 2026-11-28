@@ -278,9 +278,10 @@ const features = {
 		t.ok(fs.existsSync(scriptFile) && fs.existsSync(path.join(instance, "content", "bank")), "instance was launched with --seed bank --script bank-practice.json");
 		if (!fs.existsSync(scriptFile) || !fs.existsSync(path.join(instance, "content", "bank"))) return;
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
-		const pose = steps[1]?.content[0]?.arguments, hint = steps[2]?.content[0]?.text, closing = steps[4]?.content[0]?.text, opener = steps[5]?.content[0]?.text;
-		t.ok(pose && hint && closing && opener, "script has the bank-practice shape");
-		if (!(pose && hint && closing && opener)) return;
+		const pose = steps[1]?.content[0]?.arguments, hint = steps[4]?.content[0]?.text, closing = steps[7]?.content[0]?.text, leftOpen = steps[8]?.content[0]?.name === "write_recap", opener = steps[9]?.content[0]?.text;
+		const quotes = [2, 3, 5].map((i) => steps[i]?.content[0]?.name === "check_numeric" && steps[i].content[0].arguments.answers[0].quote);
+		t.ok(pose && hint && closing && leftOpen && opener && quotes.every(Boolean), "script has the bank-practice shape");
+		if (!(pose && hint && closing && leftOpen && opener && quotes.every(Boolean))) return;
 		t.ok(/\[ib\] Question Bank: 4 items, 0 rejected/.test(fs.readFileSync(path.join(instance, "server.log"), "utf8")), "server log: the IB plugin loaded the seeded bank, every item tagged with a seeded curriculum Idea");
 		const settled = async (id) => {
 			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
@@ -312,35 +313,61 @@ const features = {
 		const due = drawText.indexOf(`### Due: ${DUE.name} (proposition ${DUE.id}), missed on`);
 		t.ok(due > drawText.indexOf("## Due returns") && due < drawText.indexOf("## New questions"), "the due return comes first, named from the Practice Record");
 		t.ok(drawText.includes("Model answer: Net income falls by $7.50") && drawText.includes("Numeric answers for the question as written: Change in net income ($) = -7.5"), "the Practitioner's result carries the due item's model answer and numeric answer");
-		t.ok(!drawText.includes("check_numeric"), "the result names no numeric checker");
 		t.ok((await text(page, '[data-testid="problem-card"]')).includes(pose.statement), "the problem card shows the posed question");
 
+		const graded = () => results(recordOf(chatId), "check_numeric").map((r) => ({ grade: r.details?.results?.[0], message: r.details?.message, text: r.content?.[0]?.text ?? "", isError: r.isError }));
+		const answers = () => recordOf(chatId).messages.filter((m) => m.role === "custom" && m.customType === "practice-thinking").map((m) => m.id);
 		await answer("net income falls by $10");
 		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, hint);
 		await settled(chatId);
 		await t.shot("3-wrong-answer-hinted");
+		const [first, again] = graded();
+		t.ok(first && !first.isError && JSON.stringify(first.grade) === '{"label":"Change in net income ($)","status":"wrong","given":-10}', `code grades the quoted "${quotes[0]}" wrong, read as -10 (${JSON.stringify(first?.grade)})`);
+		t.ok(first?.text.includes(`- Change in net income ($): wrong. "${quotes[0]}" reads as -10.`), "the Practitioner's check result names the grade and how code read the quote");
+		t.ok(first?.message === answers()[0], `the check records the learner's answer it graded (${first?.message})`);
+		t.ok(again?.isError && again.grade === undefined && again.text === '"Change in net income ($)" already graded; ask the learner instead.', `a second check of the same answer, quoting the expected "${quotes[1]}", is refused and grades nothing (${again?.text})`);
 		for (let i = 0; i < 6; i++) {
-			const closed = await page.$('[data-testid="tool-call-card"]:not([open]) > summary');
+			const closed = await page.$("details[data-tool]:not([open]) > summary");
 			if (!closed) break;
+			await closed.evaluate((e) => e.scrollIntoView({ block: "center" }));
 			await closed.click();
 			await W(300);
 		}
-		const rows = await page.$$eval('[data-testid="tool-call-card"]', (cards) => cards.map((c) => ({ tool: c.dataset.tool, open: c.open, text: c.innerText })));
+		const rows = await page.$$eval("details[data-tool]", (cards) => cards.map((c) => ({ tool: c.dataset.tool, open: c.open, text: c.innerText })));
 		await t.shot("3b-tool-rows-opened");
-		t.ok(!(await page.$('[data-testid="conclude-card"]')) && rows.some((r) => r.tool === "bank_questions" && r.open), `with the problem still open, the learner expands every tool row (${rows.map((r) => r.tool).join(", ")})`);
+		t.ok(!(await page.$('[data-testid="conclude-card"]')) && rows.map((r) => r.tool).join() === "bank_questions,check_numeric" && rows.every((r) => r.open), `with the problem still open, the learner expands every tool row (${rows.map((r) => `${r.tool}${r.open ? "" : " (closed)"}`).join(", ")})`);
+		const refusals = await page.$$eval('[data-testid="tool-retry"]', (lines) => lines.map((l) => l.innerText.trim()));
+		t.ok(refusals.join() === "Retrying…", `the refused check shows as the host's one quiet line for a refused tool call, with no quote (${refusals.join(" | ") || "none"})`);
 		const leaks = rows.filter((r) => /7\.5|tolerance|"value"|model answer/i.test(r.text));
 		t.ok(!leaks.length, `no expanded tool row shows the expected value, a tolerance or the model answer (${leaks.map((r) => `${r.tool}: ${r.text.replace(/\s+/g, " ").slice(0, 160)}`).join(" | ") || "none"})`);
 		const shown = (await text(page)).match(/7\.5|2\.50|tax saving|model answer/gi) ?? [];
 		t.ok(!shown.length, `nowhere on the page is the answer shown before the learner gives it (${shown.join(", ") || "none"})`);
 
-		await answer("net income falls by $7.50");
+		const right = "net income ends up $7.50 lower";
+		await answer(right);
 		await page.waitForSelector('[data-testid="conclude-card"]', { timeout: 60000 });
 		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, closing);
 		await settled(chatId);
 		await t.shot("4-right-answer-concluded");
 		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
+		const [, , found] = graded();
+		t.ok(JSON.stringify(found?.grade) === '{"label":"Change in net income ($)","status":"right","given":-7.5}' && found.message === answers()[1], `the learner's next answer is graded: the word-for-word quote "${quotes[2]}" is right, read as -7.5 (${JSON.stringify(found?.grade)})`);
+		for (let i = 0; i < 8; i++) {
+			const closed = await page.$('details[data-tool="check_numeric"]:not([open]) > summary');
+			if (!closed) break;
+			await closed.evaluate((e) => e.scrollIntoView({ block: "center" }));
+			await closed.click();
+			await W(300);
+		}
+		const checkRows = await page.$$eval('details[data-tool="check_numeric"]', (cards) => cards.map((c) => c.innerText.replace(/\s+/g, " ")));
+		await t.shot("4b-check-rows-opened");
+		t.ok(checkRows.length === 2 && /"status": ?"wrong"/.test(checkRows[0]) && /"status": ?"right"/.test(checkRows[1]), `the two opened check rows show wrong, then right (${checkRows.map((r) => r.slice(-90)).join(" | ")})`);
 
 		await ctx.goHome();
+		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.json");
+		const leftOpenRecap = () => JSON.parse(fs.readFileSync(recordFile, "utf8")).recaps.find((r) => r.session === chatId);
+		for (let i = 0; i < 40 && !leftOpenRecap(); i++) await W(250);
+		t.ok(leftOpenRecap()?.leftOpenThrough, `opening Home writes the left-open session's Recap from the script, before the next session starts (${JSON.stringify(leftOpenRecap()?.entries)})`);
 		await page.click('[data-testid="topic-pick-accounting"]');
 		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search.includes("topic=accounting"), { timeout: 60000 });
 		await page.waitForFunction(() => document.querySelector('[data-testid="practice-props-chip"]')?.textContent === "Pick ideas", { timeout: 30000 });
@@ -886,10 +913,11 @@ const features = {
 		if (!fs.existsSync(scriptFile)) return;
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
 		const pose = steps[0]?.content.find((b) => b.type === "toolCall" && b.name === "problem")?.arguments;
-		const prober = steps[1]?.content.find((b) => b.type === "text")?.text;
-		const freeForAll = steps[2]?.content.find((b) => b.type === "text")?.text;
-		t.ok(steps.length === 3 && pose && prober && freeForAll, "script has the topics shape (Practice pose, Prober reply, Free for all reply)");
-		if (!(pose && prober && freeForAll)) return;
+		const leftOpen = steps[1]?.content[0]?.name === "write_recap";
+		const prober = steps[2]?.content.find((b) => b.type === "text")?.text;
+		const freeForAll = steps[3]?.content.find((b) => b.type === "text")?.text;
+		t.ok(steps.length === 4 && pose && leftOpen && prober && freeForAll, "script has the topics shape (Practice pose, left-open Recap, Prober reply, Free for all reply)");
+		if (!(pose && leftOpen && prober && freeForAll)) return;
 		const topics = JSON.parse(fs.readFileSync(path.join(root, "content", "topics.json"), "utf8")).topics;
 		const record = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
 		const settled = async (id) => {
@@ -951,6 +979,10 @@ const features = {
 		t.ok(g.at(-1)?.heading === "Other sessions" && g.at(-1).rows.length === before.length, `sidebar: the ${before.length} seeded sessions with no Topic are under Other sessions, below the Topic groups`);
 
 		await ctx.goHome();
+		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.json");
+		const leftOpenRecap = () => fs.existsSync(recordFile) && JSON.parse(fs.readFileSync(recordFile, "utf8")).recaps.find((r) => r.session === practiceId);
+		for (let i = 0; i < 40 && !leftOpenRecap(); i++) await W(250);
+		t.ok(leftOpenRecap()?.leftOpenThrough, "opening Home writes the left-open Practice session's Recap from the script, before the Learn session starts");
 		await page.click('[data-testid="topic-learn-accounting"]');
 		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "?topic=accounting", { timeout: 60000 });
 		await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 60000 });
@@ -998,9 +1030,11 @@ const features = {
 		t.ok(fs.existsSync(scriptFile), "instance was launched with --script");
 		if (!fs.existsSync(scriptFile)) return;
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
-		const [topicReply, freeReply] = steps.map((s) => s.content.find((b) => b.type === "text")?.text);
-		t.ok(steps.length === 2 && topicReply && freeReply, "script has the dictation-key-terms shape (Topic Practice reply, Free for all reply)");
-		if (!(topicReply && freeReply)) return;
+		const topicReply = steps[0]?.content.find((b) => b.type === "text")?.text;
+		const leftOpen = steps[1]?.content[0]?.name === "write_recap";
+		const freeReply = steps[2]?.content.find((b) => b.type === "text")?.text;
+		t.ok(steps.length === 3 && topicReply && leftOpen && freeReply, "script has the dictation-key-terms shape (Topic Practice reply, left-open Recap, Free for all reply)");
+		if (!(topicReply && leftOpen && freeReply)) return;
 		const lists = JSON.parse(fs.readFileSync(path.join(root, "content", "dictation-key-terms.json"), "utf8"));
 		const record = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
 
@@ -1082,6 +1116,10 @@ const features = {
 			carries("DCF Practice session", await dictate("4-dcf-dictated"), lists.topics.dcf, "DCF");
 
 			await home();
+			const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.json");
+			const leftOpenRecap = () => fs.existsSync(recordFile) && JSON.parse(fs.readFileSync(recordFile, "utf8")).recaps.find((r) => r.session === dcfId);
+			for (let i = 0; i < 40 && !leftOpenRecap(); i++) await W(250);
+			t.ok(leftOpenRecap()?.leftOpenThrough, "opening Home writes the left-open DCF session's Recap from the script, before Free for all starts");
 			await page.click('[data-testid="free-for-all-practice"]');
 			const freeId = await opened();
 			await replied(freeReply);
