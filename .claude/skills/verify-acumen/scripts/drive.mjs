@@ -15,7 +15,7 @@ import { isDeepStrictEqual } from "node:util";
 import { CURRICULUM_SOURCE, TEACH_CHAT, TAUGHT, UNTAUGHT } from "./seed-curriculum.mjs";
 import { CARDS as DECK_CARDS, answerLine, localDay } from "./seed-deck.mjs";
 import { CARDS as PRACTICE_CARDS } from "./seed-cards.mjs";
-import { CARDS as WAYS_CARDS, IDEAS as WAYS_IDEAS, PASTE, UNPLACEABLE } from "./seed-ways-in.mjs";
+import { CARDS as WAYS_CARDS, IDEAS as WAYS_IDEAS, PASTE_NEAR_DCF_9301, UNPLACEABLE } from "./seed-ways-in.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skill = path.resolve(here, "..");
@@ -1969,6 +1969,11 @@ const features = {
 		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
 		const entries = () => fs.readFileSync(recordFile, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
 		const rowsOf = (session) => [...new Map(entries().filter((e) => e.answer?.session === session).map((e) => [e.answer.id, e.answer])).values()];
+		const replaceRecordMovingBackADay = (session) => {
+			const moved = entries().map((e) => { const v = e.answer ?? e.card; if (v?.session === session && v.day === localDay(0)) v.day = localDay(-1); return JSON.stringify(e); });
+			fs.writeFileSync(`${recordFile}.tmp`, `${moved.join("\n")}\n`);
+			fs.renameSync(`${recordFile}.tmp`, recordFile);
+		};
 		const chatOf = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
 		const modelCalls = (id) => chatOf(id).messages.filter((m) => m.role === "assistant" && m.provider !== "synthetic").length;
 		const weekday = (offset) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(`${localDay(offset)}T00:00:00Z`).getUTCDay()];
@@ -2036,21 +2041,21 @@ const features = {
 
 		await ctx.goHome();
 		await page.click('[data-testid="paste-question-input"]');
-		await page.keyboard.type(PASTE);
+		await page.keyboard.type(PASTE_NEAR_DCF_9301);
 		await t.shot("3-paste-your-own-question");
 		await page.keyboard.press("Enter");
 		const ownId = await opened(mixedId);
 		c = await front();
 		await t.shot("4-your-question-card");
-		t.ok(c.question === PASTE && JSON.stringify(c.tags) === '["Easy","Your question"]', `the pasted DCF question shows as a card tagged "Your question" (${c.tags.join(" | ")}: ${c.question.slice(0, 60)})`);
+		t.ok(c.question === PASTE_NEAR_DCF_9301 && JSON.stringify(c.tags) === '["Easy","Your question"]', `the pasted DCF question shows as a card tagged "Your question" (${c.tags.join(" | ")}: ${c.question.slice(0, 60)})`);
 		t.ok(/0 \/ 3 cards/.test(c.progress), `it joins DCF's deck, two bank cards and this one (${c.progress})`);
 		const own = entries().find((e) => e.card?.session === ownId)?.card;
-		t.ok(own?.id === `own:${ownId}` && own.topic === "dcf" && own.level === "easy" && JSON.stringify(own.ideas) === JSON.stringify([WAYS_IDEAS.terminal.id]) && own.question === PASTE,
+		t.ok(own?.id === `own:${ownId}` && own.topic === "dcf" && own.level === "easy" && JSON.stringify(own.ideas) === JSON.stringify([WAYS_IDEAS.terminal.id]) && own.question === PASTE_NEAR_DCF_9301,
 			`the record keeps it as an own card in DCF, on the terminal value Idea the matcher found (${JSON.stringify(own && { id: own.id, topic: own.topic, level: own.level, ideas: own.ideas })})`);
 		const ownChat = chatOf(ownId);
 		t.ok(ownChat.topic === "dcf" && ownChat.kind === "practice" && modelCalls(ownId) === 0, `chats/${ownId}.json: topic dcf, kind practice, posed by code (${ownChat.topic})`);
 		const g = await groups();
-		t.ok(g.find((x) => x.heading === "DCF")?.rows.some((r) => r.startsWith(PASTE.slice(0, 24))), `the sidebar lists it under DCF (${JSON.stringify(g.map((x) => x.heading))})`);
+		t.ok(g.find((x) => x.heading === "DCF")?.rows.some((r) => r.startsWith(PASTE_NEAR_DCF_9301.slice(0, 24))), `the sidebar lists it under DCF (${JSON.stringify(g.map((x) => x.heading))})`);
 		await answer("terminal value is the cash flow divided by the discount rate");
 		await phase("retry");
 		await settled(ownId);
@@ -2068,10 +2073,7 @@ const features = {
 			`the record holds one missed row for it, today (${ownRows.map((r) => `${r.card} ${r.result} ${r.day}`).join(", ")})`);
 		await doneForNow();
 
-		// A night passes: this session's card and row move back one day. A new file, so the plugin reads it again.
-		const shifted = entries().map((e) => { const v = e.answer ?? e.card; if (v?.session === ownId && v.day === localDay(0)) v.day = localDay(-1); return JSON.stringify(e); });
-		fs.writeFileSync(`${recordFile}.tmp`, `${shifted.join("\n")}\n`);
-		fs.renameSync(`${recordFile}.tmp`, recordFile);
+		replaceRecordMovingBackADay(ownId);
 		await ctx.goHome();
 		await page.click('[data-testid="topic-practice-dcf"]');
 		const backId = await opened(ownId);

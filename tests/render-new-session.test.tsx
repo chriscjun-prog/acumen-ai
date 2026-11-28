@@ -231,7 +231,7 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 			return new Response(JSON.stringify({ id: "c11" }), { status: 201 });
 		}) as unknown as typeof fetch;
 		await startDraftSession("free practice", f, "practice", []);
-		assert.deepEqual(body, { title: "free practice", kind: "practice", deck: true, ownQuestion: true });
+		assert.deepEqual(body, { title: "free practice", kind: "practice", deck: true, question: "free practice" });
 	});
 
 	it("startDraftSession carries kind:\"practice\" to the create route", async () => {
@@ -242,7 +242,7 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 		}) as unknown as typeof fetch;
 		const target = await startDraftSession("the parity chain", f, "practice");
 		assert.equal(target, "/chat/c9");
-		assert.deepEqual(body, { title: "the parity chain", kind: "practice", deck: true, ownQuestion: true });
+		assert.deepEqual(body, { title: "the parity chain", kind: "practice", deck: true, question: "the parity chain" });
 	});
 
 	it("a Topic's Learn draft may be sent empty: the Topic's label is the goal and the Topic rides the create", async () => {

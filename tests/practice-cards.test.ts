@@ -30,7 +30,6 @@ const card = (id: string): PracticeDeckCard => ({
 	face: { tags: ["Easy", "From the bank · Accounting"], progress: { done: 0, total: 3 } },
 });
 
-/** The fixture deck files every question under DCF, except one about photosynthesis, which it can't place. */
 const filed = (question: string) => (question.includes("photosynthesis") ? null : "dcf");
 
 function fixture(cards = ["acc-1", "acc-2", "acc-3"]) {
@@ -216,24 +215,24 @@ describe("a question the learner brought", () => {
 		assert.equal(needsContinuation(record(f.chat.id)), false, "posed by code, with no model turn owed");
 	});
 
-	it("is filed under the deck's Topic; one it can't place is null, and with no deck there is no Topic to file under", () => {
+	it("is filed under the deck's Topic; one it can't place is unplaced, and with no deck there is nothing to file it in", () => {
 		const f = fixture();
-		assert.equal(questionTopic(f.host, "How do you build a DCF?"), "dcf");
-		assert.equal(questionTopic(f.host, "Explain photosynthesis."), null);
-		assert.equal(questionTopic({ resolveDeck: () => ({ status: "unavailable" }) }, "How do you build a DCF?"), undefined);
+		assert.deepEqual(questionTopic(f.host, "How do you build a DCF?"), { status: "filed", topic: "dcf" });
+		assert.deepEqual(questionTopic(f.host, "Explain photosynthesis."), { status: "unplaced" });
+		assert.deepEqual(questionTopic({ resolveDeck: () => ({ status: "unavailable" }) }, "How do you build a DCF?"), { status: "no-deck" });
 		const wrong = { resolveDeck: () => ({ ...f.host.resolveDeck(), deck: { ...(f.host.resolveDeck() as { deck: object }).deck, questionTopic: () => "astrology" } }) } as unknown as CardHost;
 		assert.throws(() => questionTopic(wrong, "How do you build a DCF?"), /unknown Topic: astrology/);
 	});
 
 	it("with no deck, opens a Practice session with no card, so the question goes to the Practitioner", async () => {
-		const res = await create(new Request("http://test/api/chats", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "How do you build a DCF?", kind: "practice", deck: true, ownQuestion: true }) }));
+		const res = await create(new Request("http://test/api/chats", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "How do you build a DCF?", kind: "practice", deck: true, question: "How do you build a DCF?" }) }));
 		const { id } = (await res.json()) as { id: string };
 		const chat = chatStore.getChat(id)!;
 		assert.deepEqual([chat.kind, chat.title, chat.messages.length, chat.topic], ["practice", "How do you build a DCF?", 0, undefined]);
 	});
 
 	it("refuses a question too long to be a card", async () => {
-		const res = await create(new Request("http://test/api/chats", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "x".repeat(4_001), kind: "practice", deck: true, ownQuestion: true }) }));
+		const res = await create(new Request("http://test/api/chats", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Too long", kind: "practice", deck: true, question: "x".repeat(4_001) }) }));
 		assert.equal(res.status, 400);
 	});
 });

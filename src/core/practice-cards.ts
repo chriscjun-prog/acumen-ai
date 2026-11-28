@@ -56,6 +56,7 @@ export interface PracticeDeck {
 	addQuestion(context: PracticeDeckContext & { readonly question: string }): PracticeDeckCard | null;
 }
 
+export const MAX_OWN_QUESTION = 4_000;
 const MAX_TAGS = 4, MAX_TAG = 80, MAX_LINE = 2_000, MAX_HINTS = 3, MAX_ANSWER = 8_000;
 const text = (value: unknown, max: number): value is string => typeof value === "string" && !!value.trim() && value.length <= max;
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;

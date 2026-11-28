@@ -1,6 +1,6 @@
-import { chainsForSelection, emit, findTopic, formatChainLine } from "@/src/core";
+import { MAX_OWN_QUESTION, chainsForSelection, emit, findTopic, formatChainLine } from "@/src/core";
 import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
-import { MAX_QUESTION, UNPLACED_QUESTION, compactionInFlight, createChat, getCardHost, isTurnRunning, listChats, openCardSession, questionTopic, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
+import { UNPLACED_QUESTION, compactionInFlight, createChat, getCardHost, isTurnRunning, listChats, openCardSession, questionTopic, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
 
 /** The session picker's list: record-derived summaries (phase, pending
@@ -20,7 +20,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; deck?: unknown; ownQuestion?: unknown; topic?: unknown; graphContext?: unknown };
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; deck?: unknown; question?: unknown; topic?: unknown; graphContext?: unknown };
 	const title = typeof body.title === "string" ? body.title : "";
 	// Practice sessions (owner, 2026-10-04): kind "practice" marks the
 	// record — the practice agent + its tools from turn 1, no extraction.
@@ -28,15 +28,14 @@ export async function POST(req: Request) {
 	const topic = findTopic(body.topic);
 	if (body.topic !== undefined && !topic) return Response.json({ error: "Unknown topic" }, { status: 400 });
 	const deck = kind === "practice" && body.deck === true && body.graphContext === undefined;
-	// A question the learner brought (the title) opens a new session on it, in the Topic the deck files it under.
-	const question = deck && body.ownQuestion === true && title.trim() ? title.trim() : undefined;
+	const question = deck && typeof body.question === "string" && body.question.trim() ? body.question.trim() : undefined;
 	let topicId = topic?.id;
-	if (question && question.length > MAX_QUESTION) return Response.json({ error: "Paste a question of 4,000 characters or fewer." }, { status: 400 });
+	if (question && question.length > MAX_OWN_QUESTION) return Response.json({ error: "Paste a question of 4,000 characters or fewer." }, { status: 400 });
 	if (question) {
 		try {
-			const filed = questionTopic(await getCardHost(), question);
-			if (filed === null) return Response.json({ error: UNPLACED_QUESTION }, { status: 422 });
-			topicId = filed ?? topicId;
+			const filing = questionTopic(await getCardHost(), question);
+			if (filing.status === "unplaced") return Response.json({ error: UNPLACED_QUESTION }, { status: 422 });
+			if (filing.status === "filed") topicId = filing.topic;
 		} catch (error) { console.error("[chats] could not file the learner's question:", error); }
 	} else if (deck) {
 		try {

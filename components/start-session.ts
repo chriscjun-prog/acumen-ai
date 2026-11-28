@@ -1,7 +1,6 @@
 import type { TopicId } from "@/src/core";
 import { clearOpeningPrompt, OPENING_PROMPT_FAILURE, stashOpeningPrompt } from "./opening-prompt";
 
-/** The server refused the start and said why, such as a question it can't file under a Topic. */
 export class StartRefused extends Error {}
 
 interface SessionCreation {
@@ -9,8 +8,7 @@ interface SessionCreation {
 	kind?: "practice";
 	/** Open on the deck's first card instead of sending an opening prompt. */
 	deck?: true;
-	/** The title is a question the learner brought: open on it as one of their cards. */
-	ownQuestion?: true;
+	question?: string;
 	topic?: TopicId;
 	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[] };
 }

@@ -85,7 +85,6 @@ function cardProgressOf(summary: Pick<ChatRecord, "kind" | "endedAt">, messages:
 	return card ? { cardProgress: card.face.progress } : {};
 }
 
-/** Each chat file's summary, kept until the file changes: its inode, size or mtime. */
 const summaries = new Map<string, { readonly key: string; readonly summary: ChatSummary | null }>();
 
 function listChats(): ChatSummary[] {

@@ -57,8 +57,7 @@ export async function startDraftSession(
 		{
 			title: t,
 			...(mode === "practice" ? { kind: "practice" as const } : {}),
-			// A typed question with no picks opens on itself as one of the learner's cards, when there is a deck.
-			...(mode === "practice" && !picks?.length && text.trim() ? { deck: true as const, ownQuestion: true as const } : {}),
+			...(mode === "practice" && !picks?.length && text.trim() ? { deck: true as const, question: text.trim() } : {}),
 			...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}),
 			...(topic ? { topic: topic.id } : {}),
 		},
@@ -90,7 +89,6 @@ export function DraftShell({
 	text: string;
 	onChange: (v: string) => void;
 	onSend: () => void;
-	/** Why the last send failed to start a session, shown above the composer. */
 	startError?: string | null;
 	/** The practice draft (owner, 2026-10-04): ?mode=practice — the
 	 *  created session carries kind:"practice" and the copy changes

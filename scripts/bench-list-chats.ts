@@ -1,12 +1,5 @@
 /**
- * Time the session list at a year of sessions: N copies of the 382 KB golden
- * chat in a scratch data dir, read cold and then again with nothing changed,
- * as Practice on Home reads it to find a Topic's open card session.
- *
  *   npx tsx scripts/bench-list-chats.ts [--sessions N] [--runs N]
- *
- * Prints the median and max milliseconds for each read. Exits 1 when a read
- * with nothing changed takes longer than 50 ms.
  */
 import fs from "node:fs";
 import os from "node:os";

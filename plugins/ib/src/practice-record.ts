@@ -79,7 +79,6 @@ export function labelIdea(text: string): IdeaId {
 }
 
 const OWN = "own:";
-/** An own card's ID: `own:` and the session it was first pasted in. Bank item IDs hold no colon. */
 export const ownCardId = (session: string): CardId => `${OWN}${session}` as CardId;
 export const isOwnCard = (id: string): boolean => id.startsWith(OWN);
 

@@ -1,15 +1,5 @@
 /**
- * The prototype behind the Your question matcher (BUILD-PLAN D4): how well a
- * pasted question finds its Curriculum Graph Ideas, its Topic and its Level.
- *
  *   LH_CONTENT_DIR="/path/to/content" npx tsx scripts/match-questions.ts [--all]
- *
- * Each of 50 bank questions, about six per Topic, is pasted with itself left
- * out of the bank, and its own tags are the answer key. `--all` also runs
- * every item that way. The baseline matches each question to the Ideas whose
- * wording is closest (TF-IDF cosine). The matcher is the one the plugin runs.
- * Off-bank questions written here check the fallback to a written label.
- * Prints rates only, never bank text.
  */
 import { loadBank, type BankItem } from "../plugins/ib/src/bank.ts";
 import { loadCurriculum } from "../plugins/ib/src/curriculum.ts";

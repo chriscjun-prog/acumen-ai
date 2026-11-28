@@ -2,18 +2,13 @@
 
 import { useState } from "react";
 import { DumbbellIcon } from "lucide-react";
+import { MAX_OWN_QUESTION } from "@/src/core";
 
-/** Matches the server's cap on a learner's own question. */
-const MAX_QUESTION = 4_000;
-
-/** Paste your own question, on Home: it opens Practice on the question as a card tagged "Your question". */
-export function PasteQuestion({ busy, error, onPractice, action }: {
+export function PasteQuestion({ busy, error, onPractice, actionClassName }: {
 	busy: boolean;
-	/** Why the last paste was refused, such as a question that can't be filed under a Topic. */
 	error: string | null;
 	onPractice: (question: string) => void;
-	/** The Topic cards' button style. */
-	action: string;
+	actionClassName: string;
 }) {
 	const [text, setText] = useState("");
 	const question = text.trim();
@@ -26,7 +21,7 @@ export function PasteQuestion({ busy, error, onPractice, action }: {
 					aria-label="Paste your own question"
 					placeholder="Paste your own question"
 					rows={1}
-					maxLength={MAX_QUESTION}
+					maxLength={MAX_OWN_QUESTION}
 					value={text}
 					onChange={(e) => setText(e.target.value)}
 					onKeyDown={(e) => {
@@ -36,7 +31,7 @@ export function PasteQuestion({ busy, error, onPractice, action }: {
 					}}
 					className="field-sizing-content max-h-40 min-w-0 flex-1 resize-none bg-transparent font-prose text-(length:--lh-prose-size) outline-none placeholder:text-muted-foreground"
 				/>
-				<button type="button" disabled={busy || !question} onClick={send} data-testid="paste-question-practice" aria-label="Practice your own question" className={action}>
+				<button type="button" disabled={busy || !question} onClick={send} data-testid="paste-question-practice" aria-label="Practice your own question" className={actionClassName}>
 					<DumbbellIcon aria-hidden="true" className="size-3" />
 					Practice
 				</button>

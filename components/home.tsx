@@ -19,6 +19,7 @@ import { TOPICS, type Topic, type TurnUsage } from "@/src/core";
 
 const START_FAILURE = "Couldn’t start the session. Try again.";
 const MIXED_REVIEW = "Mixed review";
+type WayIn = { readonly kind: "topic"; readonly topic: Topic } | { readonly kind: "mixed" } | { readonly kind: "question"; readonly question: string };
 
 const ACTION =
 	"flex items-center gap-1 rounded-sm border border-border/60 px-2 py-0.5 text-[11px] uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
@@ -62,7 +63,7 @@ export function TopicCards({ busy, onPractice, onQuestion, questionError = null 
 					Practice
 				</button>
 			</div>
-			<PasteQuestion busy={busy} error={questionError} onPractice={onQuestion} action={ACTION} />
+			<PasteQuestion busy={busy} error={questionError} onPractice={onQuestion} actionClassName={ACTION} />
 		</div>
 	);
 }
@@ -94,8 +95,7 @@ export function Home({
 		void fetch("/api/home/opened", { method: "POST" }).catch(() => {});
 	}, []);
 
-	/** A Topic's deck, Mixed review with no Topic, or a question the learner pasted. */
-	const practice = async (from: { topic?: Topic } | { question: string }) => {
+	const practice = async (way: WayIn) => {
 		if (startingRef.current) return;
 		const blocker = startBlocker({ catalog, configured, zeroKeys });
 		if (blocker === "setup") return setSetupOpen(true);
@@ -104,15 +104,12 @@ export function Home({
 		setBusy(true);
 		setStartError(false);
 		setQuestionError(null);
-		const topic = "topic" in from ? from.topic : undefined;
 		try {
-			const target = await starterRef.current.start({
-				title: "question" in from ? from.question : topic?.label ?? MIXED_REVIEW,
-				kind: "practice",
-				deck: true,
-				...("question" in from ? { ownQuestion: true as const } : {}),
-				...(topic ? { topic: topic.id } : {}),
-			}, fetch, JSON.stringify(catalog?.slots.strong));
+			const target = await starterRef.current.start(
+				way.kind === "topic" ? { title: way.topic.label, kind: "practice", deck: true, topic: way.topic.id }
+					: way.kind === "mixed" ? { title: MIXED_REVIEW, kind: "practice", deck: true }
+					: { title: way.question, kind: "practice", deck: true, question: way.question },
+				fetch, JSON.stringify(catalog?.slots.strong));
 			router.push(target);
 		} catch (error) {
 			startingRef.current = false;
@@ -160,7 +157,7 @@ export function Home({
 						)}
 					/>
 					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{START_FAILURE}</p>}
-					<TopicCards busy={busy} onPractice={(topic) => void practice({ topic })} onQuestion={(question) => void practice({ question })} questionError={questionError} />
+					<TopicCards busy={busy} onPractice={(topic) => void practice(topic ? { kind: "topic", topic } : { kind: "mixed" })} onQuestion={(question) => void practice({ kind: "question", question })} questionError={questionError} />
 					<StatsBar turns={[] as TurnUsage[]} />
 				</div>
 			</div>

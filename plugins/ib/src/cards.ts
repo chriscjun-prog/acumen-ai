@@ -157,8 +157,8 @@ export function cardDeck(host: CardDeckHost, content: DeckContent): PracticeDeck
 		addQuestion({ chatId, question }) {
 			const text = question.trim(), placed = match(text);
 			if (!placed || !host.learning.getSession(chatId)) return null;
-			const asked = sameQuestion(text);
-			let own = host.record.read().cards.find(card => asked(card.question));
+			const asked = plain(text);
+			let own = host.record.read().cards.find(card => plain(card.question) === asked);
 			if (!own) host.record.append({ card: own = { id: ownCardId(chatId), session: chatId, day: localIsoDate(host.now?.() ?? new Date()), question: text, ...placed } });
 			const card = deckCards([], [own])[0]!;
 			return serve(chatId, () => ({ card, reason: { group: "unseen" } }));
@@ -175,7 +175,3 @@ export function cardDeck(host: CardDeckHost, content: DeckContent): PracticeDeck
 export const isCardSession = (session: Pick<ChatRecord, "messages">) => session.messages.some(m => m.role === "custom" && m.customType === "practice-cards");
 
 const plain = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
-function sameQuestion(text: string): (other: string) => boolean {
-	const asked = plain(text);
-	return other => plain(other) === asked;
-}

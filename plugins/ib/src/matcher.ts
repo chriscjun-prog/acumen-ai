@@ -3,7 +3,6 @@ import type { Curriculum } from "./curriculum.ts";
 import { labelIdea, type IdeaId } from "./practice-record.ts";
 import type { LevelId, TopicId } from "./topics.ts";
 
-/** Where a pasted question goes in the student's deck. */
 export interface Placement {
 	readonly topic: TopicId;
 	readonly level: LevelId;
@@ -32,7 +31,6 @@ function stem(word: string): string {
 	return word;
 }
 
-/** Lowercased, stemmed words with stopwords and bare numbers left out. */
 export const words = (text: string): string[] =>
 	(text.toLowerCase().match(/[a-z0-9]+(?:[&'][a-z0-9]+)*/g) ?? []).filter(word => !STOP.has(word) && !/^\d+$/.test(word)).map(stem);
 
@@ -59,8 +57,7 @@ function bm25(docs: readonly string[][]) {
 	});
 	return {
 		idf,
-		/** Highest idf a word can have here, for a word no document holds. */
-		rarest: Math.log(1 + (docs.length - 0.5) / 1.5),
+		idfOfUnseen: Math.log(1 + (docs.length - 0.5) / 1.5),
 		scores(query: readonly string[]): Float64Array {
 			const scores = new Float64Array(docs.length);
 			for (const term of new Set(query)) for (const { doc, weight } of postings.get(term) ?? []) scores[doc]! += weight;
@@ -69,7 +66,6 @@ function bm25(docs: readonly string[][]) {
 	};
 }
 
-/** Settled on the 50-question prototype, `scripts/match-questions.ts`. */
 const NEIGHBORS = 10, SECONDARY_IDEA = 0.6, IDEA_TEXT = 1, KEEP = 0.5, MAX_IDEAS = 3, COVERED = 0.5, STRONG = 9, LABEL_WORDS = 12;
 
 function best<K>(votes: ReadonlyMap<K, number>): K | undefined {
@@ -79,14 +75,12 @@ function best<K>(votes: ReadonlyMap<K, number>): K | undefined {
 }
 const add = <K>(votes: Map<K, number>, key: K, vote: number) => votes.set(key, (votes.get(key) ?? 0) + vote);
 
-/**
- * Match a pasted question by the bank questions nearest it (BM25) and by the
- * Ideas' own wording. Each near question votes for its Ideas, its Level and
- * its Topic. The card takes the leading Ideas and the Topic of the first
- * one. When the nearest question shares too little of the paste's wording,
- * nothing matches: the card gets a written label and the near questions'
- * Topic. The index is built on the first paste.
- */
+function shareOfWordingIn(question: string, nearest: string, index: ReturnType<typeof bm25>): number {
+	const asked = [...new Set(words(question))], near = new Set(words(nearest));
+	const weight = (word: string) => index.idf(word) || index.idfOfUnseen;
+	return asked.filter(word => near.has(word)).reduce((sum, word) => sum + weight(word), 0) / asked.reduce((sum, word) => sum + weight(word), 0);
+}
+
 export function questionMatcher(content: MatcherContent): QuestionMatcher {
 	let index: ReturnType<typeof build> | null = null;
 	function build() {
@@ -116,11 +110,7 @@ export function questionMatcher(content: MatcherContent): QuestionMatcher {
 		const byText = ideas.scores(query), textTop = Math.max(0, ...byText);
 		if (textTop > 0) content.curriculum.ideas.forEach((idea, i) => { if (byText[i]! > 0) add(ideaVotes, idea.id, IDEA_TEXT * byText[i]! / textTop); });
 		const level = best(levelVotes)!;
-		const own = [...new Set(words(question))];
-		const mass = own.reduce((sum, word) => sum + (questions.idf(word) || questions.rarest), 0);
-		const nearest = new Set(words(items[near[0]!]!.question));
-		const covered = own.filter(word => nearest.has(word)).reduce((sum, word) => sum + questions.idf(word), 0) / mass;
-		if (covered < COVERED && top < STRONG) return { topic: best(topicVotes)!, level, ideas: [labelIdea(question.trim().split(/\s+/).slice(0, LABEL_WORDS).join(" "))] };
+		if (shareOfWordingIn(question, items[near[0]!]!.question, questions) < COVERED && top < STRONG) return { topic: best(topicVotes)!, level, ideas: [labelIdea(question.trim().split(/\s+/).slice(0, LABEL_WORDS).join(" "))] };
 		const ranked = [...ideaVotes].sort((a, b) => b[1] - a[1]);
 		const kept = ranked.filter(([, vote]) => vote >= ranked[0]![1] * KEEP).slice(0, MAX_IDEAS).map(([idea]) => idea);
 		return { topic: ideaTopic.get(kept[0]!)!, level, ideas: kept as [IdeaId, ...IdeaId[]] };

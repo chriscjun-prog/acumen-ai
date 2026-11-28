@@ -35,7 +35,6 @@ function pose(deck: Deck, chatId: string, serve: () => PracticeDeckCard | null):
 	return cardPosePair(newPluginProblemSnapshot(deck.pluginId, deck.definition, accepted.value, randomUUID()), deck.definition.tool.toolName, face);
 }
 
-/** Open a new Practice session on the deck's first card, or on a question the learner brought. False when the deck can't. */
 export function startCardSession(host: CardHost, chatId: string, question?: string): boolean {
 	const deck = host.resolveDeck();
 	if (deck.status !== "available") return false;
@@ -48,19 +47,19 @@ export function startCardSession(host: CardHost, chatId: string, question?: stri
 	return true;
 }
 
-export const MAX_QUESTION = 4_000;
 export const UNPLACED_QUESTION = "This question shares no words with the Question Bank, so it can’t be filed under a Topic. Paste a technical interview question.";
 
-/** The Topic the deck files a question the learner brought under: null when it can't place it, undefined when there is no deck. */
-export function questionTopic(host: Pick<CardHost, "resolveDeck">, question: string): TopicId | null | undefined {
+export type QuestionFiling = { readonly status: "no-deck" } | { readonly status: "unplaced" } | { readonly status: "filed"; readonly topic: TopicId };
+
+export function questionTopic(host: Pick<CardHost, "resolveDeck">, question: string): QuestionFiling {
 	const deck = host.resolveDeck();
-	if (deck.status !== "available") return undefined;
+	if (deck.status !== "available") return { status: "no-deck" };
 	deck.requireActive();
 	const id = deck.deck.questionTopic(question);
-	if (id === null) return null;
+	if (id === null) return { status: "unplaced" };
 	const topic = findTopic(id);
 	if (!topic) throw new Error(`Plugin ${deck.pluginId} filed a question under an unknown Topic: ${id}`);
-	return topic.id;
+	return { status: "filed", topic: topic.id };
 }
 
 export function openCardSession(host: Pick<CardHost, "chatStore" | "resolveDeck">, topic: TopicId | undefined): ChatSummary | undefined {

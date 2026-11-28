@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// Seed an instance for the ways-in feature: a synthetic curriculum and bank
-// in <instance>/content across Accounting, DCF and LBO (never real bank text),
-// and a Practice Record with two Ideas due back. The LBO Idea was missed three
-// times and is the weakest; the Accounting one was missed once, earlier, so it
-// has been due longer.
 //   node .claude/skills/verify-acumen/scripts/seed-ways-in.mjs <instance dir>
 import fs from "node:fs";
 import path from "node:path";
@@ -37,8 +32,7 @@ export const CARDS = {
 	other: item("acc-9202", "accounting", IDEAS.other.id, "Synthetic card: where does a prepaid expense sit on the balance sheet?"),
 	lboOther: item("lbo-9102", "lbo", IDEAS.lboOther.id, "Synthetic card: why does a buyout sponsor want a stable cash flow?"),
 };
-/** What the feature pastes: a DCF question close to dcf-9301's wording, and one that shares no word with the bank. */
-export const PASTE = "In a DCF, how would you calculate terminal value using the perpetuity growth method?";
+export const PASTE_NEAR_DCF_9301 = "In a DCF, how would you calculate terminal value using the perpetuity growth method?";
 export const UNPLACEABLE = "Explain photosynthesis.";
 
 const missed = (n, card, day) => `${JSON.stringify({ answer: { id: `${EARLIER_SESSION}:${n}`, session: EARLIER_SESSION, card: card.id, ideas: card.ideas, topic: card.topic, day, result: "missed", hints: 1, missClass: "execution", missedIdeas: [] } })}\n`;
