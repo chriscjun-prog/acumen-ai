@@ -2,7 +2,8 @@ import type { ChatRecord, PluginLearningData, PluginProblemInput, PracticeCardSu
 import type { Bank, BankItem, NumericAnswer, RubricPoint, WrongAnswer } from "./bank.ts";
 import type { Curriculum } from "./curriculum.ts";
 import { deckCards, nextCard, progress, taughtIdeas, type DeckInput, type DeckScope, type NextCard } from "./deck.ts";
-import { localIsoDate, type CardId, type IdeaId, type IsoDate, type OwnCard, type RecordStore } from "./practice-record.ts";
+import { questionMatcher } from "./matcher.ts";
+import { localIsoDate, ownCardId, type CardId, type IdeaId, type IsoDate, type OwnCard, type RecordStore } from "./practice-record.ts";
 import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
 export const CARD_TYPE = "card";
@@ -134,21 +135,33 @@ export function cardDeck(host: CardDeckHost, content: DeckContent): PracticeDeck
 	const names = new Map<string, string>(content.curriculum.ideas.map(idea => [idea.id, idea.name]));
 	const ideaName = (id: IdeaId) => names.get(id) ?? null;
 	const levels = new Map(TOPICS.levels.map(level => [level.id, level.label]));
+	const match = questionMatcher(content);
+	function serve(chatId: string, pick: (input: DeckInput) => NextCard | null): PracticeDeckCard | null {
+		const session = host.learning.getSession(chatId);
+		if (!session) return null;
+		const scope = sessionScope(session);
+		const input = deckInput(host, content, chatId, scope);
+		const served = pick(input);
+		if (!served) return null;
+		const own = served.card.own ? host.record.read().cards.find(card => card.id === served.card.id) : undefined;
+		const counts = progress(input);
+		return {
+			input: cardInput(served, items.get(served.card.id), own, ideaName) as unknown as PluginProblemInput,
+			face: { tags: [levels.get(served.card.level)!, cardTag(served, scope, input.today)], progress: { done: counts.answered, total: counts.total } },
+		};
+	}
 	return {
 		typeId: CARD_TYPE,
-		next({ chatId }): PracticeDeckCard | null {
-			const session = host.learning.getSession(chatId);
-			if (!session) return null;
-			const scope = sessionScope(session);
-			const input = deckInput(host, content, chatId, scope);
-			const served = nextCard(input);
-			if (!served) return null;
-			const own = served.card.own ? host.record.read().cards.find(card => card.id === served.card.id) : undefined;
-			const counts = progress(input);
-			return {
-				input: cardInput(served, items.get(served.card.id), own, ideaName) as unknown as PluginProblemInput,
-				face: { tags: [levels.get(served.card.level)!, cardTag(served, scope, input.today)], progress: { done: counts.answered, total: counts.total } },
-			};
+		next: ({ chatId }) => serve(chatId, nextCard),
+		questionTopic: question => match(question)?.topic ?? null,
+		addQuestion({ chatId, question }) {
+			const text = question.trim(), placed = match(text);
+			if (!placed || !host.learning.getSession(chatId)) return null;
+			const asked = sameQuestion(text);
+			let own = host.record.read().cards.find(card => asked(card.question));
+			if (!own) host.record.append({ card: own = { id: ownCardId(chatId), session: chatId, day: localIsoDate(host.now?.() ?? new Date()), question: text, ...placed } });
+			const card = deckCards([], [own])[0]!;
+			return serve(chatId, () => ({ card, reason: { group: "unseen" } }));
 		},
 		skip({ chatId, problemId, input }) {
 			const payload = input.payload as unknown as CardPayload, id = rowId(chatId, problemId);
@@ -160,3 +173,9 @@ export function cardDeck(host: CardDeckHost, content: DeckContent): PracticeDeck
 }
 
 export const isCardSession = (session: Pick<ChatRecord, "messages">) => session.messages.some(m => m.role === "custom" && m.customType === "practice-cards");
+
+const plain = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+function sameQuestion(text: string): (other: string) => boolean {
+	const asked = plain(text);
+	return other => plain(other) === asked;
+}

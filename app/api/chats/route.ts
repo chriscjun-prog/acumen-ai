@@ -1,6 +1,6 @@
 import { chainsForSelection, emit, findTopic, formatChainLine } from "@/src/core";
 import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
-import { compactionInFlight, createChat, getCardHost, isTurnRunning, listChats, openCardSession, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
+import { MAX_QUESTION, UNPLACED_QUESTION, compactionInFlight, createChat, getCardHost, isTurnRunning, listChats, openCardSession, questionTopic, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
 
 /** The session picker's list: record-derived summaries (phase, pending
@@ -20,20 +20,31 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; deck?: unknown; topic?: unknown; graphContext?: unknown };
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; deck?: unknown; ownQuestion?: unknown; topic?: unknown; graphContext?: unknown };
 	const title = typeof body.title === "string" ? body.title : "";
 	// Practice sessions (owner, 2026-10-04): kind "practice" marks the
 	// record — the practice agent + its tools from turn 1, no extraction.
 	const kind = body.kind === "practice" ? ("practice" as const) : undefined;
 	const topic = findTopic(body.topic);
 	if (body.topic !== undefined && !topic) return Response.json({ error: "Unknown topic" }, { status: 400 });
-	if (kind === "practice" && body.deck === true && body.graphContext === undefined) {
+	const deck = kind === "practice" && body.deck === true && body.graphContext === undefined;
+	// A question the learner brought (the title) opens a new session on it, in the Topic the deck files it under.
+	const question = deck && body.ownQuestion === true && title.trim() ? title.trim() : undefined;
+	let topicId = topic?.id;
+	if (question && question.length > MAX_QUESTION) return Response.json({ error: "Paste a question of 4,000 characters or fewer." }, { status: 400 });
+	if (question) {
+		try {
+			const filed = questionTopic(await getCardHost(), question);
+			if (filed === null) return Response.json({ error: UNPLACED_QUESTION }, { status: 422 });
+			topicId = filed ?? topicId;
+		} catch (error) { console.error("[chats] could not file the learner's question:", error); }
+	} else if (deck) {
 		try {
 			const open = openCardSession(await getCardHost(), topic?.id);
 			if (open) return Response.json({ id: open.id, title: open.title });
 		} catch (error) { console.error("[chats] could not look for an open card session:", error); }
 	}
-	const chat = createChat(titleFromPrompt(title || "Untitled session"), kind, topic?.id);
+	const chat = createChat(titleFromPrompt(title || "Untitled session"), kind, topicId);
 	// PER-SESSION MODELS (owner, 2026-09-28): a session owns its model +
 	// thinking level from birth — stamped verbatim from the STRONG slot,
 	// the new-session default. From here the strong slot never reaches
@@ -75,8 +86,8 @@ export async function POST(req: Request) {
 		);
 		stores.chatStore.saveMessages(chat.id, [newGraphContextMessage(picks, chainLines, kind)]);
 	}
-	if (kind === "practice" && body.deck === true && picks.length === 0) {
-		try { startCardSession(await getCardHost(), chat.id); }
+	if (deck && picks.length === 0) {
+		try { startCardSession(await getCardHost(), chat.id, question); }
 		catch (error) { console.error(`[chat ${chat.id}] could not pose the first card:`, error); }
 	}
 	emit("chat-created", { chatId: chat.id });

@@ -24,12 +24,14 @@ export interface PracticeCardSubmission {
  * How a graded card turns over. A practice tool that grades the active card
  * returns it as `details.cardFlip`. `right` and `wrong-again` end the card;
  * `retry` shows the line and the first hint, and the learner answers again.
- * The hints open one at a time on the learner's request.
+ * The hints open one at a time on the learner's request. `wrong-again` shows
+ * the model answer saved with the pose, or `answer` when the tutor wrote one
+ * for a card that came with none.
  */
 export type PracticeCardFlip =
 	| { readonly state: "right"; readonly line: string }
 	| { readonly state: "retry"; readonly line: string; readonly hints: readonly string[] }
-	| { readonly state: "wrong-again"; readonly line: string; readonly misconception: string | null };
+	| { readonly state: "wrong-again"; readonly line: string; readonly misconception: string | null; readonly answer?: string };
 
 export interface PracticeDeckContext {
 	readonly chatId: string;
@@ -48,9 +50,13 @@ export interface PracticeDeck {
 	next(context: PracticeDeckContext): PracticeDeckCard | null;
 	/** Record that the learner skipped the session's active card, before the host moves on. Synchronous. */
 	skip(context: PracticeDeckContext & { readonly problemId: string; readonly input: PluginProblemInput }): void;
+	/** The Topic ID a question the learner brought belongs in, or null when the deck can't place it. Synchronous, and it records nothing. */
+	questionTopic(question: string): string | null;
+	/** Keep a question the learner brought as one of their cards, and serve it as the session's card. Null when the deck can't place it. Synchronous. */
+	addQuestion(context: PracticeDeckContext & { readonly question: string }): PracticeDeckCard | null;
 }
 
-const MAX_TAGS = 4, MAX_TAG = 80, MAX_LINE = 2_000, MAX_HINTS = 3;
+const MAX_TAGS = 4, MAX_TAG = 80, MAX_LINE = 2_000, MAX_HINTS = 3, MAX_ANSWER = 8_000;
 const text = (value: unknown, max: number): value is string => typeof value === "string" && !!value.trim() && value.length <= max;
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
@@ -66,7 +72,7 @@ export function readPracticeCardFace(value: unknown): PracticeCardFace | null {
 
 export function readPracticeCardFlip(value: unknown): PracticeCardFlip | null {
 	if (!value || typeof value !== "object") return null;
-	const flip = value as { state?: unknown; line?: unknown; hints?: unknown; misconception?: unknown };
+	const flip = value as { state?: unknown; line?: unknown; hints?: unknown; misconception?: unknown; answer?: unknown };
 	if (!text(flip.line, MAX_LINE)) return null;
 	switch (flip.state) {
 		case "right": return { state: "right", line: flip.line };
@@ -75,7 +81,9 @@ export function readPracticeCardFlip(value: unknown): PracticeCardFlip | null {
 			return { state: "retry", line: flip.line, hints: [...flip.hints] };
 		case "wrong-again":
 			if (flip.misconception !== null && !text(flip.misconception, MAX_LINE)) return null;
-			return { state: "wrong-again", line: flip.line, misconception: flip.misconception };
+			if (flip.answer === undefined) return { state: "wrong-again", line: flip.line, misconception: flip.misconception };
+			if (!text(flip.answer, MAX_ANSWER)) return null;
+			return { state: "wrong-again", line: flip.line, misconception: flip.misconception, answer: flip.answer };
 		default: return null;
 	}
 }

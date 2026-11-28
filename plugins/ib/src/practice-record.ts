@@ -78,6 +78,11 @@ export function labelIdea(text: string): IdeaId {
 	return `label:${text.trim().replace(/\s+/g, " ").toLowerCase()}` as IdeaId;
 }
 
+const OWN = "own:";
+/** An own card's ID: `own:` and the session it was first pasted in. Bank item IDs hold no colon. */
+export const ownCardId = (session: string): CardId => `${OWN}${session}` as CardId;
+export const isOwnCard = (id: string): boolean => id.startsWith(OWN);
+
 /** Append-only, one {@link RecordEntry} per line (ADR 0004). */
 export const RECORD_LOG_FILE = "practice-record.jsonl";
 
