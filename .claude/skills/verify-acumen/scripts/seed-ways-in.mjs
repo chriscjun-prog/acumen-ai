@@ -18,14 +18,14 @@ export const IDEAS = {
 	other: idea("ways-acc-other", "accounting", "Synthetic other accounting"),
 	lboOther: idea("ways-lbo-other", "lbo", "Synthetic other buyout"),
 };
-const item = (id, topic, ideaId, question) => ({
-	id, topic, level: "easy", kind: "conceptual", numeric: null, ideas: [ideaId], question,
+const item = (id, topic, ideaId, question, level = "easy") => ({
+	id, topic, level, kind: "conceptual", numeric: null, ideas: [ideaId], question,
 	modelAnswer: `Synthetic model answer for ${id}.`, rubric: [], commonWrongAnswers: [],
 	source: { card: 0, fundamentals: false, reported: [], round: null },
 	review: { status: "draft", drafted: [], reviewer: null, notes: "verify-acumen seed" },
 });
 export const CARDS = {
-	weakest: item("lbo-9101", "lbo", IDEAS.weakest.id, "Synthetic card: what drives the equity returns of a leveraged buyout?"),
+	weakest: item("lbo-9101", "lbo", IDEAS.weakest.id, "Synthetic card: what drives the equity returns of a leveraged buyout?", "hard"),
 	longest: item("acc-9201", "accounting", IDEAS.longest.id, "Synthetic card: why does accrued revenue differ from the cash received?"),
 	terminal: item("dcf-9301", "dcf", IDEAS.terminal.id, "Synthetic card: in a DCF, how do you calculate terminal value with the perpetuity growth method?"),
 	terminalOther: item("dcf-9302", "dcf", IDEAS.terminal.id, "Synthetic card: why must the perpetuity growth rate stay below the discount rate in a terminal value?"),

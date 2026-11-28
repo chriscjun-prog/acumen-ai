@@ -2026,8 +2026,8 @@ const features = {
 		const mixedId = await opened();
 		let c = await front();
 		await t.shot("1-mixed-review-weakest");
-		t.ok(c.question.includes(WAYS_CARDS.weakest.question) && JSON.stringify(c.tags) === JSON.stringify(["Easy", `You missed this on ${weekday(-2)}`]),
-			`Mixed review opens on the weakest Idea, the LBO one missed three times, ahead of the Accounting one due longer (${c.tags.join(" | ")}: ${c.question.slice(0, 60)})`);
+		t.ok(c.question.includes(WAYS_CARDS.weakest.question) && JSON.stringify(c.tags) === JSON.stringify(["Hard", `You missed this on ${weekday(-2)}`]),
+			`Mixed review opens on the weakest Idea, the LBO one missed three times, on a Hard card, ahead of the Easy Accounting one due longer (${c.tags.join(" | ")}: ${c.question.slice(0, 60)})`);
 		t.ok(/2 \/ 6 cards/.test(c.progress), `the progress bar counts the whole bank (${c.progress})`);
 		const mixed = chatOf(mixedId);
 		t.ok(!("topic" in mixed) && mixed.title === "Mixed review" && mixed.messages[0]?.customType === "practice-cards" && modelCalls(mixedId) === 0,
