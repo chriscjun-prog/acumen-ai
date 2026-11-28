@@ -177,6 +177,22 @@ describe("a card session", () => {
 		assert.throws(accepts, done);
 	});
 
+	it("refuses an answer written before the card's retry showed, so a stale tab never spends the retry", () => {
+		const f = fixture();
+		startCardSession(f.host, f.chat.id);
+		const sent = (hints: number) => { const card = practiceCardOf(record(f.chat.id))!; return { problemId: card.snapshot.problemId, occurrence: card.occurrence, submission: { answer: "300", hints } }; };
+		const accepts = (hints: number) => () => requirePluginProblemTarget(chatStore.getChat(f.chat.id)!, sent(hints));
+		const stale = /This card changed since this answer was written/;
+		assert.throws(accepts(1), stale, "no hint is open on the card's front");
+		assert.doesNotThrow(accepts(0));
+		answerAndFlip(f.chat.id, "200", 0, { state: "retry", line: "Missing the tax.", hints: ["Look at taxes.", "Tax is 25%.", "Example."] });
+		assert.throws(accepts(0), stale, "the retry shows its first hint, so an answer with none was written before it");
+		assert.doesNotThrow(accepts(2));
+		answerAndFlip(f.chat.id, "250", 2, null);
+		assert.doesNotThrow(accepts(2), "an ungraded retry answer can be given again with its hints");
+		assert.throws(accepts(0), stale);
+	});
+
 	it("leaves no active card when the deck runs dry", () => {
 		const f = fixture(["acc-1"]);
 		startCardSession(f.host, f.chat.id);

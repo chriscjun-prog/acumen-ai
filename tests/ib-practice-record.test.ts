@@ -8,6 +8,7 @@ import {
 	type AnswerRow, type CardId, type IdeaId, type IsoDate, type OwnCard, type RoundSummary,
 } from "../plugins/ib/src/practice-record.ts";
 import type { SubtopicId } from "../plugins/ib/src/curriculum.ts";
+import { ideaStates } from "../plugins/ib/src/deck.ts";
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 
 const accounting = "accounting" as TopicId;
@@ -124,5 +125,17 @@ describe("the version 1 conversion", () => {
 		assert.equal(readRecord(dir).answers[0]!.result, "right");
 		writeLeftOpenRecap(dir, "chat_open", idea(["cue"]), DAY, "reply-2");
 		assert.deepEqual(readRecord(dir).answers.map(r => [r.id, r.result]), [["v1:chat_open:0", "missed"], ["chat_a:1", "right"]]);
+	});
+
+	it("reads Recaps and card answers in day order, so older clean cards never clear a newer Recap's miss", () => {
+		const dir = scratch();
+		appendRecord(dir, { answer: { ...missed("chat_a:1", "acc-0001"), day: "2026-11-21" as IsoDate } });
+		appendRecord(dir, { answer: right("chat_b:1", "acc-0002", "2026-11-22") });
+		appendRecord(dir, { answer: right("chat_c:1", "acc-0003", "2026-11-23") });
+		const store = openRecord(dir);
+		assert.equal(ideaStates(store.read().answers).get("n_a" as IdeaId)?.kind, "clear", "two clean days cleared the card miss");
+		writeRecap(dir, "chat_later", [{ idea: { kind: "proposition", id: "n_a" }, name: "A", topic: accounting, misses: ["cue"] }], "2026-11-24" as IsoDate);
+		assert.deepEqual(store.read().answers.map(r => r.day), ["2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24"]);
+		assert.equal(ideaStates(store.read().answers).get("n_a" as IdeaId)?.kind, "returning", "the Recap's later miss brings the Idea back");
 	});
 });

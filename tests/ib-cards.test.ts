@@ -37,14 +37,14 @@ const definition = preparePluginProblemType(cardProblemType);
 function session(messages: LhMessage[], topic: string | undefined = "accounting"): ChatRecord {
 	return { id: "chat_cards", title: "Accounting", createdAt: "", updatedAt: "", kind: "practice", topic, messages } as unknown as ChatRecord;
 }
-function fixture() {
+function fixture(items: BankItem[] = bank.items) {
 	const record = openRecord(scratch());
 	let chat = session([]);
 	const host: CardDeckHost = {
 		record, now,
 		learning: { getSession: () => chat }, taught: () => new Map(),
 	};
-	const deck = cardDeck(host, { curriculum, bank });
+	const deck = cardDeck(host, { curriculum, bank: { items, rejects: [] } });
 	const pose = () => {
 		const card = deck.next({ chatId: chat.id })!;
 		const accepted = validatePluginProblemInput(definition, { chatId: chat.id, input: card.input });
@@ -80,6 +80,7 @@ function fixture() {
 const flipOf = (result: { details: unknown }) => (result.details as { cardFlip?: PracticeCardFlip }).cardFlip;
 const problemsOf = (result: { details: unknown }) => (result.details as { problems?: string[] }).problems ?? [];
 const miss = { line: "The tax saving is missing.", missClass: "execution", hints: ["Look at the tax line.", "Tax falls by 25% of the expense.", "Example: 8 of depreciation saves 2 of tax."] };
+const quote = (text: string) => ({ numeric: [{ label: "Change", quote: text, sign: "negative" }] });
 
 describe("the flip table", () => {
 	const table: Array<[Attempt, Verdict, PracticeCardFlip["state"]]> = [
@@ -94,7 +95,7 @@ describe("grading a card", () => {
 		const f = fixture();
 		const { snapshot } = f.pose();
 		f.answer(snapshot.problemId, "-7.5");
-		const [result] = await f.turn({ verdict: "right", line: "Right: the tax saving offsets a quarter." });
+		const [result] = await f.turn({ verdict: "right", line: "Right: the tax saving offsets a quarter.", ...quote("-7.5") });
 		assert.deepEqual(flipOf(result!), { state: "right", line: "Right: the tax saving offsets a quarter." });
 		assert.deepEqual(f.rows().map(r => [r.id, r.result, r.hints]), [[`chat_cards:${snapshot.problemId}`, "right", 0]]);
 	});
@@ -119,7 +120,7 @@ describe("grading a card", () => {
 		f.answer(snapshot.problemId, "-10");
 		await f.turn({ verdict: "wrong", ...miss, missedIdeas: ["n_tax"] });
 		f.answer(snapshot.problemId, "-7.5", 2);
-		const [result] = await f.turn({ verdict: "right", line: "Right this time." });
+		const [result] = await f.turn({ verdict: "right", line: "Right this time.", ...quote("-7.5") });
 		assert.equal(flipOf(result!)?.state, "right");
 		const row = f.rows()[0] as Extract<AnswerRow, { result: "hinted" }>;
 		assert.deepEqual([row.result, row.hints, row.missClass, row.missedIdeas], ["hinted", 2, "execution", ["n_tax"]]);
@@ -131,7 +132,7 @@ describe("grading a card", () => {
 		const { snapshot } = f.pose();
 		assert.match(problemsOf((await f.turn({ verdict: "right", line: "x" }))[0]!).join(), /no answer is waiting/);
 		f.answer(snapshot.problemId, "-7.5");
-		const [graded, again] = await f.turn({ verdict: "right", line: "Right." }, { verdict: "right", line: "Right again." });
+		const [graded, again] = await f.turn({ verdict: "right", line: "Right.", ...quote("-7.5") }, { verdict: "right", line: "Right again.", ...quote("-7.5") });
 		assert.equal(flipOf(graded!)?.state, "right");
 		assert.match(problemsOf(again!).join(), /already done/);
 		f.answer(snapshot.problemId, "-7.5");
@@ -141,12 +142,64 @@ describe("grading a card", () => {
 		assert.equal(f.rows().length, 1);
 	});
 
+	it("keeps the Ideas the first try missed when the retry misses others", async () => {
+		const f = fixture([item("acc-0005", ["n_tax", "n_wc"])]);
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "-10");
+		await f.turn({ verdict: "wrong", ...miss, missedIdeas: ["n_tax"] });
+		f.answer(snapshot.problemId, "-12", 2);
+		await f.turn({ verdict: "wrong", line: "Still off.", missClass: "execution", missedIdeas: ["n_wc"] });
+		assert.deepEqual((f.rows()[0] as Extract<AnswerRow, { result: "missed" }>).missedIdeas.toSorted(), ["n_tax", "n_wc"]);
+	});
+
+	it("a miss on every Idea at either try stays a miss on every Idea", async () => {
+		const f = fixture([item("acc-0005", ["n_tax", "n_wc"])]);
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "-10");
+		await f.turn({ verdict: "wrong", ...miss });
+		f.answer(snapshot.problemId, "-12", 2);
+		await f.turn({ verdict: "wrong", line: "Still off.", missClass: "execution", missedIdeas: ["n_wc"] });
+		assert.deepEqual((f.rows()[0] as Extract<AnswerRow, { result: "missed" }>).missedIdeas, []);
+	});
+
+	it("on a numeric card, right needs code to grade every value right, and each value is graded once per answer", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "net income falls by $10");
+		const [claimed, requoted, graded] = await f.turn(
+			{ verdict: "right", line: "Right.", ...quote("falls by $10") },
+			{ verdict: "right", line: "Right.", ...quote("falls by $7.50") },
+			{ verdict: "wrong", ...miss },
+		);
+		assert.match(problemsOf(claimed!).join(), /Change: wrong\. "falls by \$10" reads as -10/);
+		assert.match(problemsOf(requoted!).join(), /Change: wrong\. "falls by \$10" reads as -10/, "the first grade of this answer stands");
+		assert.equal(flipOf(graded!)?.state, "retry");
+		assert.deepEqual(f.rows().map(r => r.result), ["missed"]);
+	});
+
+	it("on a numeric card, right with no quote is refused, and a verified quote of the right number is right", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "it falls by $7.50");
+		const [bare, quoted] = await f.turn({ verdict: "right", line: "Right." }, { verdict: "right", line: "Right.", ...quote("falls by $7.50") });
+		assert.match(problemsOf(bare!).join(), /Change: unclear/);
+		assert.equal(flipOf(quoted!)?.state, "right");
+	});
+
+	it("leaves a card whose numbers follow the guide to the tutor's verdict", async () => {
+		const f = fixture([{ ...item("acc-0009", ["n_tax"]), numeric: [{ label: "Change (per guide)", value: -7.5, unit: "$", tolerance: 0.01 }] }]);
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "-10");
+		const [result] = await f.turn({ verdict: "right", line: "Right against the rubric." });
+		assert.equal(flipOf(result!)?.state, "right");
+	});
+
 	const bad: Array<[string, unknown, RegExp]> = [
 		["a first miss with no hints", { verdict: "wrong", line: "No.", missClass: "cue" }, /three hints/],
 		["a miss with no miss class", { ...miss, verdict: "partly", missClass: undefined }, /missClass/],
 		["a structural miss with no misconception", { ...miss, verdict: "wrong", missClass: "structural" }, /misconception/],
 		["an Idea the card does not carry", { ...miss, verdict: "wrong", missedIdeas: ["n_other"] }, /n_other is not an Idea of this card \(n_tax\)/],
-		["a right answer with a miss class", { verdict: "right", line: "Yes.", missClass: "cue" }, /only the verdict and the line/],
+		["a right answer with a miss class", { verdict: "right", line: "Yes.", missClass: "cue" }, /only the verdict, the line and its numbers/],
 	];
 	for (const [what, raw, message] of bad) {
 		it(`refuses ${what} and writes nothing`, async () => {
