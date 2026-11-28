@@ -449,6 +449,39 @@ describe("plugin host APIs", () => {
 		f.manager.dispose();
 	});
 
+	it("a labelled Learn draft carries the label for its attached propositions in the URL", async () => {
+		let ctx!: PluginFrontendContext;
+		const f = fixture({ activate(context) { ctx = context; } });
+		f.manager.reconcile([info()]); await tick();
+		ctx.app.openNewSession({ topic: "accounting", propositions: ["n_1"], label: " Accounting · Taxes " });
+		assert.equal(f.navigations.at(-1), "/chat/new?topic=accounting&attach=n_1&label=Accounting+%C2%B7+Taxes");
+		assert.throws(() => ctx.app.openNewSession({ topic: "accounting", propositions: ["n_1"], label: " " }), /label/);
+		assert.equal(f.navigations.length, 1);
+		f.manager.dispose();
+	});
+
+	it("Practice on Subtopics creates or reopens the deck session, then opens it; a refusal stays put", async () => {
+		let ctx!: PluginFrontendContext;
+		let answer: Response = Response.json({ id: "chat_1" });
+		const f = fixture({ activate(context) { ctx = context; } }, {
+			fetch: async (url, init) => {
+				f.requests.push({ url: String(url), init });
+				return String(url) === "/api/chats" ? answer : Response.json({ plugins: [], directory: "/fixture/plugins" });
+			},
+		});
+		f.manager.reconcile([info()]); await tick();
+		await ctx.app.openPractice({ title: "Accounting · Taxes", subtopics: ["accounting.taxes"], topic: "accounting" });
+		const sent = f.requests.find(r => r.url === "/api/chats")!;
+		assert.equal(sent.init?.method, "POST");
+		assert.deepEqual(JSON.parse(String(sent.init?.body)), { title: "Accounting · Taxes", kind: "practice", deck: true, subtopics: ["accounting.taxes"], topic: "accounting" });
+		assert.deepEqual(f.navigations, ["/chat/chat_1"]);
+		answer = Response.json({ error: "Subtopics narrow a Practice session's deck" }, { status: 400 });
+		await assert.rejects(ctx.app.openPractice({ title: "x", subtopics: ["dcf.wacc"] }), /Subtopics narrow/);
+		await assert.rejects(ctx.app.openPractice({ title: "x", subtopics: [] }), /subtopics/);
+		assert.deepEqual(f.navigations, ["/chat/chat_1"], "nothing opens after a refusal");
+		f.manager.dispose();
+	});
+
 	it("a new draft's goal travels in session storage, never in the URL, and a failed handover stays put", async () => {
 		const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
 		const stored = new Map<string, string>();

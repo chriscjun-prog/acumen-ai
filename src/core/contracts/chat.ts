@@ -43,6 +43,10 @@ export interface ChatRecord {
 	/** The Level a Topic's Practice deck was narrowed to, set at creation with
 	 * the topic and never changed. Absent on a full deck and every other session. */
 	level?: LevelId;
+	/** The Subtopics a Practice deck was narrowed to (Practice this on the
+	 * knowledge graph page), set at creation and never changed. The deck's
+	 * plugin defines the IDs. Absent on every other session. */
+	subtopics?: string[];
 	/** When the session ended (End session, or the Recap that ends a Practice
 	 * session). Set once; an ended session accepts no learner input. */
 	endedAt?: string;
@@ -331,6 +335,8 @@ export interface ChatSummary {
 	topic?: TopicId;
 	/** The record's Level, when its deck was narrowed to one. */
 	level?: LevelId;
+	/** The record's Subtopics, when its deck was narrowed to them. */
+	subtopics?: string[];
 	/** When the session ended, if it has. */
 	endedAt?: string;
 	messageCount: number;

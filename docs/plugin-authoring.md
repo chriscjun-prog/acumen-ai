@@ -260,13 +260,17 @@ the document, top bar or sidebar. Plugins may still provide their own bounded
 scrollers; content that fits does not create a second host scrollbar. Page-body
 surfaces are separate overlay siblings, not children of the background scroll viewport.
 
-`ctx.app` exposes `pathname()`, `openSession(id)`, `openNewSession({topic, goal, propositions})`,
-`openHome()`, `openView(id)` and `openSettings()`; the latter two target this plugin.
+`ctx.app` exposes `pathname()`, `openSession(id)`, `openNewSession({topic, goal, propositions, label})`,
+`openPractice({title, subtopics, topic})`, `openHome()`, `openView(id)` and `openSettings()`;
+the latter two target this plugin.
 `openNewSession` opens the new Learn session draft with its Topic and goal filled in; the
 learner still sends it. The goal is handed over in session storage, not the URL, and the
 call throws without navigating when storage refuses it. `propositions` are graph
 proposition IDs the session starts with attached, as the first message's graph context;
-they ride the URL, and IDs no longer in the graph are dropped. It exposes no private React context or graph-selection internals.
+they ride the URL, and IDs no longer in the graph are dropped. With a `label`, the draft and
+the Learn session show it in place of the attached propositions. `openPractice` opens the
+practice deck narrowed to `subtopics` (see the problem contract's Decks section) and
+rejects without navigating when the session cannot start. It exposes no private React context or graph-selection internals.
 
 ### Actions
 

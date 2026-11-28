@@ -84,7 +84,7 @@ export interface PluginHost {
 export function pluginViewPath(pluginId: string, viewId: string): string {
 	return `/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(viewId)}`;
 }
-function newSessionPath(options: { topic?: unknown; goal?: unknown; propositions?: unknown } = {}): string {
+function newSessionPath(options: { topic?: unknown; goal?: unknown; propositions?: unknown; label?: unknown } = {}): string {
 	const query = new URLSearchParams();
 	if (typeof options.topic === "string" && options.topic) query.set("topic", options.topic);
 	if (options.propositions !== undefined) {
@@ -92,6 +92,10 @@ function newSessionPath(options: { topic?: unknown; goal?: unknown; propositions
 			throw new TypeError("openNewSession propositions must be an array of proposition IDs.");
 		}
 		for (const id of options.propositions) query.append("attach", id);
+	}
+	if (options.label !== undefined) {
+		if (typeof options.label !== "string" || !options.label.trim()) throw new TypeError("openNewSession label must be nonblank text.");
+		query.set("label", options.label.trim());
 	}
 	if (typeof options.goal === "string" && options.goal.trim()) {
 		const draft = stashDraftGoal(options.goal);
@@ -485,6 +489,17 @@ export class PluginFrontendManager {
 				openHome: () => { if (this.current(life)) this.host.navigate("/"); },
 				openSession: id => { if (this.current(life)) this.host.navigate(`/chat/${encodeURIComponent(id)}`); },
 				openNewSession: options => { if (this.current(life)) this.host.navigate(newSessionPath(options)); },
+				openPractice: async ({ title, subtopics, topic }) => {
+					if (typeof title !== "string" || !title.trim()) throw new TypeError("openPractice needs a title.");
+					if (!Array.isArray(subtopics) || !subtopics.length || !subtopics.every(id => typeof id === "string" && id)) throw new TypeError("openPractice subtopics must be a nonempty array of IDs.");
+					if (!this.current(life)) throw new Error("Plugin is no longer active");
+					const created = await this.json("/api/chats", {
+						method: "POST", headers: { "content-type": "application/json" },
+						body: JSON.stringify({ title, kind: "practice", deck: true, subtopics, ...(typeof topic === "string" && topic ? { topic } : {}) }),
+					}) as { id?: unknown };
+					if (typeof created.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(created.id)) throw new Error("The Practice session could not start.");
+					if (this.current(life)) this.host.navigate(`/chat/${encodeURIComponent(created.id)}`);
+				},
 				openView: id => { if (this.current(life)) this.host.navigate(pluginViewPath(info.id, id)); },
 				openSettings: () => { if (this.current(life)) this.host.openSettings?.(info.id); },
 			},

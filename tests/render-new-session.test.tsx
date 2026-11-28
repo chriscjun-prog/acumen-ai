@@ -275,10 +275,22 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 		const fromCard = { session: "chat_practice", label: "Accounting · Taxes" };
 		await startDraftSession("", f, undefined, picks, undefined, undefined, accounting, fromCard);
 		assert.deepEqual(calls.map((c) => c.body), [{ title: "Accounting · Taxes", graphContext: { propositions: picks }, topic: "accounting", cardSession: "chat_practice" }]);
-		const html = renderToStaticMarkup(<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} topic={accounting} picks={picks} fromCard={fromCard} />);
+		const html = renderToStaticMarkup(<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} topic={accounting} picks={picks} learnThis={fromCard} />);
 		assert.match(html, /Learn Accounting/);
 		assert.ok(html.includes("Type a goal, or press Enter to start on Accounting · Taxes."));
 		assert.ok(!html.includes("Tax shield") && !html.includes("practice-props-chip") && !/nodes? selected/.test(html), "no Idea and no picker");
+	});
+
+	it("Learn this from the graph page names the Subtopic, never its Ideas, and sends the label with the ideas", async () => {
+		const { f, calls } = fakeFetch("c_learn_subtopic");
+		const accounting = TOPICS[0]!;
+		const picks = [{ id: "n_1", name: "Tax shield", statement: "Depreciation lowers taxes." }, { id: "n_2", name: "Deferred taxes", statement: "Timing differences." }];
+		const named = { label: "Accounting · Taxes" };
+		await startDraftSession("", f, undefined, picks, undefined, undefined, accounting, named);
+		assert.deepEqual(calls.map((c) => c.body), [{ title: "Accounting · Taxes", graphContext: { propositions: picks }, topic: "accounting", label: "Accounting · Taxes" }]);
+		const html = renderToStaticMarkup(<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} topic={accounting} picks={picks} learnThis={named} />);
+		assert.ok(html.includes("Type a goal, or press Enter to start on Accounting · Taxes."));
+		assert.ok(!html.includes("Tax shield") && !html.includes("Deferred taxes") && !html.includes("practice-props-chip") && !/attached ideas/.test(html), "no Idea, no count and no picker");
 	});
 
 	it("a Topic's Learn draft names the Topic and keeps send enabled while empty", () => {

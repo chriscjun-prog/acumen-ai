@@ -255,6 +255,13 @@ posed only by code and is never offered to the model. One deck per host.
   the page render). The card screen shows it in place of the card once the session has
   ended. A deck may also write one for a session the learner left open; the card
   screen then shows it above the card until the card moves on.
+- **Subtopics.** `ctx.app.openPractice({ title, subtopics, topic? })` opens a deck
+  session narrowed to Subtopic IDs the deck's plugin defines: `POST /api/chats` with
+  `deck: true` and `subtopics` reopens the open session on the same set, in any order,
+  or creates one, and the record keeps `subtopics` for `next()` to read. A Topic's or
+  a Level's Practice never reopens it.
+- **Graph page.** A deck's optional `graphView` names one of the plugin's views. Home
+  links to it while the deck is registered.
 
 A card's statement and model solution show as plain text, with their line breaks, and
 so do its flip's line, hints and misconception: a bank answer such as "$7, the $10 expense

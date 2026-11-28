@@ -45,9 +45,11 @@ export function startCardSession(host: CardHost, chatId: string): boolean {
 	return true;
 }
 
-export function openCardSession(host: Pick<CardHost, "chatStore" | "resolveDeck">, topic: TopicId | undefined, level?: LevelId): ChatSummary | undefined {
+const sameSubtopics = (a: readonly string[] = [], b: readonly string[] = []) => a.length === b.length && a.every(id => b.includes(id));
+
+export function openCardSession(host: Pick<CardHost, "chatStore" | "resolveDeck">, topic: TopicId | undefined, level?: LevelId, subtopics?: readonly string[]): ChatSummary | undefined {
 	if (host.resolveDeck().status !== "available") return undefined;
-	return host.chatStore.listChats().find(chat => chat.kind === "practice" && chat.topic === topic && chat.level === level && chat.cardProgress !== undefined);
+	return host.chatStore.listChats().find(chat => chat.kind === "practice" && chat.topic === topic && chat.level === level && sameSubtopics(chat.subtopics, subtopics) && chat.cardProgress !== undefined);
 }
 
 export function moveCard(host: CardHost, chatId: string, move: CardMove, problemId: string): ChatRecord {

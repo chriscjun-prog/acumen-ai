@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 export interface GraphContextData {
 	propositions: { id: string; name: string; statement: string }[];
 	chains: string[];
-	card?: { session: string; label: string };
+	card?: { label: string; session?: string };
 }
 
 export function GraphContextCard({ data }: { data: GraphContextData }) {
@@ -28,7 +28,7 @@ export function GraphContextCard({ data }: { data: GraphContextData }) {
 	if (card) {
 		return (
 			<div data-testid="graph-context-card" className="my-1 flex items-center gap-2 rounded-lg border border-dashed border-border/70 px-3 py-2 text-xs text-muted-foreground">
-				<span className="font-medium">From your card</span>
+				<span className="font-medium">{card.session ? "From your card" : "From your knowledge graph"}</span>
 				<span className="min-w-0 flex-1 truncate">{card.label}</span>
 			</div>
 		);

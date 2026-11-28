@@ -162,6 +162,7 @@ export interface ChatRecord {
     kind?: ChatKind;
     topic?: TopicId;
     level?: LevelId;
+    subtopics?: string[];
     endedAt?: string;
     tree?: PlanTree;
     turns?: TurnUsage[];
@@ -185,6 +186,7 @@ export interface ChatRecord {
 - [kind](#chatrecord-kind)
 - [topic](#chatrecord-topic)
 - [level](#chatrecord-level)
+- [subtopics](#chatrecord-subtopics)
 - [endedAt](#chatrecord-endedat)
 - [tree](#chatrecord-tree)
 - [turns](#chatrecord-turns)
@@ -255,6 +257,16 @@ the topic and never changed. Absent on a full deck and every other session.
 
 ```ts
 level?: LevelId;
+```
+
+### ChatRecord subtopics
+
+The Subtopics a Practice deck was narrowed to (Practice this on the
+knowledge graph page), set at creation and never changed. The deck's
+plugin defines the IDs. Absent on every other session.
+
+```ts
+subtopics?: string[];
 ```
 
 ### ChatRecord endedAt
@@ -399,6 +411,7 @@ export interface ChatSummary {
     kind: ChatKind;
     topic?: TopicId;
     level?: LevelId;
+    subtopics?: string[];
     endedAt?: string;
     messageCount: number;
     phase: Phase3;
@@ -423,6 +436,7 @@ export interface ChatSummary {
 - [kind](#chatsummary-kind)
 - [topic](#chatsummary-topic)
 - [level](#chatsummary-level)
+- [subtopics](#chatsummary-subtopics)
 - [endedAt](#chatsummary-endedat)
 - [messageCount](#chatsummary-messagecount)
 - [phase](#chatsummary-phase)
@@ -479,6 +493,14 @@ The record's Level, when its deck was narrowed to one.
 
 ```ts
 level?: LevelId;
+```
+
+### ChatSummary subtopics
+
+The record's Subtopics, when its deck was narrowed to them.
+
+```ts
+subtopics?: string[];
 ```
 
 ### ChatSummary endedAt

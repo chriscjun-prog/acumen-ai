@@ -243,6 +243,7 @@ export interface PracticeDeck {
     }): void;
     end(context: PracticeDeckContext): void;
     summary(context: PracticeDeckContext): PracticeRoundSummary | null;
+    readonly graphView?: string;
 }
 ```
 
@@ -255,6 +256,7 @@ export interface PracticeDeck {
 - [skip](#practicedeck-skip)
 - [end](#practicedeck-end)
 - [summary](#practicedeck-summary)
+- [graphView](#practicedeck-graphview)
 
 ### PracticeDeck typeId
 
@@ -322,6 +324,14 @@ summary(context: PracticeDeckContext): PracticeRoundSummary | null;
 | `context` | `PracticeDeckContext` |
 
 **Returns:** `PracticeRoundSummary \| null`.
+
+### PracticeDeck graphView
+
+The ID of this plugin's view that draws the learner's knowledge graph. Home links to it.
+
+```ts
+readonly graphView?: string;
+```
 
 ## PracticeDeckCard
 
