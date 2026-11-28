@@ -19,7 +19,7 @@ The IB plugin's `deck-next` call returns the next card for a Practice session in
 3. `acc-9003`, taught in Learn and never practiced.
 4. `acc-9004`, unseen.
 
-After each call the drive appends that card's row, right today, to the record. Then an unknown Topic is refused with `scope.topic: unknown topic`, and the record holds six lines.
+After each call the drive appends that card's row, right today, to the record. Then an unknown Topic is refused with 400 and `scope.topic: unknown topic`, and the record holds six lines.
 
 ## How to get to it (user POV)
 

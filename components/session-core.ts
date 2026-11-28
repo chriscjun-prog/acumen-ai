@@ -82,6 +82,16 @@ export interface SessionDrafts {
 export const newSessionDrafts = (): SessionDrafts => ({ questions: new Map(), pluginQuestions: new Map(), pluginProblems: new Map(), practice: new Map() });
 export type SessionStatus = "ready" | "submitted" | "streaming" | "error";
 
+const GUIDANCE_REFUSALS: ReadonlySet<ChatInput["type"]> = new Set(["retry", "retry-question", "plugin-problem-submission"]);
+function refusalSentence(body: string): string {
+	try {
+		const refusal = JSON.parse(body) as { error?: unknown } | null;
+		return typeof refusal?.error === "string" && refusal.error.length > 0 ? refusal.error : body;
+	} catch {
+		return body;
+	}
+}
+
 /** How often to poll turnInFlight while a racing turn runs (409 retry). */
 export const TURN_POLL_MS = 500;
 /** Give up waiting (a wake turn can run long) and surface the 409. */
@@ -268,6 +278,7 @@ export interface SessionModelOptions extends SessionModelDeps {
 	initialMessages: LhMessage[];
 	/** Retained, memory-only server failure when reopening a session. */
 	initialError?: string;
+	initialPluginProblemAvailability?: PluginProblemAvailability;
 	drafts?: SessionDrafts;
 	/** Fires on every state change (the hook re-renders). */
 	onChange?: () => void;
@@ -354,6 +365,7 @@ export class SessionModel {
 		this.practiceDrafts = drafts.practice;
 		this.base = copyImmutableData(opts.initialMessages);
 		this.tail = copyImmutableData(this.tail);
+		this.pluginProblemAvailability = opts.initialPluginProblemAvailability;
 		if (pluginQuestionCallsOf(this.base).some(call => call.status === "answerable" || call.status === "unreadable")) { this.reconciliationValue = "syncing"; this.readyRef = false; }
 		this.errorValue = opts.initialError === undefined ? null : { message: opts.initialError };
 		this.automaticContinuationBlocked = opts.initialError !== undefined;
@@ -1002,17 +1014,8 @@ export class SessionModel {
 			}
 			if (!res.ok) {
 				settleDelivery();
-				// Keep model/key refusal envelopes verbatim: the page's refusal
-				// flow parses them. Retry's 400s are ordinary user-facing
-				// guidance, so show their error text without JSON syntax.
-				let message = (await res.text()) || `The send failed (${res.status}).`;
-				if ((input.type === "retry" || input.type === "retry-question") && res.status === 400) {
-					try {
-						const refusal = JSON.parse(message) as { error?: unknown } | null;
-						if (typeof refusal?.error === "string" && refusal.error.length > 0) message = refusal.error;
-					} catch { /* Non-envelope failures keep their original text. */ }
-				}
-				throw new Error(message);
+				const body = (await res.text()) || `The send failed (${res.status}).`;
+				throw new Error(res.status === 400 && GUIDANCE_REFUSALS.has(input.type) ? refusalSentence(body) : body);
 			}
 			accepted = true;
 			// Acceptance fences reads belonging to THIS action, but a delayed
@@ -1174,6 +1177,31 @@ export class SessionModel {
 			this.invalidateCanonicalReads();
 		} catch (err) {
 			this.setError((err as Error).message);
+		}
+	}
+
+	async moveCard(move: "next" | "skip", problemId: string): Promise<string | null> {
+		if (!this.readyRef) return "The tutor is still grading this card.";
+		this.invalidateCanonicalReads();
+		const ticket = ++this.canonicalIssued;
+		try {
+			const res = await this.fetch(`/api/chats/${encodeURIComponent(this.chatId)}/card`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ move, problemId }),
+			});
+			const body = (await res.json().catch(() => ({}))) as { error?: string; messages?: LhMessage[]; pluginProblemAvailability?: PluginProblemAvailability };
+			if (res.status === 409) {
+				await this.readRecord({ allowInFlight: true }).catch(() => undefined);
+				if (activeProblemOf(this.base)?.pluginProblem?.problemId !== problemId) return null;
+			}
+			if (!res.ok || !Array.isArray(body.messages)) return body.error ?? `The card did not move (${res.status}).`;
+			if (ticket < this.canonicalAcknowledged) return null;
+			this.canonicalAcknowledged = ticket;
+			this.setMessages(body.messages, undefined, this.pluginQuestionAvailability, body.pluginProblemAvailability);
+			return null;
+		} catch (err) {
+			return (err as Error).message;
 		}
 	}
 

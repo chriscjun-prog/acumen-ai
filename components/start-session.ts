@@ -4,6 +4,8 @@ import { clearOpeningPrompt, OPENING_PROMPT_FAILURE, stashOpeningPrompt } from "
 interface SessionCreation {
 	title: string;
 	kind?: "practice";
+	/** Open on the deck's first card instead of sending an opening prompt. */
+	deck?: true;
 	topic?: TopicId;
 	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[] };
 }

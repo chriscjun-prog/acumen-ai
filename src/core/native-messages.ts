@@ -34,13 +34,17 @@
  */
 
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import type { AssistantMessage, ImageContent, Message, TextContent, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, ImageContent, Message, TextContent, ToolCall, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import type { PluginSubmissionImages, PluginSubmissionOccurrence } from "./plugin-submissions.ts";
 import { ImmutableReadCache } from "./immutable-data.ts";
 import { QUESTION_TOOLS, type PendingQuestion } from "./pending.ts";
 import { pluginProblemForCall, readPluginProblemSubmission, type PluginProblemSnapshot } from "./plugin-problems.ts";
+import { readPracticeCardFace, readPracticeCardFlip, readPracticeCardSubmission, type PracticeCardFace, type PracticeCardFlip } from "./practice-cards.ts";
 import { CLAUDE_CODE_PROVIDER } from "./contracts/claude-code.ts";
 import {
+	CARD_DONE_TEXT,
+	CARD_POSED_TEXT,
+	CARD_SESSION_TEXT,
 	CONCLUDE_ACK_TEXT,
 	HANDOFF_TEXT,
 	NEXT_PROBLEM_TEXT,
@@ -86,7 +90,8 @@ export interface LhMarkerMessage {
 		| "problem-dismissed"
 		| "compaction"
 		| "side-question"
-		| "side-question-told";
+		| "side-question-told"
+		| "practice-cards";
 	/** The model-facing text ("" for plan blocks — UI-only). */
 	content: string;
 	display: boolean;
@@ -436,45 +441,85 @@ export function newProblemDismissedMarker(problemCallId: string): LhMarkerMessag
 export function concludedByDismissalPair(
 	problemCallId: string,
 ): [LhMessage & AssistantMessage, LhMessage & ToolResultMessage] {
-	const callId = `call_conc_${problemCallId}`;
+	return syntheticPair(`call_conc_${problemCallId}`, PRACTICE_CONCLUDE_TOOL, "synthetic-conclude", { outcome: "dismissed" }, CONCLUDE_ACK_TEXT, { outcome: "dismissed", problemCallId });
+}
+
+function syntheticPair(callId: string, toolName: string, model: string, args: object, ack: string, details: object): [LhMessage & AssistantMessage, LhMessage & ToolResultMessage] {
 	const now = Date.now();
 	// The stamps are placeholders by design: history serialization reads
 	// ONLY the content blocks (verified in pi-ai's converters), and the
 	// app's money channel is the parallel turns log, never message
 	// objects — so "synthetic" never corrupts a wire view or a cost fold.
-	const syntheticStamps = {
-		api: "faux",
-		provider: "synthetic",
-		model: "synthetic-conclude",
-		usage: {
-			input: 0,
-			output: 0,
-			cacheRead: 0,
-			cacheWrite: 0,
-			totalTokens: 0,
-			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-		},
-		stopReason: "toolUse",
-	} as const;
+	const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 	return [
-		{
-			id: newMessageId(),
-			role: "assistant",
-			content: [{ type: "toolCall", id: callId, name: PRACTICE_CONCLUDE_TOOL, arguments: { outcome: "dismissed" } }],
-			timestamp: now,
-			...syntheticStamps,
-		},
-		{
-			id: newMessageId(),
-			role: "toolResult",
-			toolCallId: callId,
-			toolName: PRACTICE_CONCLUDE_TOOL,
-			content: [{ type: "text", text: CONCLUDE_ACK_TEXT }],
-			details: { outcome: "dismissed", problemCallId },
-			isError: false,
-			timestamp: now,
-		},
+		{ id: newMessageId(), role: "assistant", content: [{ type: "toolCall", id: callId, name: toolName, arguments: args as ToolCall["arguments"] }], timestamp: now,
+			api: "faux", provider: "synthetic", model, usage, stopReason: "toolUse" },
+		{ id: newMessageId(), role: "toolResult", toolCallId: callId, toolName, content: [{ type: "text", text: ack }], details: details as ToolResultMessage["details"], isError: false, timestamp: now },
 	];
+}
+
+export function newCardSessionMessage(): LhMarkerMessage {
+	return { id: newMessageId(), role: "custom", customType: "practice-cards", content: CARD_SESSION_TEXT, display: false, details: {}, timestamp: Date.now() };
+}
+
+export function isCardSession(messages: readonly LhMessage[]): boolean {
+	return messages.some(m => m.role === "custom" && m.customType === "practice-cards");
+}
+
+export function cardPosePair(snapshot: PluginProblemSnapshot, toolName: string, face: PracticeCardFace): [LhMessage & AssistantMessage, LhMessage & ToolResultMessage] {
+	return syntheticPair(`call_card_${snapshot.problemId}`, toolName, "synthetic-card", snapshot.input, CARD_POSED_TEXT, { pluginProblem: snapshot, card: face });
+}
+
+export type CardOutcome = "solved" | "solvedWithHints" | "movedOn" | "dismissed";
+
+export function cardConclusionPair(problemCallId: string, outcome: CardOutcome, verdict: string): [LhMessage & AssistantMessage, LhMessage & ToolResultMessage] {
+	return syntheticPair(`call_conc_${problemCallId}`, PRACTICE_CONCLUDE_TOOL, "synthetic-conclude",
+		{ outcome, verdict, rung: null, missClass: null, retest: false }, CARD_DONE_TEXT, { outcome, problemCallId });
+}
+
+export type PracticeCardPhase =
+	| { readonly kind: "front" }
+	| { readonly kind: "grading" }
+	| { readonly kind: "retry"; readonly flip: Extract<PracticeCardFlip, { state: "retry" }> }
+	| { readonly kind: "right"; readonly flip: Extract<PracticeCardFlip, { state: "right" }> }
+	| { readonly kind: "wrong-again"; readonly flip: Extract<PracticeCardFlip, { state: "wrong-again" }> };
+
+export interface PracticeCardView {
+	readonly occurrence: PluginSubmissionOccurrence;
+	readonly snapshot: PluginProblemSnapshot;
+	readonly face: PracticeCardFace;
+	readonly phase: PracticeCardPhase;
+	readonly flips: readonly PracticeCardFlip[];
+	readonly answers: readonly string[];
+}
+
+export function practiceCardOf(messages: readonly LhMessage[]): PracticeCardView | null {
+	const active = activeProblemCallOf(messages);
+	if (!active?.pluginProblem) return null;
+	const { occurrence } = active, problemId = active.pluginProblem.problemId;
+	const poseAt = messages.findIndex(m => m.id === occurrence.messageId);
+	let face: PracticeCardFace | null = null;
+	const flips: PracticeCardFlip[] = [], answers: string[] = [];
+	let waiting = false;
+	for (let i = poseAt + 1; i < messages.length; i++) {
+		const m = messages[i]!;
+		if (m.role === "toolResult") {
+			if (m.isError) continue;
+			const details = m.details as { card?: unknown; cardFlip?: unknown } | null | undefined;
+			if (m.toolCallId === occurrence.toolCallId) { face = readPracticeCardFace(details?.card); continue; }
+			const flip = waiting ? readPracticeCardFlip(details?.cardFlip) : null;
+			if (flip) { flips.push(flip); waiting = false; }
+		} else if (m.role === "custom" && m.customType === "plugin-problem-submission") {
+			const submission = readPluginProblemSubmission(m.details);
+			const card = submission?.problemId === problemId ? readPracticeCardSubmission(submission.submission) : null;
+			if (card) { answers.push(card.answer); waiting = true; }
+		}
+	}
+	if (!face) return null;
+	const last = flips.at(-1);
+	const phase: PracticeCardPhase = waiting ? { kind: "grading" } : !last ? { kind: "front" }
+		: last.state === "retry" ? { kind: "retry", flip: last } : last.state === "right" ? { kind: "right", flip: last } : { kind: "wrong-again", flip: last };
+	return { occurrence, snapshot: active.pluginProblem, face, phase, flips, answers };
 }
 
 /** The active-problem fold (the conclude-before-next-problem gate): the
@@ -1010,7 +1055,7 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
 		if (["practice-thinking", "plugin-problem-submission", "practice-next", "practice-end"].includes(message.customType)) return "learner";
-		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told"].includes(message.customType) ? "neutral" : "unrecognizable";
+		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told", "practice-cards"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {
 		const pluginAnswer = readPluginQuestionAnswer(message.details);
@@ -1101,6 +1146,7 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 				!!pluginProblemForCall(messages, { messageId: owner.id, contentIndex, toolCallId: call.id, toolName: call.name }))),
 	);
 	if (posedProblem) return false;
+	if (results.some((m) => !m.isError && readPracticeCardFlip((m.details as { cardFlip?: unknown } | null | undefined)?.cardFlip))) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(
 		(b) => b.type === "toolCall" && typeof b.id === "string",

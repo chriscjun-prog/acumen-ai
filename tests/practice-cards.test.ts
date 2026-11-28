@@ -1,0 +1,262 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { after, describe, it } from "node:test";
+
+const TMP_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "lh-practice-cards-"));
+process.env.LH_DATA_DIR = TMP_DATA;
+after(() => fs.rmSync(TMP_DATA, { recursive: true, force: true }));
+
+const { POST: end } = await import("../app/api/chats/[id]/end/route.ts");
+const { POST: create } = await import("../app/api/chats/route.ts");
+const { requirePluginProblemTarget } = await import("../src/server/plugin-problems.ts");
+const { chatStore } = await import("../src/store/chats.ts");
+const { moveCard, openCardSession, startCardSession, CardMoveError } = await import("../src/server/practice-cards.ts");
+const { activeProblemOf, isCardSession, needsContinuation, newMessageId, practiceCardOf, toLlmMessages, asAgentMessages } = await import("../src/core/native-messages.ts");
+const { preparePluginProblemType } = await import("../src/core/plugin-problems.ts");
+type LhMessage = import("../src/core/native-messages.ts").LhMessage;
+type CardHost = import("../src/server/practice-cards.ts").CardHost;
+type PracticeDeckCard = import("../src/core/practice-cards.ts").PracticeDeckCard;
+type PracticeCardFlip = import("../src/core/practice-cards.ts").PracticeCardFlip;
+
+const definition = preparePluginProblemType({
+	id: "card", label: "Card", contractVersion: 1, tool: { toolName: "pose_card", description: "Posed only by code." },
+	problemSchema: { type: "object", additionalProperties: false, required: ["card"], properties: { card: { type: "string" } } },
+	submissionSchema: { type: "object", additionalProperties: false, required: ["answer", "hints"], properties: { answer: { type: "string" }, hints: { type: "integer", minimum: 0, maximum: 3 } } },
+});
+const card = (id: string): PracticeDeckCard => ({
+	input: { statement: `Question ${id}?`, mode: "recall", modelSolution: `Model answer ${id}.`, payload: { card: id } },
+	face: { tags: ["Easy", "From the bank · Accounting"], progress: { done: 0, total: 3 } },
+});
+
+function fixture(cards = ["acc-1", "acc-2", "acc-3"]) {
+	const served: string[] = [], skipped: string[] = [];
+	let running = false;
+	const host: CardHost = {
+		chatStore,
+		isTurnRunning: () => running,
+		resolveDeck: () => ({
+			status: "available", pluginId: "ib", definition, requireActive() {},
+			deck: {
+				typeId: "card",
+				next: () => { const id = cards[served.length]; if (!id) return null; served.push(id); return card(id); },
+				skip: ({ input }) => { skipped.push((input.payload as { card: string }).card); },
+			},
+		}),
+	};
+	const chat = chatStore.createChat("Accounting", "practice", "accounting" as never);
+	return { host, chat, served, skipped, running: (value: boolean) => { running = value; } };
+}
+
+const record = (id: string) => chatStore.getChat(id)?.messages ?? [];
+const onScreen = (id: string) => practiceCardOf(record(id))?.snapshot.problemId ?? "none";
+const statement = (messages: readonly LhMessage[]) => (practiceCardOf(messages)?.snapshot.input.statement);
+
+/** What a grading turn appends: the learner's answer, then the tool's flip. */
+function answerAndFlip(chatId: string, answer: string, hints: number, flip: PracticeCardFlip | null) {
+	const messages = record(chatId), active = practiceCardOf(messages)!;
+	const submission: LhMessage = {
+		id: newMessageId(), role: "custom", customType: "plugin-problem-submission", display: true, content: "", timestamp: Date.now(),
+		details: { kind: "plugin-problem-submission", problemId: active.snapshot.problemId, pluginId: "ib", typeId: "card", contractVersion: 1, submission: { answer, hints }, thinking: "", submittedAt: new Date().toISOString() },
+	};
+	const grade: LhMessage[] = flip ? [
+		{ id: newMessageId(), role: "assistant", content: [{ type: "toolCall", id: `call_${newMessageId()}`, name: "grade_card", arguments: {} }], api: "faux", provider: "test", model: "m",
+			usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "toolUse", timestamp: Date.now() } as LhMessage,
+	] : [];
+	if (flip) {
+		const call = (grade[0] as { content: Array<{ id: string }> }).content[0]!.id;
+		grade.push({ id: newMessageId(), role: "toolResult", toolCallId: call, toolName: "grade_card", content: [{ type: "text", text: "graded" }], details: { cardFlip: flip }, isError: false, timestamp: Date.now() } as LhMessage);
+	}
+	chatStore.saveMessages(chatId, [...messages, submission, ...grade]);
+}
+const refused = (status: number) => (error: unknown) => error instanceof CardMoveError && error.status === status;
+
+describe("a card session", () => {
+	it("opens on the deck's first card, posed by code with no model turn owed", () => {
+		const f = fixture();
+		assert.equal(startCardSession(f.host, f.chat.id), true);
+		const messages = record(f.chat.id);
+		assert.equal(isCardSession(messages), true);
+		assert.equal(messages[0]!.role, "custom", "the history opens on session context, never an assistant pose");
+		assert.equal(statement(messages), "Question acc-1?");
+		assert.deepEqual(practiceCardOf(messages)?.face.tags, ["Easy", "From the bank · Accounting"]);
+		assert.equal(practiceCardOf(messages)?.phase.kind, "front");
+		assert.equal(needsContinuation(messages), false);
+		assert.equal(toLlmMessages(asAgentMessages(messages))[0]!.role, "user");
+		assert.equal(startCardSession(f.host, f.chat.id), false, "a session already holding messages is never restarted");
+	});
+
+	it("does not start without a card for the session, so the Practitioner poses as before", () => {
+		const f = fixture([]);
+		assert.equal(startCardSession(f.host, f.chat.id), false);
+		assert.deepEqual(record(f.chat.id), []);
+	});
+
+	it("flips through retry to wrong-again, and Next shows the next card", () => {
+		const f = fixture();
+		startCardSession(f.host, f.chat.id);
+		assert.throws(() => moveCard(f.host, f.chat.id, "next", onScreen(f.chat.id)), refused(409), "Next waits for an answer");
+		answerAndFlip(f.chat.id, "200", 0, null);
+		assert.equal(practiceCardOf(record(f.chat.id))?.phase.kind, "grading");
+		answerAndFlip(f.chat.id, "300", 0, { state: "retry", line: "Missing the tax.", hints: ["Look at taxes.", "Tax is 25%.", "Example: 8 → 6."] });
+		assert.equal(practiceCardOf(record(f.chat.id))?.phase.kind, "retry");
+		assert.equal(needsContinuation(record(f.chat.id)), false, "a flip owes no continuation turn");
+		assert.throws(() => moveCard(f.host, f.chat.id, "next", onScreen(f.chat.id)), refused(409), "the retry is still owed");
+		answerAndFlip(f.chat.id, "400", 2, { state: "wrong-again", line: "Still missing the tax.", misconception: "Tax is not a cash item." });
+		const flipped = practiceCardOf(record(f.chat.id))!;
+		assert.deepEqual([flipped.phase.kind, flipped.answers], ["wrong-again", ["200", "300", "400"]]);
+		const moved = moveCard(f.host, f.chat.id, "next", onScreen(f.chat.id));
+		assert.equal(statement(moved.messages), "Question acc-2?");
+		assert.deepEqual(record(f.chat.id), moved.messages, "the move is saved");
+		const conclusion = moved.messages.findLast(m => m.role === "assistant" && m.content.some(b => b.type === "toolCall" && b.name === "conclude"));
+		assert.deepEqual((conclusion as unknown as { content: Array<{ arguments: unknown }> }).content[0]!.arguments, { outcome: "movedOn", verdict: "Still missing the tax.", rung: null, missClass: null, retest: false });
+		assert.throws(() => moveCard(f.host, f.chat.id, "next", onScreen(f.chat.id)), refused(409), "a second Next on the new card does nothing");
+		assert.deepEqual(f.served, ["acc-1", "acc-2"]);
+	});
+
+	it("concludes a right answer after a retry as solved with hints", () => {
+		const f = fixture();
+		startCardSession(f.host, f.chat.id);
+		answerAndFlip(f.chat.id, "300", 0, { state: "retry", line: "Missing the tax.", hints: ["Look at taxes."] });
+		answerAndFlip(f.chat.id, "7.5", 1, { state: "right", line: "Right: the tax saving is in." });
+		const moved = moveCard(f.host, f.chat.id, "next", onScreen(f.chat.id));
+		const conclusion = moved.messages.findLast(m => m.role === "assistant" && m.content.some(b => b.type === "toolCall" && b.name === "conclude"));
+		assert.equal((conclusion as unknown as { content: Array<{ arguments: { outcome: string } }> }).content[0]!.arguments.outcome, "solvedWithHints");
+	});
+
+	it("Skip records the skip with the deck once and shows the next card", () => {
+		const f = fixture();
+		startCardSession(f.host, f.chat.id);
+		const moved = moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id));
+		assert.deepEqual(f.skipped, ["acc-1"]);
+		assert.equal(statement(moved.messages), "Question acc-2?");
+		answerAndFlip(f.chat.id, "x", 0, { state: "right", line: "Right." });
+		assert.throws(() => moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id)), refused(409), "a done card is not skipped");
+		assert.deepEqual(f.skipped, ["acc-1"]);
+	});
+
+	it("refuses to move while the tutor grades, after the session ended, or outside a card session", () => {
+		const f = fixture();
+		startCardSession(f.host, f.chat.id);
+		f.running(true);
+		assert.throws(() => moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id)), refused(409));
+		f.running(false);
+		const plain = chatStore.createChat("Accounting", "practice");
+		assert.throws(() => moveCard(f.host, plain.id, "next", onScreen(plain.id)), refused(400));
+		chatStore.endChat(f.chat.id);
+		assert.throws(() => moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id)), refused(403));
+		assert.throws(() => moveCard(f.host, "chat_missing", "next", onScreen("chat_missing")), refused(404));
+		assert.deepEqual(f.skipped, []);
+	});
+
+	it("refuses a move made on a card that is no longer on screen, so a second tab or a retry writes nothing", () => {
+		const f = fixture();
+		startCardSession(f.host, f.chat.id);
+		const first = onScreen(f.chat.id);
+		moveCard(f.host, f.chat.id, "skip", first);
+		assert.throws(() => moveCard(f.host, f.chat.id, "skip", first), refused(409));
+		assert.deepEqual(f.skipped, ["acc-1"], "the second card was not skipped by the stale move");
+		assert.equal(statement(record(f.chat.id)), "Question acc-2?");
+	});
+
+	it("refuses an answer to a card that is already done, and takes one on the retry or after an ungraded answer", () => {
+		const f = fixture();
+		startCardSession(f.host, f.chat.id);
+		const target = () => { const card = practiceCardOf(record(f.chat.id))!; return { problemId: card.snapshot.problemId, occurrence: card.occurrence }; };
+		const accepts = () => requirePluginProblemTarget(chatStore.getChat(f.chat.id)!, target());
+		const done = /This card is already graded\. Press Next for the next card\./;
+		answerAndFlip(f.chat.id, "200", 0, null);
+		assert.doesNotThrow(accepts, "an ungraded answer can be given again");
+		answerAndFlip(f.chat.id, "300", 0, { state: "retry", line: "Missing the tax.", hints: ["Look at taxes."] });
+		assert.doesNotThrow(accepts, "the retry takes one more answer");
+		answerAndFlip(f.chat.id, "400", 1, { state: "wrong-again", line: "Still missing the tax.", misconception: null });
+		assert.throws(accepts, done);
+		moveCard(f.host, f.chat.id, "next", onScreen(f.chat.id));
+		answerAndFlip(f.chat.id, "7.5", 0, { state: "right", line: "Right." });
+		assert.throws(accepts, done);
+	});
+
+	it("refuses an answer written before the card's retry showed, so a stale tab never spends the retry", () => {
+		const f = fixture();
+		startCardSession(f.host, f.chat.id);
+		const sent = (hints: number) => { const card = practiceCardOf(record(f.chat.id))!; return { problemId: card.snapshot.problemId, occurrence: card.occurrence, submission: { answer: "300", hints } }; };
+		const accepts = (hints: number) => () => requirePluginProblemTarget(chatStore.getChat(f.chat.id)!, sent(hints));
+		const stale = /This card changed since this answer was written/;
+		assert.throws(accepts(1), stale, "no hint is open on the card's front");
+		assert.doesNotThrow(accepts(0));
+		answerAndFlip(f.chat.id, "200", 0, { state: "retry", line: "Missing the tax.", hints: ["Look at taxes.", "Tax is 25%.", "Example."] });
+		assert.throws(accepts(0), stale, "the retry shows its first hint, so an answer with none was written before it");
+		assert.doesNotThrow(accepts(2));
+		answerAndFlip(f.chat.id, "250", 2, null);
+		assert.doesNotThrow(accepts(2), "an ungraded retry answer can be given again with its hints");
+		assert.throws(accepts(0), stale);
+	});
+
+	it("leaves no active card when the deck runs dry", () => {
+		const f = fixture(["acc-1"]);
+		startCardSession(f.host, f.chat.id);
+		moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id));
+		assert.equal(activeProblemOf(record(f.chat.id)), null);
+		assert.throws(() => moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id)), refused(409));
+	});
+});
+
+describe("Practice on a Topic card", () => {
+	const practice = async (topic?: string) => {
+		const res = await create(new Request("http://test/api/chats", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Accounting", kind: "practice", deck: true, ...(topic ? { topic } : {}) }) }));
+		return ((await res.json()) as { id: string }).id;
+	};
+
+	it("reopens the Topic's open card session, and starts a new one once Done for now ended it", () => {
+		const f = fixture();
+		startCardSession(f.host, f.chat.id);
+		assert.equal(openCardSession(f.host, "accounting" as never)?.id, f.chat.id, "the open session continues on its card");
+		assert.equal(openCardSession(f.host, "dcf" as never), undefined, "another Topic has its own session");
+		assert.equal(openCardSession({ ...f.host, resolveDeck: () => ({ status: "unavailable" }) } as CardHost, "accounting" as never), undefined, "with the deck off, Practice starts a session that works without it");
+		chatStore.endChat(f.chat.id);
+		assert.notEqual(openCardSession(f.host, "accounting" as never)?.id, f.chat.id, "an ended session is never reopened");
+	});
+
+	it("starts a new session when no card session is open", async () => {
+		assert.ok(await practice("accounting"));
+	});
+
+	it("lists an open card session with its deck's progress", () => {
+		const f = fixture();
+		startCardSession(f.host, f.chat.id);
+		const listed = () => chatStore.listChats().find(c => c.id === f.chat.id);
+		assert.deepEqual(listed()?.cardProgress, { done: 0, total: 3 });
+		chatStore.endChat(f.chat.id);
+		assert.equal(listed()?.cardProgress, undefined);
+		const plain = chatStore.createChat("Accounting", "practice");
+		assert.equal(chatStore.listChats().find(c => c.id === plain.id)?.cardProgress, undefined);
+	});
+});
+
+describe("the Practitioner in a card session", () => {
+	it("gets no problem or conclude tool, because code poses and concludes every card", async () => {
+		const { practiceTools } = await import("../src/agent/tools/practice.ts");
+		const ctx = { chatId: "chat_x", chatStore: { getChat: () => null } };
+		assert.deepEqual(Object.keys(practiceTools(ctx)).sort(), ["conclude", "problem"]);
+		assert.deepEqual(Object.keys(practiceTools({ ...ctx, cards: true })), []);
+	});
+});
+
+describe("Done for now", () => {
+	const endRoute = (id: string) => end(new Request(`http://test/api/chats/${id}/end`, { method: "POST" }), { params: Promise.resolve({ id }) });
+
+	it("ends a card session in code, and a second press ends it once", async () => {
+		const f = fixture();
+		startCardSession(f.host, f.chat.id);
+		const before = record(f.chat.id);
+		const first = await endRoute(f.chat.id);
+		assert.equal(first.status, 200);
+		const { endedAt } = (await first.json()) as { endedAt: string };
+		const second = await endRoute(f.chat.id);
+		assert.equal(((await second.json()) as { endedAt: string }).endedAt, endedAt);
+		assert.equal(chatStore.getChat(f.chat.id)!.endedAt, endedAt);
+		assert.deepEqual(record(f.chat.id), before, "ending writes no message and calls no model");
+		assert.equal(chatStore.listChats().find(c => c.id === f.chat.id)?.pendingProblem, false, "the sidebar shows no problem waiting in an ended session");
+	});
+});

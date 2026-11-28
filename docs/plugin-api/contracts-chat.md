@@ -391,6 +391,10 @@ export interface ChatSummary {
     phase: Phase3;
     pendingQuestion: boolean;
     pendingProblem: boolean;
+    cardProgress?: {
+        done: number;
+        total: number;
+    } | null;
     settings?: ChatSettings;
 }
 ```
@@ -410,6 +414,9 @@ export interface ChatSummary {
 - [phase](#chatsummary-phase)
 - [pendingQuestion](#chatsummary-pendingquestion)
 - [pendingProblem](#chatsummary-pendingproblem)
+- [cardProgress](#chatsummary-cardprogress)
+- [cardProgress.done](#chatsummary-cardprogressdone)
+- [cardProgress.total](#chatsummary-cardprogresstotal)
 - [settings](#chatsummary-settings)
 
 ### ChatSummary id
@@ -489,6 +496,29 @@ A practice problem is posed but not concluded. False on teaching sessions.
 
 ```ts
 pendingProblem: boolean;
+```
+
+### ChatSummary cardProgress
+
+An open card session's deck progress, as its card shows it, or null when the deck counts none. Absent on every other session.
+
+```ts
+cardProgress?: {
+    done: number;
+    total: number;
+} | null;
+```
+
+### ChatSummary cardProgress.done
+
+```ts
+done: number;
+```
+
+### ChatSummary cardProgress.total
+
+```ts
+total: number;
 ```
 
 ### ChatSummary settings

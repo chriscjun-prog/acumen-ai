@@ -265,6 +265,7 @@ export interface PluginBackendContext {
     registerTools(contribution: PluginTools): () => void;
     registerQuestionType<Q extends TSchema, A extends TSchema>(definition: PluginQuestionTypeDefinition<Q, A>): () => void;
     registerProblemType<Q extends TSchema, S extends TSchema>(definition: PluginProblemTypeDefinition<Q, S>): () => void;
+    registerPracticeDeck(deck: PracticeDeck): () => void;
     handle(name: string, handler: (input: unknown) => unknown | Promise<unknown>): () => void;
     events: {
         on(listener: (event: ServerEvent) => void): () => void;
@@ -273,7 +274,7 @@ export interface PluginBackendContext {
 }
 ```
 
-**Related types:** [PluginAgentService](plugin-agents.md#pluginagentservice), [PluginBackgroundTool](plugin-workers.md#pluginbackgroundtool), [PluginCleanup](plugins.md#plugincleanup), [PluginInference](plugins.md#plugininference), [PluginInstructions](plugins.md#plugininstructions), [PluginLearningData](plugins.md#pluginlearningdata), [PluginManifest](plugins.md#pluginmanifest), [PluginProblemTypeDefinition](plugin-problems.md#pluginproblemtypedefinition), [PluginQuestionTypeDefinition](plugin-questions.md#pluginquestiontypedefinition), [PluginToolContext](plugins.md#plugintoolcontext), [PluginTools](plugins.md#plugintools), [PluginWorkerService](plugin-workers.md#pluginworkerservice), [ServerEvent](events.md#serverevent).
+**Related types:** [PluginAgentService](plugin-agents.md#pluginagentservice), [PluginBackgroundTool](plugin-workers.md#pluginbackgroundtool), [PluginCleanup](plugins.md#plugincleanup), [PluginInference](plugins.md#plugininference), [PluginInstructions](plugins.md#plugininstructions), [PluginLearningData](plugins.md#pluginlearningdata), [PluginManifest](plugins.md#pluginmanifest), [PluginProblemTypeDefinition](plugin-problems.md#pluginproblemtypedefinition), [PluginQuestionTypeDefinition](plugin-questions.md#pluginquestiontypedefinition), [PluginToolContext](plugins.md#plugintoolcontext), [PluginTools](plugins.md#plugintools), [PluginWorkerService](plugin-workers.md#pluginworkerservice), [PracticeDeck](practice-cards.md#practicedeck), [ServerEvent](events.md#serverevent).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -292,6 +293,7 @@ export interface PluginBackendContext {
 - [registerTools](#pluginbackendcontext-registertools)
 - [registerQuestionType](#pluginbackendcontext-registerquestiontype)
 - [registerProblemType](#pluginbackendcontext-registerproblemtype)
+- [registerPracticeDeck](#pluginbackendcontext-registerpracticedeck)
 - [handle](#pluginbackendcontext-handle)
 - [events](#pluginbackendcontext-events)
 - [events.on](#pluginbackendcontext-eventson)
@@ -471,11 +473,31 @@ registerProblemType<Q extends TSchema, S extends TSchema>(definition: PluginProb
 
 **Returns:** `() => void`.
 
+### PluginBackendContext registerPracticeDeck
+
+Register this plugin's deck of cards for Practice: with it, a new Practice session
+opens on the deck's first card, and Next and Skip pose each card after it from code,
+with no model call. The deck's problem type must be registered first and is never
+offered to the model. One deck per host; a second registration throws. Returns
+unregister, after which Practice sessions start as model-posed problems again.
+
+```ts
+registerPracticeDeck(deck: PracticeDeck): () => void;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `deck` | `PracticeDeck` |
+
+**Returns:** `() => void`.
+
 ### PluginBackendContext handle
 
 Register a named operation for this plugin's frontend call bridge. Inputs and
-results must be JSON-compatible; validate input in the handler. Invalid or
-duplicate names throw. Returns unregister; this is not an arbitrary HTTP API.
+results must be JSON-compatible; validate input in the handler, and refuse bad
+input by throwing an Error whose `status` is 400, which answers 400 with its
+message. Any other throw is a server error. Invalid or duplicate names throw.
+Returns unregister; this is not an arbitrary HTTP API.
 
 ```ts
 handle(name: string, handler: (input: unknown) => unknown | Promise<unknown>): () => void;
@@ -1518,15 +1540,17 @@ Agent contributions are additive and apply to explicitly selected agent kinds.
 export interface PluginInstructions {
     agents: PluginAgentKind[];
     text: string;
+    when?(context: PluginToolContext): boolean;
 }
 ```
 
-**Related types:** [PluginAgentKind](plugins.md#pluginagentkind).
+**Related types:** [PluginAgentKind](plugins.md#pluginagentkind), [PluginToolContext](plugins.md#plugintoolcontext).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
 - [agents](#plugininstructions-agents)
 - [text](#plugininstructions-text)
+- [when](#plugininstructions-when)
 
 ### PluginInstructions agents
 
@@ -1539,6 +1563,21 @@ agents: PluginAgentKind[];
 ```ts
 text: string;
 ```
+
+### PluginInstructions when
+
+Asked synchronously once per matching turn; the text joins only the turns it returns true for.
+A throw omits the package's whole contribution for that turn. Leave out to join every turn.
+
+```ts
+when?(context: PluginToolContext): boolean;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `context` | `PluginToolContext` |
+
+**Returns:** `boolean`.
 
 ## PluginLearningData
 

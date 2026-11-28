@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Chat } from "@/components/chat";
-import { slotsConfigured } from "@/src/core";
-import { compactionInFlight, getChat, isTurnRunning, readSettingsRecord, turnFailure } from "@/src/server";
+import { isCardSession, slotsConfigured } from "@/src/core";
+import { compactionInFlight, getChat, getPluginHost, isTurnRunning, pluginProblemAvailabilityOf, readSettingsRecord, turnFailure, type ProblemTypeResolver } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
@@ -13,8 +13,14 @@ export default async function ChatPage({
 	searchParams: Promise<{ prompt?: string }>;
 }) {
 	const [{ id }, { prompt }] = await Promise.all([params, searchParams]);
-	const chat = getChat(id);
+	let chat = getChat(id);
 	if (!chat) notFound();
+	let resolveProblemType: ProblemTypeResolver | undefined;
+	if (chat.kind === "practice" && isCardSession(chat.messages)) {
+		try { resolveProblemType = (await getPluginHost()).resolveProblemType; } catch {}
+		chat = getChat(id);
+		if (!chat) notFound();
+	}
 	// The persistent setup CTA's seed (BYOK, owner 2026-09-22): slotsConfigured
 	// over the settings record, server-read — the same gate home/new read. The
 	// server's 503 stays the truth; this only decides whether the pill rides.
@@ -38,6 +44,7 @@ export default async function ChatPage({
 			// attach (busy shimmer + poll), never resurrect the stale record.
 			initiallyInFlight={isTurnRunning(chat.id)}
 			initiallyCompacting={compactionInFlight(chat.id)}
+			initialPluginProblemAvailability={resolveProblemType && pluginProblemAvailabilityOf(chat, resolveProblemType)}
 		/>
 	);
 }

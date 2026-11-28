@@ -16,7 +16,7 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import type { ChatInput, LhMessage, QuestionAnswerData } from "@/src/core";
-import { newSessionDrafts, SessionModel, type SessionDrafts, type SessionState } from "@/components/session-core";
+import { newSessionDrafts, SessionModel, type PluginProblemAvailability, type SessionDrafts, type SessionState } from "@/components/session-core";
 
 const pageDrafts = new WeakMap<Document, Map<string, SessionDrafts>>();
 
@@ -37,14 +37,15 @@ export interface UseChatSessionOptions {
 	initialError?: string;
 	/** Reattach on mount: a turn is running server-side with no live view. */
 	initiallyInFlight?: boolean;
+	initialPluginProblemAvailability?: PluginProblemAvailability;
 }
 
-export function useChatSession({ chatId, initialMessages, initialError, initiallyInFlight }: UseChatSessionOptions) {
+export function useChatSession({ chatId, initialMessages, initialError, initiallyInFlight, initialPluginProblemAvailability }: UseChatSessionOptions) {
 	// The model is per-mount (chatId-keyed component); onChange forces the
 	// re-render. The ref pattern keeps it stable across renders.
 	const modelRef = useRef<SessionModel | null>(null);
 	if (modelRef.current === null) {
-		modelRef.current = new SessionModel({ chatId, initialMessages, initialError, drafts: pageSessionDrafts(chatId) });
+		modelRef.current = new SessionModel({ chatId, initialMessages, initialError, initialPluginProblemAvailability, drafts: pageSessionDrafts(chatId) });
 	}
 	const model = modelRef.current;
 	// The render VERSION — bumped by every model change, so the state memo
@@ -129,6 +130,7 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 		(problemCallId: string) => void model.dismissProblem(problemCallId),
 		[model],
 	);
+	const moveCard = useCallback((move: "next" | "skip", problemId: string) => model.moveCard(move, problemId), [model]);
 	const questionDraft = useCallback((questionKey: string) => model.questionDraft(questionKey), [model]);
 	const saveQuestionDraft = useCallback((questionKey: string, draft: Parameters<SessionModel["saveQuestionDraft"]>[1]) => model.saveQuestionDraft(questionKey, draft), [model]);
 	const setMessages = useCallback((record: LhMessage[], turnError?: string, availability?: Parameters<SessionModel["setMessages"]>[2], problemAvailability?: Parameters<SessionModel["setMessages"]>[3]) => model.setMessages(record, turnError, availability, problemAvailability), [model]);
@@ -168,6 +170,7 @@ export function useChatSession({ chatId, initialMessages, initialError, initiall
 		submitAnswer,
 		dismissQuestion,
 		dismissProblem,
+		moveCard,
 		questionDraft,
 		saveQuestionDraft,
 		setMessages,

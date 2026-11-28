@@ -18,6 +18,8 @@ import type { PluginQuestionRenderer, PluginQuestionTypeDefinition } from "./plu
 export type * from "./plugin-questions.ts";
 import type { PluginProblemTypeDefinition, PluginProblemRenderer } from "./plugin-problems.ts";
 export type * from "./plugin-problems.ts";
+import type { PracticeDeck } from "./practice-cards.ts";
+export type * from "./practice-cards.ts";
 import type { PluginSubmissionInterceptor } from "./plugin-submissions.ts";
 export type * from "./plugin-submissions.ts";
 
@@ -118,6 +120,9 @@ export type PluginAgentKind = "prober" | "teacher" | "practice";
 export interface PluginInstructions {
 	agents: PluginAgentKind[];
 	text: string;
+	/** Asked synchronously once per matching turn; the text joins only the turns it returns true for.
+	 * A throw omits the package's whole contribution for that turn. Leave out to join every turn. */
+	when?(context: PluginToolContext): boolean;
 }
 export interface PluginToolContext {
 	readonly chatId: string;
@@ -176,9 +181,17 @@ export interface PluginBackendContext {
 	 * lifecycle. Invalid/duplicate definitions throw; returned unregister removes
 	 * availability and aborts this definition's scope, not saved history. */
 	registerProblemType<Q extends TSchema, S extends TSchema>(definition: PluginProblemTypeDefinition<Q, S>): () => void;
+	/** Register this plugin's deck of cards for Practice: with it, a new Practice session
+	 * opens on the deck's first card, and Next and Skip pose each card after it from code,
+	 * with no model call. The deck's problem type must be registered first and is never
+	 * offered to the model. One deck per host; a second registration throws. Returns
+	 * unregister, after which Practice sessions start as model-posed problems again. */
+	registerPracticeDeck(deck: PracticeDeck): () => void;
 	/** Register a named operation for this plugin's frontend call bridge. Inputs and
-	 * results must be JSON-compatible; validate input in the handler. Invalid or
-	 * duplicate names throw. Returns unregister; this is not an arbitrary HTTP API. */
+	 * results must be JSON-compatible; validate input in the handler, and refuse bad
+	 * input by throwing an Error whose `status` is 400, which answers 400 with its
+	 * message. Any other throw is a server error. Invalid or duplicate names throw.
+	 * Returns unregister; this is not an arbitrary HTTP API. */
 	handle(name: string, handler: (input: unknown) => unknown | Promise<unknown>): () => void;
 	/** Live app hints and plugin-scoped notifications, not a durable event log. */
 	events: {

@@ -4,10 +4,11 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
 import {
-	RECORD_FILE, RECORD_LOG_FILE, appendRecord, labelIdea, readRecord, writeRecap,
+	RECORD_FILE, RECORD_LOG_FILE, appendRecord, labelIdea, openRecord, readRecord, writeLeftOpenRecap, writeRecap,
 	type AnswerRow, type CardId, type IdeaId, type IsoDate, type OwnCard, type RoundSummary,
 } from "../plugins/ib/src/practice-record.ts";
 import type { SubtopicId } from "../plugins/ib/src/curriculum.ts";
+import { ideaStates } from "../plugins/ib/src/deck.ts";
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 
 const accounting = "accounting" as TopicId;
@@ -56,6 +57,14 @@ describe("the Practice Record file", () => {
 		assert.deepEqual(readRecord(dir).answers.map(r => r.id), ["chat_a:1", "chat_a:3"]);
 	});
 
+	it("starts a new line after a torn last line, so the next answer is kept", () => {
+		const dir = scratch();
+		appendRecord(dir, { answer: right("chat_a:1", "acc-0001") });
+		fs.appendFileSync(path.join(dir, RECORD_LOG_FILE), '{"answer":{"id":"chat_a:2"');
+		appendRecord(dir, { answer: right("chat_a:3", "acc-0003") });
+		assert.deepEqual(readRecord(dir).answers.map(r => r.id), ["chat_a:1", "chat_a:3"]);
+	});
+
 	it("throws on a line that is JSON but not an entry, naming the line", () => {
 		const dir = scratch();
 		appendRecord(dir, { answer: right("chat_a:1", "acc-0001") });
@@ -97,13 +106,36 @@ describe("the version 1 conversion", () => {
 		assert.deepEqual(readRecord(dir).answers, converted);
 	});
 
-	it("writes the converted rows once, with the first new entry, and reads Recaps written later no more", () => {
+	it("keeps reading Recaps written after the first card row, until write_recap retires (D3b)", () => {
 		const dir = scratch();
 		v1(dir);
 		appendRecord(dir, { answer: right("chat_a:1", "acc-0001") });
-		writeRecap(dir, "chat_later", [{ idea: { kind: "label", text: "Later" }, name: "Later", topic: accounting, misses: [] }], DAY);
-		assert.deepEqual(readRecord(dir).answers.map(r => r.id), ["v1:chat_old:0", "v1:chat_old:1", "v1:chat_old:2", "chat_a:1"]);
-		assert.equal(fs.readFileSync(path.join(dir, RECORD_LOG_FILE), "utf8").trimEnd().split("\n").length, 4);
-		assert.ok(fs.existsSync(path.join(dir, RECORD_FILE)), "the version 1 file stays for write_recap until D3b");
+		const store = openRecord(dir);
+		assert.deepEqual(store.read().answers.map(r => r.id), ["v1:chat_old:0", "v1:chat_old:1", "v1:chat_old:2", "chat_a:1"]);
+		writeRecap(dir, "chat_later", [{ idea: { kind: "label", text: "Later" }, name: "Later", topic: accounting, misses: ["cue"] }], DAY);
+		assert.deepEqual(store.read().answers.map(r => r.id), ["v1:chat_old:0", "v1:chat_old:1", "v1:chat_old:2", "v1:chat_later:0", "chat_a:1"]);
+		assert.equal(fs.readFileSync(path.join(dir, RECORD_LOG_FILE), "utf8").trimEnd().split("\n").length, 1, "the log holds only card answers");
+	});
+
+	it("reads a rewritten left-open Recap as its new rows", () => {
+		const dir = scratch();
+		const idea = (misses: ("cue")[]) => [{ idea: { kind: "label" as const, text: "Left open" }, name: "Left open", topic: accounting, misses }];
+		writeLeftOpenRecap(dir, "chat_open", idea([]), DAY, "reply-1");
+		appendRecord(dir, { answer: right("chat_a:1", "acc-0001") });
+		assert.equal(readRecord(dir).answers[0]!.result, "right");
+		writeLeftOpenRecap(dir, "chat_open", idea(["cue"]), DAY, "reply-2");
+		assert.deepEqual(readRecord(dir).answers.map(r => [r.id, r.result]), [["v1:chat_open:0", "missed"], ["chat_a:1", "right"]]);
+	});
+
+	it("reads Recaps and card answers in day order, so older clean cards never clear a newer Recap's miss", () => {
+		const dir = scratch();
+		appendRecord(dir, { answer: { ...missed("chat_a:1", "acc-0001"), day: "2026-11-21" as IsoDate } });
+		appendRecord(dir, { answer: right("chat_b:1", "acc-0002", "2026-11-22") });
+		appendRecord(dir, { answer: right("chat_c:1", "acc-0003", "2026-11-23") });
+		const store = openRecord(dir);
+		assert.equal(ideaStates(store.read().answers).get("n_a" as IdeaId)?.kind, "clear", "two clean days cleared the card miss");
+		writeRecap(dir, "chat_later", [{ idea: { kind: "proposition", id: "n_a" }, name: "A", topic: accounting, misses: ["cue"] }], "2026-11-24" as IsoDate);
+		assert.deepEqual(store.read().answers.map(r => r.day), ["2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24"]);
+		assert.equal(ideaStates(store.read().answers).get("n_a" as IdeaId)?.kind, "returning", "the Recap's later miss brings the Idea back");
 	});
 });

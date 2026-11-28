@@ -3,14 +3,15 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
-import { deckNext, type DeckHost } from "../plugins/ib/src/backend.ts";
+import { deckNext } from "../plugins/ib/src/backend.ts";
+import { taughtCache, type DeckReader } from "../plugins/ib/src/cards.ts";
 import type { BankItem } from "../plugins/ib/src/bank.ts";
 import {
 	deckCards, ideaStates, nextCard, progress, roundSummary, stateOf, subtopicLabels, taughtIdeas,
 	type DeckCard, type DeckCurriculum, type DeckInput, type DeckScope,
 } from "../plugins/ib/src/deck.ts";
 import { EMPTY_CURRICULUM, loadCurriculum, type SubtopicId } from "../plugins/ib/src/curriculum.ts";
-import { appendRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
+import { appendRecord, openRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 
 const accounting = "accounting" as TopicId, dcf = "dcf" as TopicId;
@@ -121,6 +122,15 @@ describe("which card comes next", () => {
 		const rows = [answer("c-1", ["n_a"], day(-1), "missed")];
 		assert.deepEqual(next(input([card("c-1", ["n_a"]), card("c-2", ["n_a"])], rows)), { card: "c-2", group: "due" });
 		assert.deepEqual(next(input([card("c-1", ["n_a"])], rows)), { card: "c-1", group: "due" });
+	});
+
+	it("serves a due Idea on another bank question before the student's own card, even one nearer the Level", () => {
+		const own = { ...card("own-1", ["n_a"]), own: true };
+		const missedOnBank = [answer("c-1", ["n_a"], day(-1), "missed")];
+		assert.deepEqual(next(input([card("c-1", ["n_a"]), own, card("c-2", ["n_a"], "medium")], missedOnBank)), { card: "c-2", group: "due" });
+		const missedOnOwn = [answer("own-1", ["n_a"], day(-1), "missed")];
+		assert.deepEqual(next(input([own, card("c-2", ["n_a"], "medium")], missedOnOwn)), { card: "c-2", group: "due" });
+		assert.deepEqual(next(input([card("c-1", ["n_a"], "medium"), own], missedOnBank)), { card: "c-1", group: "due" });
 	});
 
 	it("never serves two cards on the same Idea back to back", () => {
@@ -289,20 +299,18 @@ describe("the deck-next call", () => {
 	after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 	const item = (id: string, ideas: string[]) => ({ id, topic: accounting, level: "easy", ideas }) as unknown as BankItem;
 	const bank = { items: [item("acc-2", ["n_practiced"]), item("acc-1", ["n_learned"]), item("acc-3", ["n_other"])], rejects: [] };
-	const host: DeckHost = {
-		dataDirectory: scratch,
-		now: () => new Date(2026, 10, 27, 9),
-		learning: {
-			listSessions: () => [
-				{ id: "chat_learn", kind: "teach", updatedAt: "2026-11-26T10:00:00Z" },
-				{ id: "chat_practice", kind: "practice", updatedAt: "2026-11-26T10:00:00Z" },
-			] as ReturnType<DeckHost["learning"]["listSessions"]>,
-			graph: () => ({ propositions: [
-				{ id: "n_practiced", provenance: [{ chatId: "chat_practice", messageId: "" }] },
-				{ id: "n_learned", provenance: [{ chatId: "src_curriculum", messageId: "" }, { chatId: "chat_learn", messageId: "" }] },
-			] }) as unknown as ReturnType<DeckHost["learning"]["graph"]>,
-		},
-	};
+	const learning = {
+		listSessions: () => [
+			{ id: "chat_learn", kind: "teach", updatedAt: "2026-11-26T10:00:00Z" },
+			{ id: "chat_practice", kind: "practice", updatedAt: "2026-11-26T10:00:00Z" },
+		],
+		graph: () => ({ propositions: [
+			{ id: "n_practiced", provenance: [{ chatId: "chat_practice", messageId: "" }] },
+			{ id: "n_learned", provenance: [{ chatId: "src_curriculum", messageId: "" }, { chatId: "chat_learn", messageId: "" }] },
+		] }),
+		getSession: (id: string) => ({ kind: id === "chat_practice" ? "practice" : undefined }),
+	} as unknown as Parameters<typeof taughtCache>[0];
+	const host: DeckReader = { record: openRecord(scratch), now: () => new Date(2026, 10, 27, 9), taught: taughtCache(learning).read };
 	appendRecord(scratch, { answer: answer("acc-3", ["n_other"], "2026-11-20" as IsoDate, "right") });
 
 	it("serves a card on an Idea a Learn session taught, not one a Practice session added", () => {
@@ -318,6 +326,22 @@ describe("the deck-next call", () => {
 		assert.equal(deckNext(host, { curriculum: EMPTY_CURRICULUM, bank: tagged }, request), null, "with no curriculum, no card is in any Subtopic");
 	});
 
+	it("reads taught Ideas once, and again only after a Learn session or the graph changes", () => {
+		let reads = 0;
+		const cache = taughtCache({ ...learning, listSessions: () => { reads++; return learning.listSessions(); } });
+		cache.read(); cache.read();
+		cache.observe({ type: "turn-settled", chatId: "chat_practice" });
+		cache.observe({ type: "record-changed", chatId: "chat_practice" });
+		cache.observe({ type: "home-opened" });
+		cache.read();
+		assert.equal(reads, 1, "Practice turns and card moves change nothing taught");
+		cache.observe({ type: "turn-settled", chatId: "chat_learn" });
+		cache.read();
+		cache.observe({ type: "activity-changed" });
+		cache.read();
+		assert.equal(reads, 3);
+	});
+
 	const bad: Array<[unknown, RegExp]> = [
 		[{ session: "chat_now", scope: { kind: "topic", topic: "poetry" } }, /scope\.topic: unknown topic/],
 		[{ session: "chat_now", scope: { kind: "everything" } }, /scope\.kind/],
@@ -325,6 +349,7 @@ describe("the deck-next call", () => {
 		[{ session: "chat_now", scope: { kind: "subtopics", subtopics: [] } }, /scope\.subtopics/],
 	];
 	for (const [request, message] of bad) {
-		it(`refuses ${JSON.stringify(request)}`, () => assert.throws(() => deckNext(host, { curriculum: EMPTY_CURRICULUM, bank }, request), message));
+		it(`refuses ${JSON.stringify(request)} as a bad request`, () =>
+			assert.throws(() => deckNext(host, { curriculum: EMPTY_CURRICULUM, bank }, request), (e: Error & { status?: number }) => message.test(e.message) && e.status === 400));
 	}
 });

@@ -119,6 +119,20 @@ test("factories changing registrations affect only subsequent turn snapshots", a
 	assert.deepEqual(first.tools.map(tool => tool.name), ["current_turn"]);
 });
 
+test("instructions with when join only the turns it accepts, and a throwing when omits the package's turn", async t => {
+	const f = fixture(t); f.plugin(); const ctx = await f.context();
+	assert.throws(() => ctx.registerInstructions({ agents: ["practice"], text: "Cards", when: "cards" } as never), /when must be a function/);
+	const asked: PluginToolContext[] = [];
+	ctx.registerInstructions({ agents: ["practice"], text: "Card rules", when(context) { asked.push(context); return context.chatId === "cards"; } });
+	ctx.registerInstructions({ agents: ["practice"], text: "Every turn" });
+	assert.deepEqual(f.host.agentContributions(turn("cards", "practice"), []).instructions, ["Card rules", "Every turn"]);
+	assert.deepEqual(f.host.agentContributions(turn("draft", "practice"), []).instructions, ["Every turn"]);
+	assert.deepEqual(f.host.agentContributions(turn("cards", "teacher"), []).instructions, [], "when is asked only for the agents listed");
+	assert.deepEqual(asked.map(context => [context.chatId, Object.isFrozen(context)]), [["cards", true], ["draft", true]]);
+	ctx.registerInstructions({ agents: ["practice"], text: "Broken", when() { throw new Error("no session"); } });
+	assert.deepEqual(f.host.agentContributions(turn("cards", "practice"), []), { instructions: [], tools: [] });
+});
+
 test("invalid contributions during activation use existing failure cleanup and diagnostics", async t => {
 	const f = fixture(t);
 	f.plugin("invalid", `exports.activate = ctx => { ctx.registerInstructions({agents:[],text:'no targets'}); };`);

@@ -105,7 +105,11 @@ function readNumbers(text: string): Written[] {
 	return found.sort((a, b) => a.at - b.at);
 }
 
-export const followsGuide = (answers: NumericAnswers) => answers.some(a => /\bper guide\b/i.test(a.label));
+export const followsGuide = (answers: readonly NumericAnswer[]) => answers.some(a => /\bper guide\b/i.test(a.label));
+
+const KEYED_TO_ONE_TIMING: ReadonlySet<string> = new Set(["val-0265"]);
+export const gradedInCode = (id: string, answers: readonly NumericAnswer[] | null): answers is NumericAnswers =>
+	!!answers?.length && !followsGuide(answers) && !KEYED_TO_ONE_TIMING.has(id);
 
 export function labelScale(label: string): number | null {
 	for (const group of label.matchAll(/\(([^)]*)\)/g)) {

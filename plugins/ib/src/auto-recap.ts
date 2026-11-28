@@ -1,4 +1,5 @@
 import type { ChatRecord, PluginBackendContext, PluginModelSpec } from "learnharness-plugin-api";
+import { isCardSession } from "./cards.ts";
 import { readRecaps, writeLeftOpenRecap } from "./practice-record.ts";
 import { IDEA_RULES, WRITE_RECAP, readSessionIdeas, recapDay, recapParameters, type RecapHost } from "./recap.ts";
 import { TOPICS } from "./topics.ts";
@@ -84,7 +85,7 @@ type Outcome = "written" | "ended" | "skipped";
 
 export async function autoRecap(host: AutoRecapHost, chatId: string, signal: AbortSignal): Promise<Outcome> {
 	const session = host.learning.getSession(chatId);
-	if (session?.kind !== "practice" || session.endedAt) return "skipped";
+	if (session?.kind !== "practice" || session.endedAt || isCardSession(session)) return "skipped";
 	const existing = readRecaps(host.dataDirectory).find(r => r.session === chatId);
 	if (existing && existing.leftOpenThrough === undefined) {
 		host.endSession(chatId);

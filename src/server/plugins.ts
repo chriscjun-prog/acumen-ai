@@ -17,6 +17,7 @@ import { registerPluginWorkerActivity } from "./plugin-worker-activity.ts";
 import { deliverJobResult, setPluginJobRecovery } from "./jobs.ts";
 import { createPluginHost } from "./plugin-host.ts";
 import { createPluginTransport } from "./plugin-transport.ts";
+import type { CardHost } from "./practice-cards.ts";
 import { createPluginDocumentConverter } from "./plugin-documents.ts";
 import type { AgentBuildOptions } from "../agent/teacher-agent.ts";
 import { stores } from "./stores.ts";
@@ -131,3 +132,7 @@ export async function getPluginQuestionTypeResolver(): Promise<Host["resolveQues
 	return (await getPluginHost()).resolveQuestionType;
 }
 export const pluginTransport = createPluginTransport({ getHost: getPluginHost });
+export async function getCardHost(): Promise<CardHost> {
+	const host = await getPluginHost();
+	return { chatStore: stores.chatStore, isTurnRunning, resolveDeck: () => host.resolvePracticeDeck() };
+}

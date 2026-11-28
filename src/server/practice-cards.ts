@@ -1,0 +1,80 @@
+import { randomUUID } from "node:crypto";
+import {
+	SESSION_ENDED_TEXT, cardConclusionPair, cardPosePair, emit, isCardSession, newCardSessionMessage, practiceCardOf,
+	type CardOutcome, type ChatRecord, type ChatSummary, type LhMessage, type TopicId,
+} from "../core";
+import { newPluginProblemSnapshot, validatePluginProblemInput } from "../core/plugin-problems.ts";
+import { readPracticeCardFace } from "../core/practice-cards.ts";
+import type { ChatStore } from "../core/ports.ts";
+import type { PracticeDeckResolution } from "./plugin-host.ts";
+
+export type CardMove = "next" | "skip";
+
+export class CardMoveError extends Error {
+	constructor(readonly status: 400 | 403 | 404 | 409, message: string) { super(message); }
+}
+
+export interface CardHost {
+	chatStore: Pick<ChatStore, "getChat" | "saveMessages" | "listChats">;
+	isTurnRunning(chatId: string): boolean;
+	resolveDeck(): PracticeDeckResolution;
+}
+
+type Deck = Extract<PracticeDeckResolution, { status: "available" }>;
+
+function poseNext(deck: Deck, chatId: string): LhMessage[] {
+	deck.requireActive();
+	const card = deck.deck.next({ chatId });
+	if (!card) return [];
+	const face = readPracticeCardFace(card.face);
+	if (!face) throw new Error(`Plugin ${deck.pluginId} served a card with an invalid face`);
+	const accepted = validatePluginProblemInput(deck.definition, { chatId, input: card.input });
+	if (!accepted.ok) throw new Error(`Plugin ${deck.pluginId} served an invalid card: ${accepted.problems.join("; ")}`);
+	return cardPosePair(newPluginProblemSnapshot(deck.pluginId, deck.definition, accepted.value, randomUUID()), deck.definition.tool.toolName, face);
+}
+
+export function startCardSession(host: CardHost, chatId: string): boolean {
+	const deck = host.resolveDeck();
+	if (deck.status !== "available") return false;
+	const record = host.chatStore.getChat(chatId);
+	if (!record || record.kind !== "practice" || record.messages.length) return false;
+	const pose = poseNext(deck, chatId);
+	if (!pose.length) return false;
+	host.chatStore.saveMessages(chatId, [newCardSessionMessage(), ...pose]);
+	emit("record-changed", { chatId });
+	return true;
+}
+
+export function openCardSession(host: Pick<CardHost, "chatStore" | "resolveDeck">, topic: TopicId | undefined): ChatSummary | undefined {
+	if (host.resolveDeck().status !== "available") return undefined;
+	return host.chatStore.listChats().find(chat => chat.kind === "practice" && chat.topic === topic && chat.cardProgress !== undefined);
+}
+
+export function moveCard(host: CardHost, chatId: string, move: CardMove, problemId: string): ChatRecord {
+	const record = host.chatStore.getChat(chatId);
+	if (!record) throw new CardMoveError(404, "Unknown chat");
+	if (record.kind !== "practice" || !isCardSession(record.messages)) throw new CardMoveError(400, "This session has no cards");
+	if (record.endedAt) throw new CardMoveError(403, SESSION_ENDED_TEXT);
+	if (host.isTurnRunning(chatId)) throw new CardMoveError(409, "The tutor is still grading this card");
+	const deck = host.resolveDeck();
+	if (deck.status !== "available") throw new CardMoveError(409, "Cards are unavailable while the IB plugin is off");
+	const card = practiceCardOf(record.messages);
+	if (card?.snapshot.problemId !== problemId) throw new CardMoveError(409, "This card has already moved on. Sync the saved session.");
+	const { phase } = card;
+	let outcome: CardOutcome, verdict: string;
+	if (move === "next") {
+		if (phase.kind !== "right" && phase.kind !== "wrong-again") throw new CardMoveError(409, "Answer this card before moving on");
+		outcome = phase.kind === "wrong-again" ? "movedOn" : card.flips.length > 1 ? "solvedWithHints" : "solved";
+		verdict = phase.flip.line;
+	} else {
+		if (phase.kind === "right" || phase.kind === "wrong-again") throw new CardMoveError(409, "This card is already done");
+		deck.requireActive();
+		deck.deck.skip({ chatId, problemId: card.snapshot.problemId, input: card.snapshot.input });
+		outcome = "dismissed";
+		verdict = "The learner skipped this card.";
+	}
+	const messages = [...record.messages, ...cardConclusionPair(card.occurrence.toolCallId, outcome, verdict), ...poseNext(deck, chatId)];
+	host.chatStore.saveMessages(chatId, messages);
+	emit("record-changed", { chatId });
+	return { ...record, messages };
+}

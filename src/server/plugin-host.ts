@@ -4,7 +4,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { PLUGIN_ID_PATTERN, parsePluginManifest } from "../core/plugins.ts";
-import { validatePluginSchema } from "../core/plugin-validation.ts";
+import { checkPluginSchema, validatePluginSchema } from "../core/plugin-validation.ts";
+import type { PracticeDeck } from "../core/practice-cards.ts";
 import { createPluginQuestionParameters, preparePluginQuestionType } from "../core/plugin-questions.ts";
 import type { PluginQuestionVariant } from "../core/plugin-questions.ts";
 import type { NativePluginQuestionDefinition } from "../agent/plugin-question-tools.ts";
@@ -22,6 +23,9 @@ export class PluginHostError extends Error {
 		super(message); this.name = "PluginHostError";
 		Object.defineProperty(this, Symbol.for("learnharness.plugin-host-error"), { value: true });
 	}
+}
+function isBadRequest(error: unknown): error is { message: string } {
+	return error instanceof Error && (error as { status?: unknown }).status === 400;
 }
 /** Works across Next module instances holding the same process-global host. */
 export function isPluginHostError(error: unknown): error is { status: number; message: string } {
@@ -58,7 +62,7 @@ export interface PluginHostDependencies {
 	/** Startup installation/recovery failures, including failures before a package directory exists. */
 	installationErrors?: Record<string, string>;
 }
-interface Instructions { agents: Set<PluginAgentKind>; text: string }
+interface Instructions { agents: Set<PluginAgentKind>; text: string; when?: (context: PluginToolContext) => boolean }
 interface Tools { agents: Set<PluginAgentKind>; create: PluginTools["create"] }
 type QuestionDefinition = NativePluginQuestionDefinition;
 /** Frozen per-turn provenance, admitted atomically with ordinary package contributions. */
@@ -76,6 +80,9 @@ export type PluginQuestionResolution =
 export type PluginProblemResolution =
 	| { status: "available"; definition: NativePluginProblemDefinition; signal: AbortSignal; requireActive(): void }
 	| { status: "incompatible" | "unavailable" };
+export type PracticeDeckResolution =
+	| { status: "available"; pluginId: string; deck: PracticeDeck; definition: NativePluginProblemDefinition; requireActive(): void }
+	| { status: "unavailable" };
 export interface PluginAgentContributions { instructions: string[]; tools: AgentTool<any>[]; questionTypes?: PluginQuestionContribution[]; problemTypes?: NativePluginProblemContribution[] }
 interface Activation {
 	controller: AbortController;
@@ -85,6 +92,7 @@ interface Activation {
 	tools: Set<Tools>;
 	questions: Map<string, QuestionDefinition>;
 	problems: Map<string, NativePluginProblemDefinition>;
+	deck?: PracticeDeck;
 	ready: boolean;
 }
 interface Package {
@@ -225,6 +233,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		activation.tools.clear();
 		activation.questions.clear();
 		activation.problems.clear();
+		activation.deck = undefined;
 		activation.controller.abort();
 		const failures: string[] = [];
 		for (const cleanup of activation.cleanups.splice(0).reverse()) {
@@ -266,7 +275,9 @@ export function createPluginHost(deps: PluginHostDependencies) {
 						requireLive();
 						const agents = targets(contribution?.agents);
 						if (typeof contribution.text !== "string" || !contribution.text.trim()) throw new Error("Plugin instructions must contain nonempty text");
-						const registered = { agents, text: contribution.text };
+						const { when } = contribution;
+						if (when !== undefined && typeof when !== "function") throw new Error("Plugin instructions' when must be a function");
+						const registered: Instructions = { agents, text: contribution.text, when: when?.bind(contribution) };
 						activation.instructions.add(registered);
 						return () => { activation.instructions.delete(registered); };
 					},
@@ -305,6 +316,23 @@ export function createPluginHost(deps: PluginHostDependencies) {
 							if (activation.problems.get(registered.id) !== registered) return;
 							activation.problems.delete(registered.id);
 							controller.abort();
+							if (activation.ready && live(pkg, activation)) change();
+						};
+					},
+					registerPracticeDeck(deck) {
+						requireLive();
+						if (!deck || typeof deck.typeId !== "string" || typeof deck.next !== "function" || typeof deck.skip !== "function") throw new Error("A practice deck needs a typeId, next and skip");
+						const definition = activation.problems.get(deck.typeId);
+						if (!definition) throw new Error(`A practice deck's problem type must be registered first: ${deck.typeId}`);
+						if (!checkPluginSchema(definition.submissionSchema, { answer: "", hints: 0 })) throw new Error(`Problem type ${deck.typeId} must take card submissions ({ answer, hints })`);
+						const holder = [...packages.values()].find(other => other.activation?.deck && live(other, other.activation));
+						if (holder) throw new Error(`A practice deck is already registered by ${holder.info.id}`);
+						const registered: PracticeDeck = Object.freeze({ typeId: deck.typeId, next: deck.next.bind(deck), skip: deck.skip.bind(deck) });
+						activation.deck = registered;
+						if (activation.ready) change();
+						return () => {
+							if (activation.deck !== registered) return;
+							activation.deck = undefined;
 							if (activation.ready && live(pkg, activation)) change();
 						};
 					},
@@ -432,7 +460,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		});
 		for (const { pkg, activation, instructions, factories, questions, problems } of contributions) {
 			try {
-				const texts = instructions.filter(item => item.agents.has(turn.agent)).map(item => item.text);
+				const texts = instructions.filter(item => item.agents.has(turn.agent) && (!item.when || item.when(turn) === true)).map(item => item.text);
 				const tools: AgentTool<any>[] = [];
 				const packageNames = new Set<string>();
 				for (const factory of factories.filter(item => item.agents.has(turn.agent))) {
@@ -488,6 +516,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 				}
 				const problemTypes: NativePluginProblemContribution[] = [];
 				if (turn.agent === "practice") for (const definition of problems) {
+					if (activation.deck?.typeId === definition.id) continue; // Posed only by code.
 					const tool = definition.tool;
 					if (names.has(tool.toolName) || packageNames.has(tool.toolName)) throw new Error(`Plugin tool name collision: ${tool.toolName}`);
 					validatePluginSchema(createPluginProblemParameters(definition));
@@ -554,6 +583,21 @@ export function createPluginHost(deps: PluginHostDependencies) {
 					if (!live(pkg, activation) || activation.problems.get(typeId) !== definition) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`);
 				} };
 		},
+		resolvePracticeDeck(): PracticeDeckResolution {
+			assertOpen();
+			if (!initialized) return { status: "unavailable" };
+			for (const pkg of packages.values()) {
+				const activation = pkg.activation, deck = activation?.deck;
+				if (!activation || !deck || !pkg.info.enabled || !activation.ready || !live(pkg, activation)) continue;
+				const definition = activation.problems.get(deck.typeId);
+				if (!definition) continue;
+				return { status: "available", pluginId: pkg.info.id, deck, definition,
+					requireActive() {
+						if (!live(pkg, activation) || activation.deck !== deck || activation.problems.get(deck.typeId) !== definition) throw new PluginHostError(409, `Plugin ${pkg.info.id} is disabled or unavailable`);
+					} };
+			}
+			return { status: "unavailable" };
+		},
 		conflicts(): { id: string; error: string }[] { assertOpen(); return conflicts.map(value => ({ ...value })); },
 		list(): PluginInfo[] {
 			assertOpen();
@@ -594,7 +638,11 @@ export function createPluginHost(deps: PluginHostDependencies) {
 			if (!operationId.test(operation)) throw new PluginHostError(400, "Invalid plugin operation id");
 			const handler = activation.handlers.get(operation);
 			if (!handler) throw new PluginHostError(404, `Unknown plugin operation: ${operation}`);
-			return handler(input);
+			try { return await handler(input); }
+			catch (error) {
+				if (isBadRequest(error)) throw new PluginHostError(400, error.message);
+				throw error;
+			}
 		},
 		async convertDocument(id: string, request: Request): ReturnType<PluginFrontendContext["documents"]["toMarkdown"]> {
 			assertOpen();

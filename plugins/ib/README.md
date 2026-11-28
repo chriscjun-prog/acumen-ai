@@ -13,7 +13,8 @@ inside the plugin trusts the result.
 | --- | --- | --- |
 | `TopicId`, `LevelId`, `Topics` | `src/topics.ts` | `content/topics.json`, bundled at build time |
 | `BankItem`, `Bank`, `BankReject` | `src/bank.ts` | the content repo's `bank/<topic>.jsonl`, read at start |
-| `IdeaId`, `PracticeRecordEntry`, `Recap` | `src/practice-record.ts` | `practice-record.json`, written only by the Recap tool |
+| `IdeaId`, `AnswerRow`, `RecordStore` | `src/practice-record.ts` | `practice-record.jsonl`, written by `grade_card` and Skip |
+| `CardPayload`, `PracticeDeck` | `src/cards.ts` | the bank and the record, each time the host poses a card |
 
 `BankItem` is a union on `kind`. A numeric item always has `numeric` answers, a
 conceptual item never does, and a walkthrough item may.
@@ -40,37 +41,46 @@ when the first load takes longer than 500 ms:
 LH_CONTENT_DIR="/path/to/content" npx tsx scripts/check-bank.ts
 ```
 
-## The bank tools
+## Cards
 
-With a bank loaded, the Practitioner gets two tools and an instruction block
-(`src/bank-tools.ts`):
+With a bank loaded, Practice is a deck of cards (BUILD-PLAN D2). The plugin registers
+the `card` problem type and a practice deck (`src/cards.ts`), and the host poses every
+card from code: a new Practice session opens on its first card, and **Next** and
+**Skip** pose the one after it, with no model call. The deck scheduler
+(`src/deck.ts`) picks each card. Its face shows the Level's label from
+`content/topics.json`, a tag that says why it is here ("From the bank · Accounting", "You missed this on Tue",
+"You used a hint on Tue", "You skipped this", "Your question" or "Mixed review") and
+the deck's progress. The card's pose carries the bank's model answer, rubric, common
+wrong answers, numeric answers and Ideas for the tutor; the learner sees only the
+question.
 
-- `bank_questions` draws up to three questions with their model answers, rubrics and
-  common wrong answers: Ideas the Practice Record says are due come first, then new
-  questions from the session's Topic (every Topic in Free for all) at the level asked.
-  It skips questions whose every Idea is in the record and not due yet. No question or
-  due Idea from an earlier draw in the session comes back (`src/draw.ts`).
-- `check_numeric` grades a numeric question in code (`src/numeric.ts`). For each value
-  the Practitioner passes a quote of the learner's final answer from their latest
-  message and a sign: which way the number goes against the value's label, as the bank
-  signs it (for Annual cash burn = 5, a company that generates cash is negative). Code
-  checks that the quote is there word for word and holds one number. It then reads the
-  number's unit and scale and grades it with the Practitioner's sign within tolerance:
-  right, wrong, or unclear with the reason. The Practitioner reads which number is the
-  answer and which way it goes. Code reads no direction or sign from the learner's
-  text, so a typed minus or plus is just part of the quote. Each value gets one grade
-  per learner answer: the check's details record the answer's message id, and a second
-  check of a graded value on that answer is refused, in the same turn or after a
-  restart. A question with a value labelled "per guide", which the bank kept from the
-  guide while disputing it, and val-0265, whose key assumes one timing of its cash
-  flow, are left to the rubric.
+In a card session the Practitioner grades each answer with `grade_card`
+(`src/grade-card.ts`), under the card rules in `CARD_INSTRUCTIONS`. It takes the
+verdict, the line, the three hints on a first miss, the misconception, the miss class
+and the Ideas the miss was on. Code turns the verdict and the try into the flip
+(`FLIPS`), writes the answer's row to the Practice Record, and returns the flip for
+the card screen. One row per served card: a first miss is written as missed at once,
+and the retry's grade replaces it, keeping the Ideas either try missed. **Skip** writes a skipped row, unless the card
+already has one. Those are a card session's only writers: it gets neither
+`write_recap` nor the Recap rules, and a Practice session without cards never gets the
+card rules (`when` on each instruction block).
 
-Time a draw on the whole bank with a heavy Practice Record. It exits 1 when a call
-takes longer than 50 ms:
+On a numeric card, `grade_card` also takes `numeric`: for each value the learner
+answered, its label, a quote of their final answer and a sign against the label, as
+P1b's `check_numeric` took them (`src/numeric.ts`). Code checks each quote against the
+answer and grades it once per answer. A right verdict stands only when code grades
+every value right; otherwise the call is refused with code's grades. Cards whose key
+follows the guide, and val-0265, are left to the tutor's verdict. `check_numeric` went
+with `bank_questions`.
 
-```sh
-LH_CONTENT_DIR="/path/to/content" npx tsx scripts/bench-bank-draw.ts
-```
+A retry's answer is bound to the side of the card it was written on: the host refuses
+an answer with no hints opened once the retry shows its first hint, and one with hints
+before it, so a stale tab cannot spend the retry.
+
+The Practice Record is `practice-record.jsonl` in the plugin's data folder, one entry
+per line (ADR 0004). The plugin keeps one open store (`openRecord`): after the first
+read it parses only the lines appended since, and an append after a torn line starts
+a new line.
 
 ## Recap and the Practice Record
 

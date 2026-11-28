@@ -1,6 +1,6 @@
 import { chainsForSelection, emit, findTopic, formatChainLine } from "@/src/core";
 import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
-import { compactionInFlight, createChat, isTurnRunning, listChats, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
+import { compactionInFlight, createChat, getCardHost, isTurnRunning, listChats, openCardSession, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
 
 /** The session picker's list: record-derived summaries (phase, pending
@@ -20,13 +20,19 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; topic?: unknown; graphContext?: unknown };
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; deck?: unknown; topic?: unknown; graphContext?: unknown };
 	const title = typeof body.title === "string" ? body.title : "";
 	// Practice sessions (owner, 2026-10-04): kind "practice" marks the
 	// record — the practice agent + its tools from turn 1, no extraction.
 	const kind = body.kind === "practice" ? ("practice" as const) : undefined;
 	const topic = findTopic(body.topic);
 	if (body.topic !== undefined && !topic) return Response.json({ error: "Unknown topic" }, { status: 400 });
+	if (kind === "practice" && body.deck === true && body.graphContext === undefined) {
+		try {
+			const open = openCardSession(await getCardHost(), topic?.id);
+			if (open) return Response.json({ id: open.id, title: open.title });
+		} catch (error) { console.error("[chats] could not look for an open card session:", error); }
+	}
 	const chat = createChat(titleFromPrompt(title || "Untitled session"), kind, topic?.id);
 	// PER-SESSION MODELS (owner, 2026-09-28): a session owns its model +
 	// thinking level from birth — stamped verbatim from the STRONG slot,
@@ -68,6 +74,10 @@ export async function POST(req: Request) {
 			formatChainLine(c, Object.fromEntries(byId)),
 		);
 		stores.chatStore.saveMessages(chat.id, [newGraphContextMessage(picks, chainLines, kind)]);
+	}
+	if (kind === "practice" && body.deck === true && picks.length === 0) {
+		try { startCardSession(await getCardHost(), chat.id); }
+		catch (error) { console.error(`[chat ${chat.id}] could not pose the first card:`, error); }
 	}
 	emit("chat-created", { chatId: chat.id });
 	return Response.json({ id: chat.id, title: chat.title });

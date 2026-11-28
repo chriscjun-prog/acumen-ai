@@ -5,14 +5,18 @@
  *   npx tsx scripts/bench-deck.ts [--calls N]
  *
  * Prints each scope's first, median, p95 and max milliseconds, the part spent
- * deriving Idea states, and what reading and appending the record file costs
- * at that size. Exits 1 when any nextCard call takes longer than 50 ms.
+ * deriving Idea states, what reading and appending the record file costs at
+ * that size, and the card deck's whole next(), the plugin's part of Next on
+ * the card screen. Exits 1 when any nextCard call takes longer than 50 ms.
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ideaStates, nextCard, type DeckCard, type DeckInput, type DeckScope } from "../plugins/ib/src/deck.ts";
-import { RECORD_LOG_FILE, addDays, appendRecord, readRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
+import type { BankItem } from "../plugins/ib/src/bank.ts";
+import { cardDeck } from "../plugins/ib/src/cards.ts";
+import { EMPTY_CURRICULUM } from "../plugins/ib/src/curriculum.ts";
+import { ideaStates, nextCard, taughtIdeas, type DeckCard, type DeckInput, type DeckScope } from "../plugins/ib/src/deck.ts";
+import { RECORD_LOG_FILE, addDays, appendRecord, openRecord, readRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
 import { TOPICS, type LevelId } from "../plugins/ib/src/topics.ts";
 
 const BUDGET_MS = 50;
@@ -80,9 +84,20 @@ console.log(`  of which ideaStates: ${stats(time(() => ideaStates(answers)))}`);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bench-deck-"));
 fs.writeFileSync(path.join(dir, RECORD_LOG_FILE), answers.map(answer => `${JSON.stringify({ answer })}\n`).join(""));
 console.log(`record file: ${(fs.statSync(path.join(dir, RECORD_LOG_FILE)).size / 1e6).toFixed(1)} MB`);
-console.log(`readRecord: ${stats(time(() => readRecord(dir), 20))}`);
+console.log(`readRecord, the whole file: ${stats(time(() => readRecord(dir), 20))}`);
 let appended = 0;
 console.log(`appendRecord, one row: ${stats(time(() => appendRecord(dir, { answer: { ...answers[0]!, id: `bench:${appended++}` } }), 20))}`);
+const store = openRecord(dir);
+store.read();
+console.log(`an open record, read again after one appended row: ${stats(time(() => { store.append({ answer: { ...answers[0]!, id: `bench:${appended++}` } }); store.read(); }, 20))}`);
+const items = cards.map(card => ({ id: card.id, topic: card.topic, level: card.level, ideas: card.ideas, kind: "conceptual", numeric: null, question: `Question ${card.id}?`, modelAnswer: "Answer.", rubric: [], commonWrongAnswers: [], review: { notes: "" } }) as unknown as BankItem);
+const propositions = Array.from({ length: IDEAS }, (_, i) => ({ id: `n_${i}`, name: `Idea ${i}`, provenance: [] }));
+const session = { id: "chat_today", topic: topics[0], messages: [] };
+const deck = cardDeck({
+	record: openRecord(dir), now: () => new Date(`${today}T12:00:00`),
+	learning: { getSession: () => session } as never, taught: () => taughtIdeas(propositions, new Map()),
+}, { curriculum: EMPTY_CURRICULUM, bank: { items, rejects: [] } });
+console.log(`the card deck's next(), one Topic (the first call reads the whole record): ${stats(time(() => deck.next({ chatId: "chat_today" }), 50))}`);
 fs.rmSync(dir, { recursive: true, force: true });
 
 console.log(worst > BUDGET_MS ? `FAIL: a nextCard call took ${worst.toFixed(1)} ms, over ${BUDGET_MS} ms` : `PASS: every nextCard call under ${BUDGET_MS} ms`);
