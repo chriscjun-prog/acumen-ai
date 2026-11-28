@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { BankItem } from "./bank.ts";
 import type { Curriculum } from "./curriculum.ts";
 import { labelIdea, type IdeaId } from "./practice-record.ts";
@@ -77,6 +78,12 @@ function best<K>(votes: ReadonlyMap<K, number>): K | undefined {
 }
 const add = <K>(votes: Map<K, number>, key: K, vote: number) => votes.set(key, (votes.get(key) ?? 0) + vote);
 
+/** Its opening words, and a digest of the whole question, so two pastes that open alike are two Ideas. */
+function writtenLabel(question: string): IdeaId {
+	const words = question.trim().toLowerCase().split(/\s+/);
+	return labelIdea(`${words.slice(0, LABEL_WORDS).join(" ")} #${createHash("sha256").update(words.join(" ")).digest("hex").slice(0, 8)}`);
+}
+
 function shareOfWordingIn(question: string, nearest: string, index: ReturnType<typeof bm25>): number {
 	const asked = [...new Set(words(question))], near = new Set(words(nearest));
 	const weight = (word: string) => index.idf(word) || index.idfOfUnseen;
@@ -121,7 +128,7 @@ export function questionMatcher(content: MatcherContent): QuestionMatcher {
 		const share = Math.max(near.length ? shareOfWordingIn(question, items[near[0]!]!.question, questions) : 0, closestIdea ? shareOfWordingIn(question, ideaWording(closestIdea), questions) : 0);
 		if (share < COVERED && top < STRONG) {
 			const fallback = closestIdea && !near.length ? closestIdea.id : undefined;
-			return { topic: best(topicVotes) ?? ideaTopic.get(fallback!)!, level: best(levelVotes) ?? usualLevel(fallback!), ideas: [labelIdea(question.trim().split(/\s+/).slice(0, LABEL_WORDS).join(" "))] };
+			return { topic: best(topicVotes) ?? ideaTopic.get(fallback!)!, level: best(levelVotes) ?? usualLevel(fallback!), ideas: [writtenLabel(question)] };
 		}
 		const ranked = [...ideaVotes].sort((a, b) => b[1] - a[1]);
 		const kept = ranked.filter(([, vote]) => vote >= ranked[0]![1] * KEEP).slice(0, MAX_IDEAS).map(([idea]) => idea);

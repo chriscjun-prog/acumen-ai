@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SubtopicId } from "../plugins/ib/src/curriculum.ts";
 import { questionMatcher, type MatcherContent } from "../plugins/ib/src/matcher.ts";
-import { labelIdea, type IdeaId } from "../plugins/ib/src/practice-record.ts";
+import type { IdeaId } from "../plugins/ib/src/practice-record.ts";
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 
 const idea = (id: string, subtopic: string, name: string, statement: string) => ({ id: id as IdeaId, subtopic: subtopic as SubtopicId, name, statement, prereqs: [] });
@@ -51,7 +51,8 @@ describe("matching a pasted question", () => {
 	it("falls back to a written label, with the near questions' Topic and Level, when the nearest one shares too little of its wording", () => {
 		const question = "What is your favorite memory of growing up near the ocean, and what did it teach you about growth?";
 		const placed = match(question);
-		assert.deepEqual(placed?.ideas, [labelIdea("What is your favorite memory of growing up near the ocean, and")]);
+		assert.equal(placed?.ideas.length, 1);
+		assert.match(placed.ideas[0], /^label:what is your favorite memory of growing up near the ocean, and #[0-9a-f]{8}$/, "its opening words and a digest of the whole question");
 		assert.equal(placed.topic, "dcf");
 		assert.equal(placed.level, "medium");
 	});
