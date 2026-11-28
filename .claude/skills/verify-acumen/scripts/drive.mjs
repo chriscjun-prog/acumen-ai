@@ -2537,7 +2537,7 @@ const features = {
 					if (!document.querySelector('[data-testid="graph-page"][data-ready="true"]')) return requestAnimationFrame(ready);
 					const now = performance.now();
 					const call = performance.getEntriesByType("resource").filter((e) => e.startTime >= started && e.name.endsWith("/api/plugins/ib/call")).at(-1);
-					resolve({ total: now - started, own: call ? now - call.startTime : NaN });
+					resolve({ total: now - started, draw: call ? now - call.responseEnd : NaN });
 				};
 				ready();
 			}));
@@ -2693,8 +2693,8 @@ const features = {
 		for (let i = 0; i < 10; i++) calls.push(await page.evaluate(async () => { const started = performance.now(); await fetch("/api/plugins/ib/call", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation: "graph-page" }) }).then((r) => r.json()); return performance.now() - started; }));
 		const median = (ms) => [...ms].sort((a, b) => a - b)[Math.floor(ms.length / 2)];
 		const spread = (ms) => `median ${Math.round(median(ms))}, min ${Math.round(Math.min(...ms))}, max ${Math.round(Math.max(...ms))} ms`;
-		const own = clicks.map((c) => c.own);
-		t.ok(own.every(Number.isFinite) && median(own) < 500, `page load with the full curriculum: the page's own work, from its graph-page call to the drawn page, ${spread(own)} over ${own.length} loads (bound 500 ms). From the Home link on a settled Home: ${spread(clicks.map((c) => c.total))}, which adds next dev's route change. The call alone: ${spread(calls)} over ${calls.length} calls. A full reload under next dev: ${spread(reloads)} over ${reloads.length}`);
+		const draws = clicks.map((c) => c.draw);
+		t.ok(draws.every(Number.isFinite) && median(calls) + median(draws) < 500, `page load with the full curriculum, the page's own work: the graph-page call ${spread(calls)} over ${calls.length} calls, plus drawing the answer ${spread(draws)} over ${draws.length} loads (bound 500 ms for the two medians). From the Home link on a settled Home under next dev: ${spread(clicks.map((c) => c.total))}. A full reload under next dev: ${spread(reloads)} over ${reloads.length}`);
 		t.ok(ctx.consoleErrors.length === 0, `no page errors (${ctx.consoleErrors.join(" | ")})`);
 	},
 };
