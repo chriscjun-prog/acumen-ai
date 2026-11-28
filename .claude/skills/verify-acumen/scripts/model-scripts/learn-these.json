@@ -42,12 +42,12 @@
 		},
 		{
 			"content": [
-				{ "type": "text", "text": "Scripted Practitioner: a Free for all interview, mixed across Topics." }
+				{ "type": "text", "text": "Scripted Practitioner: a Mixed review interview, mixed across Topics." }
 			]
 		},
 		{
 			"content": [
-				{ "type": "text", "text": "Scripted wrap-up: here is your Free for all Recap." },
+				{ "type": "text", "text": "Scripted wrap-up: here is your Mixed review Recap." },
 				{
 					"type": "toolCall",
 					"name": "write_recap",

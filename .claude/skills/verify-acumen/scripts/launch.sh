@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start ONE isolated Acumen (learnharness) dev server in browser-only mode.
-#   scripts/launch.sh [--port 3010] [--seed golden|none|curriculum|bank|deck|content|cards] [--hosted] [--script FILE]
+#   scripts/launch.sh [--port 3010] [--seed golden|none|curriculum|bank|deck|content|cards|ways-in] [--hosted] [--script FILE]
 # --hosted: start with LH_HOSTED=1 (Acumen hosted mode); drive it with the `hosted` feature.
 # --script FILE: start with LH_SCRIPTED_MODEL (every model call answers from FILE, no key);
 #   drive it with the `practice-scripted` feature. The server refuses it beside --hosted.
@@ -16,6 +16,8 @@
 #   so server start loads its Curriculum Graph into the golden graph and the IB plugin loads its bank.
 # --seed cards: golden plus a synthetic curriculum and a bank of three Accounting cards
 #   (LH_CONTENT_DIR), and no Practice Record (scripts/seed-cards.mjs).
+# --seed ways-in: golden plus a synthetic curriculum and bank in Accounting, DCF and LBO
+#   (LH_CONTENT_DIR), and a Practice Record with two Ideas due back (scripts/seed-ways-in.mjs).
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 SEED=golden
@@ -33,7 +35,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 parse_port "${ARGS[@]+"${ARGS[@]}"}"
-case "$SEED" in golden | none | curriculum | bank | deck | content | cards) ;; *) echo "error: --seed golden|none|curriculum|bank|deck|content|cards" >&2; exit 2 ;; esac
+case "$SEED" in golden | none | curriculum | bank | deck | content | cards | ways-in) ;; *) echo "error: --seed golden|none|curriculum|bank|deck|content|cards|ways-in" >&2; exit 2 ;; esac
 if [ "$SEED" = content ] && [ ! -f "${LH_CONTENT_DIR:-}/curriculum/curriculum.json" ]; then
 	echo "error: --seed content needs LH_CONTENT_DIR set to a content checkout with curriculum/curriculum.json" >&2; exit 2
 fi
@@ -71,6 +73,7 @@ rm -rf "$RUN"; mkdir -p "$RUN/data" "$SKILL/.run/evidence"
 if [ "$SEED" = bank ]; then node "$SKILL/scripts/seed-bank.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
 if [ "$SEED" = deck ]; then node "$SKILL/scripts/seed-deck.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
 if [ "$SEED" = cards ]; then node "$SKILL/scripts/seed-cards.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
+if [ "$SEED" = ways-in ]; then node "$SKILL/scripts/seed-ways-in.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
 [ "$SEED" = content ] && echo "$LH_CONTENT_DIR" >"$RUN/content-dir"
 echo '{}' >"$RUN/auth.json"
 [ -n "$HOSTED" ] && touch "$RUN/hosted"

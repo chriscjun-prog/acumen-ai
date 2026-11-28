@@ -8,7 +8,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { TopicCards } from "../components/home.tsx";
 import { TOPICS } from "../src/core/topics.ts";
 
-const page = (busy = false) => parseHTML(`<body>${renderToStaticMarkup(<TopicCards busy={busy} onPractice={() => {}} />)}</body>`).document;
+const page = (busy = false, questionError: string | null = null) =>
+	parseHTML(`<body>${renderToStaticMarkup(<TopicCards busy={busy} onPractice={() => {}} onQuestion={() => {}} questionError={questionError} />)}</body>`).document;
 
 it("shows one card per Topic in content/topics.json order, each with Learn and Practice", () => {
 	const doc = page();
@@ -26,15 +27,23 @@ it("shows one card per Topic in content/topics.json order, each with Learn and P
 	}
 });
 
-it("Free for all offers Practice only", () => {
-	const entry = page().querySelector('[data-testid="free-for-all"]');
-	assert.ok(entry?.textContent?.includes("Free for all"));
-	assert.ok(entry?.querySelector('[data-testid="free-for-all-practice"]'));
+it("Mixed review offers Practice only", () => {
+	const entry = page().querySelector('[data-testid="mixed-review"]');
+	assert.ok(entry?.textContent?.startsWith("Mixed review"));
+	assert.equal(entry?.querySelector('[data-testid="mixed-review-practice"]')?.getAttribute("aria-label"), "Practice Mixed review");
 	assert.equal(entry?.querySelectorAll("a, button").length, 1);
+});
+
+it("Paste your own question has a box and Practice, which waits for a question, and shows why a paste was refused", () => {
+	const entry = page().querySelector('[data-testid="paste-question"]');
+	assert.equal(entry?.querySelector("textarea")?.getAttribute("aria-label"), "Paste your own question");
+	assert.ok(entry?.querySelector('[data-testid="paste-question-practice"]')?.hasAttribute("disabled"), "nothing to practice yet");
+	assert.equal(entry?.querySelector('[role="alert"]'), null);
+	assert.equal(page(false, "Can't file this.").querySelector('[data-testid="paste-question-error"]')?.textContent, "Can't file this.");
 });
 
 it("a start in progress disables every Practice button", () => {
 	const buttons = [...page(true).querySelectorAll("button")];
-	assert.equal(buttons.length, 10);
+	assert.equal(buttons.length, 11);
 	assert.ok(buttons.every((b) => b.hasAttribute("disabled")));
 });

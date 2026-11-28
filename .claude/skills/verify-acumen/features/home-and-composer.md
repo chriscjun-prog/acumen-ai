@@ -1,6 +1,6 @@
 # Home and setup gate
 
-Home is the knowledge graph with the Topic cards docked at the bottom: one card per Topic with Learn and Practice, then Free for all. There is no free-form goal box on Home. With no provider key, Practice refuses to start a session and opens a model setup gate instead.
+Home is the knowledge graph with the Topic cards docked at the bottom: one card per Topic with Learn and Practice, then Mixed review. There is no free-form goal box on Home. With no provider key, Practice refuses to start a session and opens a model setup gate instead.
 
 ## Sub-features
 
@@ -16,7 +16,7 @@ Home is the knowledge graph with the Topic cards docked at the bottom: one card 
 
 Preconditions: healthy instance (golden or empty seed), no key.
 
-- **Load.** `node .claude/skills/verify-acumen/scripts/drive.mjs home --port 3010`. Testids `new-session`, `session-search`, `settings-entry`, `topic-cards`, `topic-learn-accounting`, `topic-practice-accounting`, `free-for-all-practice`, `setup-cta-keys` are present (`1-home.png`).
+- **Load.** `node .claude/skills/verify-acumen/scripts/drive.mjs home --port 3010`. Testids `new-session`, `session-search`, `settings-entry`, `topic-cards`, `topic-learn-accounting`, `topic-practice-accounting`, `mixed-review-practice`, `setup-cta-keys` are present (`1-home.png`).
 - **Practice.** Click `topic-practice-accounting`. Text "Set up your models" appears (`2-submit-without-key.png`).
 - **Side effect.** `GET /api/chats` count is unchanged and the URL is still `/`.
 

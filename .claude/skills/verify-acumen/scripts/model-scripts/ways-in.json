@@ -1,0 +1,37 @@
+{
+	"steps": [
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "grade_card",
+					"arguments": {
+						"verdict": "wrong",
+						"line": "Scripted line: the growth rate is missing from the denominator.",
+						"missClass": "execution",
+						"hints": [
+							"Scripted hint 1: look again at what the cash flow is divided by.",
+							"Scripted hint 2: start from next year's free cash flow.",
+							"Scripted hint 3: with a cash flow of 105, a 10% rate and 5% growth, the value is 105 / 0.05 = 2,100."
+						]
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "grade_card",
+					"arguments": {
+						"verdict": "wrong",
+						"line": "Scripted line: still dividing by the rate alone.",
+						"missClass": "structural",
+						"misconception": "Scripted misconception: treating a growing perpetuity as a flat one.",
+						"answer": "Scripted worked answer: terminal value is next year's free cash flow divided by the discount rate less the growth rate."
+					}
+				}
+			]
+		}
+	]
+}

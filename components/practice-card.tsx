@@ -155,7 +155,7 @@ export function PracticeCardScreen({ card, busy, ended, available, dictation, se
 					<p data-testid="card-flip-line" className={PLAIN}>{card.phase.flip.line}</p>
 					<div data-testid="card-model-answer">
 						<div className={LABEL}>Model answer</div>
-						<p className={PLAIN}>{card.snapshot.input.modelSolution}</p>
+						<p className={PLAIN}>{card.phase.flip.answer ?? card.snapshot.input.modelSolution}</p>
 					</div>
 					{card.phase.flip.misconception && (
 						<div data-testid="card-misconception">
