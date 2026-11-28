@@ -5,6 +5,7 @@ import { learnTheseDraft, type LearnThese } from "./learn-these.ts";
 import { SWITCH_TOOL, readSwitchOffer } from "./switch-offer.ts";
 
 const WRITE_RECAP = "write_recap";
+const CHECK_NUMERIC = "check_numeric";
 
 const SECTIONS: ReadonlyArray<{ id: string; title: string; holds: (entry: RecapEntry) => boolean }> = [
 	{ id: "solid", title: "Solid", holds: e => e.outcome === "solid" },
@@ -74,6 +75,15 @@ export function renderRecap(ctx: RecapHost, container: HTMLElement, tool: Plugin
 	if (!recap.entries.length) element(card, "p", "ib-recap-note", "Nothing was practiced in this session.");
 }
 
+export function renderCheck(container: HTMLElement, tool: PluginToolRenderProps): void {
+	const card = element(container, "details", "ib-check");
+	card.dataset.testid = "numeric-check";
+	card.dataset.tool = CHECK_NUMERIC;
+	element(card, "summary", "ib-check-summary", CHECK_NUMERIC);
+	const results = ((tool.result?.details ?? tool.output) as { results?: unknown } | undefined)?.results;
+	element(card, "pre", "ib-check-body", Array.isArray(results) ? JSON.stringify({ results }, null, 2) : "Checking…");
+}
+
 function renderSwitch(ctx: PluginFrontendContext, stayed: Set<string>, container: HTMLElement, tool: PluginToolRenderProps): void {
 	const offer = tool.state === "output-available" ? readSwitchOffer(tool.output) : undefined;
 	if (!offer) return;
@@ -124,6 +134,13 @@ export const activate: PluginFrontendModule["activate"] = ctx => {
 		toolName: WRITE_RECAP,
 		mount(container, tool) {
 			renderRecap(ctx, container, tool);
+			return () => container.replaceChildren();
+		},
+	});
+	ctx.registerToolRenderer({
+		toolName: CHECK_NUMERIC,
+		mount(container, tool) {
+			renderCheck(container, tool);
 			return () => container.replaceChildren();
 		},
 	});
