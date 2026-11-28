@@ -1658,10 +1658,10 @@ const features = {
 		t.ok(seeded, "instance was launched with --seed cards --script practice-cards.json");
 		if (!seeded) return;
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
-		const [wrong, partly, right] = [0, 1, 2].map((i) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === "grade_card")?.arguments);
-		const typedReply = steps[3]?.content.find((b) => b.type === "text")?.text;
-		t.ok(steps.length === 4 && wrong?.hints?.length === 3 && partly?.misconception && right?.verdict === "right" && typedReply, "script has the practice-cards shape");
-		if (!(wrong && partly && right && typedReply)) return;
+		const [claim, wrong, partly, right] = [0, 1, 2, 3].map((i) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === "grade_card")?.arguments);
+		const typedReply = steps[4]?.content.find((b) => b.type === "text")?.text;
+		t.ok(steps.length === 5 && claim?.verdict === "right" && claim.numeric?.[0]?.quote && wrong?.hints?.length === 3 && partly?.misconception && right?.verdict === "right" && typedReply, "script has the practice-cards shape");
+		if (!(claim && wrong && partly && right && typedReply)) return;
 		const [first, second, third] = PRACTICE_CARDS;
 		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
 		const rows = () => {
@@ -1755,6 +1755,9 @@ const features = {
 		await settled(chatId);
 		c = await card();
 		t.ok(c.line === wrong.line && c.hints.length === 1 && c.hints[0].includes(wrong.hints[0]), `a wrong answer flips to the line and the first hint (${c.line} | ${c.hints.join(" | ")})`);
+		const refusedClaim = chatOf(chatId).messages.find((m) => m.role === "toolResult" && m.toolName === "grade_card" && m.isError)?.content?.[0]?.text ?? "";
+		t.ok(refusedClaim.includes(`Change in net income ($): wrong. "${claim.numeric[0].quote}" reads as -10`) && !(await page.$('[data-testid="card-flip-right"]')),
+			`code refuses the tutor's "right" on a wrong number, and the card shows the retry instead (${refusedClaim.split("\n")[1] ?? "no refusal"})`);
 		await t.shot("2-flip-retry");
 		t.ok(JSON.stringify(rows().map(brief)) === JSON.stringify(["acc-9101 missed hints 1 execution"]), `the first flip already wrote its row (${rows().map(brief).join("; ")})`);
 		await page.click('[data-testid="card-another-hint"]');
@@ -1785,7 +1788,7 @@ const features = {
 		const stale = await page.evaluate(async ({ id, problemId }) => (await fetch(`/api/chats/${id}/card`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ move: "skip", problemId }) })).status, { id: chatId, problemId: missedCard });
 		t.ok(stale === 409 && rows().length === 1, `a Skip sent for the card already left (a second tab, a retry) is refused and writes nothing (${stale})`);
 		t.ok(nextMs <= 300, `Next to the next card on screen: ${nextMs} ms (bound 300 ms)`);
-		t.ok(modelCalls(chatId) === 2, `Next made no model call (${modelCalls(chatId)} model calls, both grades)`);
+		t.ok(modelCalls(chatId) === 3, `Next made no model call (${modelCalls(chatId)} model calls: the refused claim and both grades)`);
 		await t.shot("4-next-card");
 
 		await page.evaluate(() => document.activeElement?.blur());
@@ -1850,7 +1853,7 @@ const features = {
 		const endedAt = (await api(base, `/api/chats/${chatId}`)).endedAt;
 		t.ok(endedAt && !(await page.$('[data-testid="done-for-now"]')) && !(await page.$('[data-testid="card-skip"]')), `Done for now ends the session in code (${endedAt})`);
 		const again = await page.evaluate(async (id) => (await (await fetch(`/api/chats/${id}/end`, { method: "POST" })).json()).endedAt, chatId);
-		t.ok(again === endedAt && rows().length === 3 && modelCalls(chatId) === 3, `a second Done for now changes nothing (${again}), and the session made exactly the script's three grading calls`);
+		t.ok(again === endedAt && rows().length === 3 && modelCalls(chatId) === 4, `a second Done for now changes nothing (${again}), and the session made exactly the script's four grading calls`);
 
 		const typed = "Why does goodwill never get amortized under US GAAP?";
 		await page.goto(`${base}/chat/new?mode=practice&topic=accounting`, { waitUntil: "networkidle2" });

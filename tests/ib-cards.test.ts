@@ -37,7 +37,7 @@ const definition = preparePluginProblemType(cardProblemType);
 function session(messages: LhMessage[], topic: string | undefined = "accounting"): ChatRecord {
 	return { id: "chat_cards", title: "Accounting", createdAt: "", updatedAt: "", kind: "practice", topic, messages } as unknown as ChatRecord;
 }
-function fixture(items: BankItem[] = bank.items) {
+function fixture(items: readonly BankItem[] = bank.items) {
 	const record = openRecord(scratch());
 	let chat = session([]);
 	const host: CardDeckHost = {
@@ -187,7 +187,7 @@ describe("grading a card", () => {
 	});
 
 	it("leaves a card whose numbers follow the guide to the tutor's verdict", async () => {
-		const f = fixture([{ ...item("acc-0009", ["n_tax"]), numeric: [{ label: "Change (per guide)", value: -7.5, unit: "$", tolerance: 0.01 }] }]);
+		const f = fixture([{ ...item("acc-0009", ["n_tax"]), numeric: [{ label: "Change (per guide)", value: -7.5, unit: "$", tolerance: 0.01 }] } as BankItem]);
 		const { snapshot } = f.pose();
 		f.answer(snapshot.problemId, "-10");
 		const [result] = await f.turn({ verdict: "right", line: "Right against the rubric." });

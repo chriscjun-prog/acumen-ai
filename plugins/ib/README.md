@@ -60,12 +60,22 @@ verdict, the line, the three hints on a first miss, the misconception, the miss 
 and the Ideas the miss was on. Code turns the verdict and the try into the flip
 (`FLIPS`), writes the answer's row to the Practice Record, and returns the flip for
 the card screen. One row per served card: a first miss is written as missed at once,
-and the retry's grade replaces it. **Skip** writes a skipped row, unless the card
+and the retry's grade replaces it, keeping the Ideas either try missed. **Skip** writes a skipped row, unless the card
 already has one. Those are a card session's only writers: it gets neither
 `write_recap` nor the Recap rules, and a Practice session without cards never gets the
-card rules (`when` on each instruction block). P1b's quote checker (`src/numeric.ts`) is not wired to cards yet:
-`codeVerdict` returns null, so the model's verdict stands on numeric cards too. With
-`bank_questions` gone, `check_numeric` went with it.
+card rules (`when` on each instruction block).
+
+On a numeric card, `grade_card` also takes `numeric`: for each value the learner
+answered, its label, a quote of their final answer and a sign against the label, as
+P1b's `check_numeric` took them (`src/numeric.ts`). Code checks each quote against the
+answer and grades it once per answer. A right verdict stands only when code grades
+every value right; otherwise the call is refused with code's grades. Cards whose key
+follows the guide, and val-0265, are left to the tutor's verdict. `check_numeric` went
+with `bank_questions`.
+
+A retry's answer is bound to the side of the card it was written on: the host refuses
+an answer with no hints opened once the retry shows its first hint, and one with hints
+before it, so a stale tab cannot spend the retry.
 
 The Practice Record is `practice-record.jsonl` in the plugin's data folder, one entry
 per line (ADR 0004). The plugin keeps one open store (`openRecord`): after the first

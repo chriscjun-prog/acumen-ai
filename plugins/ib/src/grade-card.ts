@@ -1,7 +1,9 @@
 import type { ChatRecord, PluginLearningData, PluginToolContext, PracticeCardFlip, PracticeCardSubmission } from "learnharness-plugin-api";
 import * as z from "zod";
 import "./zod-messages.ts";
+import type { NumericAnswer } from "./bank.ts";
 import { CARD_TYPE, rowId, type CardPayload } from "./cards.ts";
+import { gradeQuotes, gradedInCode, normalize, type Grade as NumberGrade, type QuoteEntry, type Unclear } from "./numeric.ts";
 import { MISS_CLASSES, localIsoDate, type AnswerRow, type IdeaId, type MissClass, type RecordStore } from "./practice-record.ts";
 
 export const GRADE_CARD = "grade_card";
@@ -14,10 +16,6 @@ export const FLIPS: Readonly<Record<Attempt, Readonly<Record<Verdict, FlipState>
 	1: { right: "right", partly: "retry", wrong: "retry" },
 	2: { right: "right", partly: "wrong-again", wrong: "wrong-again" },
 };
-
-export function codeVerdict(_payload: CardPayload, _answer: string): Verdict | null {
-	return null;
-}
 
 export const CARD_INSTRUCTIONS = `## Cards
 
@@ -33,6 +31,7 @@ In a card session these rules replace the doctrine's where they differ:
 - **The line.** One line. On a right answer, why it is right: the move that made it work. Otherwise, what is missing or where it first broke, never the correction.
 - **Hints.** With a first answer that is not right, write three hints, each more specific than the last: 1. a nudge (the doctrine's R0 to R2), 2. the first step (R3 and R4), 3. a worked example of the same idea with different numbers (R5, on another problem, so the card's own answer is still the learner's to produce). The learner sees your line and the first hint, opens the others one at a time, and gets one more try on the same card. That one retry is the only time a card is asked again on its own surface.
 - **The reveal.** After a second answer that is not right, the card shows the bank's model answer, saved when the card was posed. You never write the answer out yourself.
+- **Numbers.** When the card's payload lists numeric answers, pass \`numeric\` with an entry for each value the learner gave a final answer for: its label, a quote and a sign. The quote is their final answer copied word for word from their answer: the shortest phrase with the number, its unit and scale, and any direction word, such as "falls by $7.50" or "cash (2.5)". The sign is the way their number goes against the value's label, as the bank signs it. A fall, loss, outflow, hit, dilution or accounting bracket is negative, so "falls by $7.50", "cash (2.5)" and "6.7% dilutive" are all negative, even for a value labelled Dilution. When the label names a loss, cost or other quantity that the payload lists as positive, such as Impairment loss = 250 or Annual cash burn = 5, a number they give as that quantity is positive. A number they give as the opposite of what such a label names is negative: overvalued for an undervaluation, generates for a burn, a discount for a premium, a cushion for a shortfall. A minus or plus they typed counts only for what it means against the label: "NI -7.5" is negative, "+$5M" of cash flow is negative against Annual cash burn = 5, and "Impairment loss: -250" is positive. Take the direction from their words, never from the answer you expect. Leave out a value they rejected, hedged, bounded, asked about, or gave without a direction it needs. Code checks that the quote is theirs, reads its number, unit and scale, and grades it with your sign, once per answer. The card is right only when code grades every value right: a right verdict otherwise is refused with code's grades, and you grade the answer partly or wrong instead. Never re-grade a number yourself.
 - **Misses.** With every answer that is not right, give the miss class (cue, discrimination, execution, careless or structural) and which of the card's Ideas the miss was on; leave them out when it was on all of them. A structural miss, or an answer that is one of the common wrong answers, also gets the misconception: one line naming the wrong belief. The card shows it after the second wrong answer.
 - **Progression.** A card ends when it is right or after its second answer. There are no closing retests: a missed Idea comes back on later days, and that is its retest.`;
 
@@ -45,6 +44,7 @@ const grade = z.strictObject({
 	misconception: line.optional(),
 	missClass: z.enum(MISS_CLASSES).optional(),
 	missedIdeas: z.array(z.string().min(1)).optional(),
+	numeric: z.array(z.strictObject({ label: z.string().min(1), quote: z.string(), sign: z.enum(["positive", "negative"]) })).optional(),
 });
 type Grade = z.infer<typeof grade>;
 
@@ -62,6 +62,20 @@ export const gradeParameters = {
 		misconception: { type: "string", maxLength: MAX_LINE, description: "The wrong belief, in one line, when the miss is structural or the answer is a common wrong answer." },
 		missClass: { type: "string", enum: [...MISS_CLASSES], description: "Required when the answer is not right." },
 		missedIdeas: { type: "array", items: { type: "string" }, description: "The card's Idea IDs the miss was on. Leave out when it was on all of them." },
+		numeric: {
+			type: "array",
+			description: "Only on a card whose payload lists numeric answers: one entry per value the learner gave a final answer for. Leave out a value they did not answer.",
+			items: {
+				type: "object",
+				additionalProperties: false,
+				required: ["label", "quote", "sign"],
+				properties: {
+					label: { type: "string", description: "The value's label, as the payload lists it." },
+					quote: { type: "string", description: "The learner's final answer for this value, copied word for word from their answer: the shortest phrase with the number, its unit and scale, and any sign or direction word." },
+					sign: { type: "string", enum: ["positive", "negative"], description: "The way the learner's number goes against the label, as the bank signs it. Negative for a fall, loss, outflow, hit, dilution or accounting bracket, and positive otherwise. A quantity the label names and the payload lists as positive, such as Impairment loss = 250 or Annual cash burn = 5, is positive, and its opposite (a gain, generates, a discount, overvalued) is negative. A typed minus or plus counts only for what it means against the label." },
+				},
+			},
+		},
 	},
 } as const;
 
@@ -102,7 +116,7 @@ function readGrade(raw: unknown, attempt: Attempt, payload: CardPayload): Grade 
 	if (!parsed.success) return { problems: parsed.error.issues.map(issue => `${issue.path.join(".") || "input"}: ${issue.message}`) };
 	const g = parsed.data, problems: string[] = [];
 	if (g.verdict === "right") {
-		if (g.missClass || g.missedIdeas?.length || g.hints || g.misconception) problems.push("a right answer takes only the verdict and the line");
+		if (g.missClass || g.missedIdeas?.length || g.hints || g.misconception) problems.push("a right answer takes only the verdict, the line and its numbers");
 	} else {
 		if (!g.missClass) problems.push(`missClass: give the miss class (${MISS_CLASSES.join(", ")})`);
 		if (attempt === 1 && !g.hints) problems.push("hints: a first answer that is not right needs three hints: a nudge, the first step, a worked example with different numbers");
@@ -115,12 +129,56 @@ function readGrade(raw: unknown, attempt: Attempt, payload: CardPayload): Grade 
 	return problems.length ? { problems } : g;
 }
 
+interface Checked { readonly answer: NumericAnswer; readonly quote: string | null; readonly grade: NumberGrade }
+
+const UNCLEAR: Readonly<Record<Unclear, (quote: string) => string>> = {
+	"no quote": () => "You gave no quote, so code did not grade it. If they stated a final answer for it, quote it.",
+	"not in message": quote => `${quote} is not in their answer word for word.`,
+	cut: quote => `${quote} starts or ends inside a word or number they wrote.`,
+	"no number": quote => `${quote} holds no number.`,
+	"several numbers": quote => `${quote} holds more than one number.`,
+};
+
+function checkedLine({ answer, quote, grade }: Checked): string {
+	const quoted = JSON.stringify(quote ?? "");
+	if (grade.status === "unclear") return `${answer.label}: unclear. ${UNCLEAR[grade.why](quoted)}`;
+	if ("why" in grade) return `${answer.label}: wrong. ${quoted} is in a unit that cannot mean this value, which is in ${answer.unit === "none" ? "plain units" : answer.unit}`;
+	return `${answer.label}: ${grade.status}. ${quoted} reads as ${grade.given}`;
+}
+
+/** Code's grade of each numeric value in this answer, keeping the first grade a value got; null when code does not grade the card's numbers. */
+function checkNumbers(card: ActiveCard, answer: string, quotes: Grade["numeric"], graded: Map<string, Checked>): Checked[] | Problems | null {
+	const answers = card.payload.numeric;
+	if (!gradedInCode(card.payload.card, answers)) return null;
+	const labels = answers.map(a => normalize(a.label));
+	const entries: (QuoteEntry | null)[] = answers.map(() => null);
+	for (const { label, quote, sign } of quotes ?? []) {
+		const i = labels.indexOf(normalize(label));
+		if (i === -1) return { problems: [`numeric: ${JSON.stringify(label)} is not a value of this card; its labels are ${answers.map(a => JSON.stringify(a.label)).join(", ")}`] };
+		if (entries[i]) return { problems: [`numeric: ${JSON.stringify(answers[i]!.label)} has more than one quote; pass one final answer per value`] };
+		entries[i] = { quote, negative: sign === "negative" };
+	}
+	const fresh = gradeQuotes(answers, entries, answer);
+	return answers.map((a, i) => {
+		const kept = graded.get(a.label);
+		if (kept) return kept;
+		const checked: Checked = { answer: a, quote: entries[i]?.quote ?? null, grade: fresh[i]! };
+		if (entries[i]) graded.set(a.label, checked);
+		return checked;
+	});
+}
+
+const missedOnBoth = (first: readonly IdeaId[], second: readonly IdeaId[]): IdeaId[] => first.length && second.length ? [...new Set([...first, ...second])] : [];
+
 function answerRow(state: FlipState, g: Grade, card: ActiveCard, session: string, day: AnswerRow["day"]): AnswerRow {
 	const fields = { id: rowId(session, card.problemId), session, card: card.payload.card, ideas: card.payload.ideas.map(idea => idea.id), topic: card.payload.topic, day };
 	const hints = Math.min(3, Math.max(1, card.answer?.hints ?? 1)) as 1 | 2 | 3;
 	const miss = { missClass: (g.missClass ?? null) as MissClass | null, missedIdeas: (g.missedIdeas ?? []) as IdeaId[] };
 	if (state === "retry") return { ...fields, ...miss, result: "missed", hints: 1 };
-	if (state === "wrong-again") return { ...fields, ...miss, result: "missed", hints };
+	if (state === "wrong-again") {
+		const first = card.grades[0]?.row;
+		return { ...fields, ...miss, missedIdeas: first && "missedIdeas" in first ? missedOnBoth(first.missedIdeas, miss.missedIdeas) : miss.missedIdeas, result: "missed", hints };
+	}
 	if (!card.grades.length) return { ...fields, result: "right", hints: 0 };
 	const first = card.grades[0]!.row;
 	return { ...fields, result: "hinted", hints, missClass: "missClass" in first ? first.missClass : null, missedIdeas: "missedIdeas" in first ? first.missedIdeas : [] };
@@ -144,6 +202,7 @@ const refuse = (problems: string[]): Result => ({ content: [{ type: "text", text
 
 export function gradeCardTool(host: GradeHost, context: PluginToolContext) {
 	const thisTurn: Graded[] = [];
+	const numbersByTry = new Map<string, Map<string, Checked>>();
 	return {
 		name: GRADE_CARD,
 		label: "Grade",
@@ -160,7 +219,14 @@ export function gradeCardTool(host: GradeHost, context: PluginToolContext) {
 			const attempt: Attempt = card.grades.length ? 2 : 1;
 			const g = readGrade(raw, attempt, card.payload);
 			if ("problems" in g) return refuse(g.problems);
-			const state = FLIPS[attempt][codeVerdict(card.payload, card.answer.answer) ?? g.verdict];
+			const tryKey = `${card.problemId}:${attempt}`;
+			if (!numbersByTry.has(tryKey)) numbersByTry.set(tryKey, new Map());
+			const numbers = checkNumbers(card, card.answer.answer, g.numeric, numbersByTry.get(tryKey)!);
+			if (numbers && "problems" in numbers) return refuse(numbers.problems);
+			if (numbers && g.verdict === "right" && numbers.some(n => n.grade.status !== "right")) {
+				return refuse([...numbers.map(checkedLine), "a numeric card is right only when code grades every value right: grade this answer partly or wrong, with its hints and miss class"]);
+			}
+			const state = FLIPS[attempt][g.verdict];
 			const row = answerRow(state, g, card, context.chatId, localIsoDate(host.now?.() ?? new Date()));
 			host.record.append({ answer: row });
 			const flip: PracticeCardFlip = state === "right" ? { state, line: g.line }
