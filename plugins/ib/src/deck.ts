@@ -314,7 +314,6 @@ export function subtopicLabels(curriculum: DeckCurriculum, answers: readonly Ans
 	return labels;
 }
 
-/** A Subtopic to revisit, with its Ideas the session left coming back: what its Learn this attaches. */
 export interface Revisit {
 	readonly subtopic: SubtopicId;
 	readonly ideas: readonly [IdeaId, ...IdeaId[]];

@@ -56,14 +56,12 @@ export async function open({ port = 3010, width = 1400, height = 900 } = {}) {
 }
 
 const api = async (base, p) => (await fetch(base + p)).json();
-/** The round summary on screen: its Subtopic labels under Improved and To revisit, and how many Learn this buttons. */
 const roundSummaryOn = (page) => page.evaluate(() => {
 	const el = document.querySelector('[data-testid="round-summary"]');
 	const labels = (list) => [...(el?.querySelectorAll(`[data-testid="${list}"] [data-testid="round-summary-label"]`) ?? [])].map((label) => label.innerText.trim());
 	return el && { improved: labels("round-summary-improved"), revisit: labels("round-summary-revisit"), learn: el.querySelectorAll('[data-testid="round-summary-learn"]').length };
 });
 const [SYNTHETIC_TAXES, SYNTHETIC_CASH, SYNTHETIC_DEFERRED] = CARD_SUBTOPICS.map((subtopic) => `Accounting · ${subtopic.label}`);
-/** The cards seed after the tax-shield card is missed and the inventory card is right. */
 const SUMMARY_AFTER_ONE_OF_EACH = { improved: [SYNTHETIC_CASH], revisit: [SYNTHETIC_TAXES], learn: 1 };
 const chatsOf = async (base) => (await api(base, "/api/chats")).chats;
 

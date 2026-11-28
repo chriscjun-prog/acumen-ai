@@ -20,7 +20,6 @@ export interface PracticeCardScreenProps {
 	sendError?: string;
 	send(input: ChatInput, onAccepted?: () => void): Promise<boolean>;
 	move(move: "next" | "skip", problemId: string): Promise<string | null>;
-	/** Done for now shows it in place of the card. In an open session, it shows above the card until the card moves on. */
 	summary?: PracticeRoundSummary | null;
 }
 

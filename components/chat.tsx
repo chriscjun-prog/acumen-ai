@@ -281,7 +281,6 @@ export function Chat({
 	title: string;
 	initialMessages: LhMessage[];
 	initialPluginProblemAvailability?: PluginProblemAvailability;
-	/** A card session's last round summary. */
 	initialRoundSummary?: PracticeRoundSummary | null;
 	/** Memory-only settlement notice supplied on reopening. */
 	initialError?: string;

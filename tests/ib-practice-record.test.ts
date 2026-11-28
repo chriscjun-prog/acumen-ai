@@ -27,7 +27,7 @@ const summary = (session: string, improved: string[]): RoundSummary =>
 
 describe("the Practice Record file", () => {
 	it("is empty when nothing was ever written", () => {
-		assert.deepEqual(readRecord(scratch()), { answers: [], cards: [], summaries: [] });
+		assert.deepEqual(readRecord(scratch()), { answers: [], cards: [], currentSummaries: [] });
 	});
 
 	it("keeps each row, and a rewritten row keeps its place with the new result", () => {
@@ -47,7 +47,7 @@ describe("the Practice Record file", () => {
 		appendRecord(dir, { summary: summary("chat_a", ["st_other"]) });
 		const record = readRecord(dir);
 		assert.deepEqual(record.cards.map(c => c.question), ["What is EBITDA?"]);
-		assert.deepEqual(record.summaries.map(s => [s.session, s.improved]), [["chat_a", ["st_other"]], ["chat_b", ["st_b"]]], "a left-open summary rewritten later keeps the rewrite");
+		assert.deepEqual(record.currentSummaries.map(s => [s.session, s.improved]), [["chat_a", ["st_other"]], ["chat_b", ["st_b"]]], "a left-open summary rewritten later keeps the rewrite");
 	});
 
 	it("keeps a round summary only until its session answers again, and a later one makes it current", () => {
@@ -55,12 +55,12 @@ describe("the Practice Record file", () => {
 		const store = openRecord(dir);
 		store.append({ summary: summary("chat_a", ["st_wc"]) });
 		store.append({ answer: { ...right("chat_b:1", "acc-0001"), session: "chat_b" } });
-		assert.deepEqual(store.read().summaries.map(s => s.session), ["chat_a"], "another session's answer leaves it");
+		assert.deepEqual(store.read().currentSummaries.map(s => s.session), ["chat_a"], "another session's answer leaves it");
 		store.append({ answer: right("chat_a:9", "acc-0009") });
-		assert.deepEqual(store.read().summaries, [], "an answer after it, by this store or another, means the session moved on");
-		assert.deepEqual(readRecord(dir).summaries, []);
+		assert.deepEqual(store.read().currentSummaries, [], "an answer after it, by this store or another, means the session moved on");
+		assert.deepEqual(readRecord(dir).currentSummaries, []);
 		store.append({ summary: summary("chat_a", ["st_wc"]) });
-		assert.deepEqual(store.read().summaries.map(s => s.improved), [["st_wc"]]);
+		assert.deepEqual(store.read().currentSummaries.map(s => s.improved), [["st_wc"]]);
 	});
 
 	it("writes a summary line the version before this one can still read", () => {
@@ -75,9 +75,9 @@ describe("the Practice Record file", () => {
 		const dir = scratch();
 		const store = openRecord(dir);
 		store.append({ summary: summary("chat_a", ["st_wc"]) });
-		assert.deepEqual(store.read().summaries.map(s => s.improved), [["st_wc"]]);
+		assert.deepEqual(store.read().currentSummaries.map(s => s.improved), [["st_wc"]]);
 		appendRecord(dir, { summary: summary("chat_a", ["st_other"]) });
-		assert.deepEqual(store.read().summaries.map(s => s.improved), [["st_other"]]);
+		assert.deepEqual(store.read().currentSummaries.map(s => s.improved), [["st_other"]]);
 	});
 
 	it("skips a torn append and reads the lines around it", () => {

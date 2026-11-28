@@ -11,7 +11,6 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const topics = JSON.parse(fs.readFileSync(path.resolve(here, "../../../../content/topics.json"), "utf8"));
 
-/** One Subtopic per card, in curriculum order, so a round summary can name each. */
 export const SUBTOPICS = [
 	{ id: "accounting.seeded-taxes", topic: "accounting", label: "Synthetic taxes" },
 	{ id: "accounting.seeded-cash", topic: "accounting", label: "Synthetic cash" },

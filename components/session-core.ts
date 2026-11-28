@@ -59,7 +59,6 @@ export interface SessionRecordSnapshot {
 	endedAt?: string;
 	title?: string;
 	compacting?: boolean;
-	/** A card session's last round summary, or null. Absent on every other session. */
 	roundSummary?: PracticeRoundSummary | null;
 }
 export interface SessionRecordReadOptions {

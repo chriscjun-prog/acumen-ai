@@ -8,7 +8,6 @@ import type { PracticeRoundSummary } from "@/src/core";
 
 const LABEL = "text-xs font-medium uppercase tracking-wide text-muted-foreground";
 
-/** What a card session's answers improved, and what to revisit, each with Learn this (DECISIONS, Round summary). */
 export function RoundSummary({ summary, children }: { summary: PracticeRoundSummary; children?: React.ReactNode }) {
 	const router = useRouter();
 	return (

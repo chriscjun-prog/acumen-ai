@@ -79,14 +79,12 @@ export function moveCard(host: CardHost, chatId: string, move: CardMove, problem
 	return { ...record, messages };
 }
 
-/** The round summary the deck last wrote for a card session, or null. A deck that is off or throws shows none. */
 export function roundSummaryOf(deck: PracticeDeckResolution, chatId: string): PracticeRoundSummary | null {
 	if (deck.status !== "available") return null;
 	try { return readPracticeRoundSummary(deck.deck.summary({ chatId })); }
 	catch (error) { console.warn(`[practice] ${deck.pluginId} could not read the round summary of ${chatId}:`, error); return null; }
 }
 
-/** Done for now: end the card session, then let the deck write its round summary. A deck that is off or throws never keeps the session open. */
 export function endCardSession(host: Pick<CardHost, "chatStore" | "resolveDeck">, chatId: string): { endedAt: string | undefined; summary: PracticeRoundSummary | null } {
 	const { endedAt } = host.chatStore.endChat(chatId);
 	const deck = host.resolveDeck();

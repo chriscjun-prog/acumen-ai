@@ -70,8 +70,7 @@ export interface PracticeRecord {
 	/** In the order each row was first written. */
 	readonly answers: readonly AnswerRow[];
 	readonly cards: readonly OwnCard[];
-	/** At most one per session: the last one written, until the session answers a card after it. */
-	readonly summaries: readonly RoundSummary[];
+	readonly currentSummaries: readonly RoundSummary[];
 }
 
 export function labelIdea(text: string): IdeaId {
@@ -126,8 +125,7 @@ interface Parsed {
 	readonly answers: Map<string, AnswerRow>;
 	readonly cards: Map<CardId, OwnCard>;
 	readonly summaries: Map<string, RoundSummary>;
-	/** Sessions that answered a card after their last summary. */
-	readonly movedOn: Set<string>;
+	readonly answeredSinceSummary: Set<string>;
 	record: PracticeRecord | null;
 }
 
@@ -163,9 +161,9 @@ export function openRecord(directory: string): RecordStore {
 			if ("answer" in entry) {
 				if (entry.answer.id.startsWith(V1_ROW)) continue;
 				state.answers.set(entry.answer.id, entry.answer);
-				if (state.summaries.has(entry.answer.session)) state.movedOn.add(entry.answer.session);
+				if (state.summaries.has(entry.answer.session)) state.answeredSinceSummary.add(entry.answer.session);
 			} else if ("card" in entry) { if (!state.cards.has(entry.card.id)) state.cards.set(entry.card.id, entry.card); }
-			else { state.summaries.set(entry.summary.session, entry.summary); state.movedOn.delete(entry.summary.session); }
+			else { state.summaries.set(entry.summary.session, entry.summary); state.answeredSinceSummary.delete(entry.summary.session); }
 		}
 		state.record = null;
 	}
@@ -176,7 +174,7 @@ export function openRecord(directory: string): RecordStore {
 		return merged.record;
 	}
 
-	const EMPTY_LOG: PracticeRecord = { answers: [], cards: [], summaries: [] };
+	const EMPTY_LOG: PracticeRecord = { answers: [], cards: [], currentSummaries: [] };
 	function readLog(): PracticeRecord {
 		let stat: fs.Stats;
 		try { stat = fs.statSync(file); }
@@ -186,7 +184,7 @@ export function openRecord(directory: string): RecordStore {
 			return EMPTY_LOG;
 		}
 		if (!parsed || parsed.inode !== stat.ino || stat.size < parsed.offset) {
-			parsed = { inode: stat.ino, offset: 0, partial: Buffer.alloc(0), lines: 0, answers: new Map(), cards: new Map(), summaries: new Map(), movedOn: new Set(), record: null };
+			parsed = { inode: stat.ino, offset: 0, partial: Buffer.alloc(0), lines: 0, answers: new Map(), cards: new Map(), summaries: new Map(), answeredSinceSummary: new Set(), record: null };
 		}
 		const state = parsed;
 		if (stat.size > state.offset) {
@@ -197,7 +195,7 @@ export function openRecord(directory: string): RecordStore {
 			catch (error) { parsed = null; throw error; }
 			state.offset = stat.size;
 		}
-		return state.record ??= { answers: [...state.answers.values()], cards: [...state.cards.values()], summaries: [...state.summaries.values()].filter(s => !state.movedOn.has(s.session)) };
+		return state.record ??= { answers: [...state.answers.values()], cards: [...state.cards.values()], currentSummaries: [...state.summaries.values()].filter(s => !state.answeredSinceSummary.has(s.session)) };
 	}
 
 	function append(entry: RecordEntry): void {

@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
-import { AUTO_RECAP_PROMPT, autoRecap, createAutoRecap, type AutoRecapHost } from "../plugins/ib/src/auto-recap.ts";
+import { AUTO_RECAP_PROMPT, autoRecap, createLeftOpenTrigger, type AutoRecapHost } from "../plugins/ib/src/auto-recap.ts";
 import { RECORD_FILE, readRecaps, writeRecap, type IsoDate } from "../plugins/ib/src/practice-record.ts";
 import { recapTool } from "../plugins/ib/src/recap.ts";
 import type { TopicId } from "../plugins/ib/src/topics.ts";
@@ -68,7 +68,7 @@ function harness(reply: (request: Request) => unknown = () => recapReply(taxShie
 const settled = (chatId: string) => ({ type: "turn-settled", chatId }) as const;
 const started = (chatId: string) => ({ type: "turn-started", chatId }) as const;
 const created = (chatId: string) => ({ type: "chat-created", chatId }) as const;
-type ObservedEvent = Parameters<ReturnType<typeof createAutoRecap>["observe"]>[0];
+type ObservedEvent = Parameters<ReturnType<typeof createLeftOpenTrigger>["observe"]>[0];
 const homeOpened = { type: "home-opened" } as ObservedEvent;
 const live = () => new AbortController().signal;
 
@@ -165,7 +165,7 @@ describe("a session left open", () => {
 	it("gets its Recap the next time the learner opens Home, and stays open", async () => {
 		const h = harness();
 		h.session("chat_a");
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(homeOpened);
 		await until(() => h.recaps().length === 1);
 		assert.deepEqual(h.names(), [["chat_a", ["D&A tax shield"]]]);
@@ -178,7 +178,7 @@ describe("a session left open", () => {
 		const h = harness(() => new Promise(resolve => { answers.push(resolve); }));
 		h.session("chat_newer", { messages: answeredMore, updatedAt: "2026-11-26T21:00:00.000Z" });
 		h.session("chat_older", { updatedAt: "2026-11-26T20:00:00.000Z" });
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(homeOpened);
 		await until(() => h.calls.length === 1);
 		await W(20);
@@ -194,7 +194,7 @@ describe("a session left open", () => {
 	it("writes nothing on a later Home open when nothing more was answered", async () => {
 		const h = harness();
 		h.session("chat_a");
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(homeOpened);
 		await until(() => h.recaps().length === 1);
 		const written = h.bytes();
@@ -209,7 +209,7 @@ describe("a session left open", () => {
 		const replies = [recapReply([{ proposition: "n_tax", misses: [] }]), recapReply([{ proposition: "n_tax", misses: [] }])];
 		const h = harness(() => replies.shift());
 		h.session("chat_a");
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(homeOpened);
 		await until(() => h.recaps().length === 1);
 		writeRecap(h.host.dataDirectory, "chat_b", [{ idea: { kind: "label", text: "Goodwill" }, name: "Goodwill", topic: "accounting" as TopicId, misses: [] }], "2026-11-26" as IsoDate);
@@ -230,7 +230,7 @@ describe("a session left open", () => {
 	it("gives End session the last word: it replaces the summary and ends the session, and Home leaves it", async () => {
 		const h = harness();
 		h.session("chat_a");
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(homeOpened);
 		await until(() => h.recaps().length === 1);
 		h.sessions.get("chat_a")!.messages = answeredMore;
@@ -249,7 +249,7 @@ describe("a session left open", () => {
 		h.session("chat_a");
 		writeRecap(h.host.dataDirectory, "chat_a", [{ idea: { kind: "label", text: "Goodwill" }, name: "Goodwill", topic: "accounting" as TopicId, misses: [] }], "2026-11-26" as IsoDate);
 		const written = h.bytes();
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(homeOpened);
 		await until(() => h.sessions.get("chat_a")!.endedAt !== undefined);
 		assert.equal(h.calls.length, 0);
@@ -260,7 +260,7 @@ describe("a session left open", () => {
 		const h = harness();
 		h.session("chat_a");
 		h.session("chat_new");
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(created("chat_new"));
 		await until(() => h.recaps().length === 1);
 		await W(20);
@@ -275,7 +275,7 @@ describe("a session left open", () => {
 		h.session("chat_new", { cardProgress: { done: 0, total: 3 } });
 		h.session("chat_cards_ended", { cardProgress: { done: 2, total: 3 }, endedAt: "2026-11-26T20:00:00.000Z" });
 		h.session("chat_cards_grading", { cardProgress: { done: 2, total: 3 }, busy: true });
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(homeOpened);
 		left.observe(created("chat_new"));
 		await W(40);
@@ -288,7 +288,7 @@ describe("a session left open", () => {
 	it("needs no timer: nothing is written until Home opens or a session starts", async () => {
 		const h = harness();
 		h.session("chat_a");
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		for (const event of [started("chat_a"), settled("chat_a"), { type: "chats-changed" } as ObservedEvent]) left.observe(event);
 		await W(40);
 		assert.equal(h.calls.length, 0);
@@ -303,7 +303,7 @@ describe("a session left open", () => {
 		h.session("chat_unanswered", { messages: [{ role: "user", content: "Practice Accounting" }] });
 		h.session("chat_empty", { messages: [] });
 		h.session("chat_failed", { messages: failedReply("error") });
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(homeOpened);
 		await W(40);
 		assert.equal(h.calls.length, 0);
@@ -314,7 +314,7 @@ describe("a session left open", () => {
 		let answer!: (reply: unknown) => void;
 		const h = harness(() => new Promise(resolve => { answer = resolve; }));
 		h.session("chat_a");
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(homeOpened);
 		left.observe(homeOpened);
 		await until(() => h.calls.length === 1);
@@ -329,7 +329,7 @@ describe("a session left open", () => {
 		let answer!: (reply: unknown) => void;
 		const h = harness(() => new Promise(resolve => { answer = resolve; }));
 		h.session("chat_a");
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(homeOpened);
 		await until(() => h.calls.length === 1);
 		left.observe(started("chat_a"));
@@ -344,7 +344,7 @@ describe("a session left open", () => {
 		let answer!: (reply: unknown) => void;
 		const h = harness(() => new Promise(resolve => { answer = resolve; }));
 		h.session("chat_a");
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(homeOpened);
 		await until(() => h.calls.length === 1);
 		left.observe(started("chat_a"));
@@ -362,7 +362,7 @@ describe("a session left open", () => {
 		const replies = [{ role: "assistant", content: [{ type: "text", text: "Here is a summary." }], stopReason: "stop" }, recapReply(taxShield)];
 		const h = harness(() => replies.shift());
 		h.session("chat_a");
-		const left = createAutoRecap(h.host, h.summarize);
+		const left = createLeftOpenTrigger(h.host, h.summarize);
 		left.observe(homeOpened);
 		await until(() => h.calls.length === 1);
 		await W(20);

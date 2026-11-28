@@ -40,7 +40,7 @@ describe("the round summary", () => {
 		record.append({ answer: row("chat_a", ["wc-cash"], "right") });
 		record.append({ answer: row("chat_a", ["dt-origin"], "missed") });
 		assert.equal(writeRoundSummary({ record, curriculum, now }, "chat_a"), true);
-		const [summary] = record.read().summaries;
+		const [summary] = record.read().currentSummaries;
 		assert.deepEqual(summary, { session: "chat_a", day: TODAY, improved: ["accounting.working-capital"], revisit: ["accounting.deferred-taxes"] });
 		assert.deepEqual(roundSummaryView({ record, curriculum }, "chat_a"), {
 			improved: ["Accounting · Working capital"],
@@ -55,7 +55,7 @@ describe("the round summary", () => {
 		const once = bytes();
 		assert.equal(writeRoundSummary({ record, curriculum, now: () => new Date(2026, 10, 28, 9) }, "chat_a"), false, "nothing new was answered, so a later day rewrites nothing");
 		assert.equal(bytes(), once);
-		assert.equal(record.read().summaries.length, 1);
+		assert.equal(record.read().currentSummaries.length, 1);
 	});
 
 	it("is rewritten when the session answers more, and the record keeps the last one", () => {
@@ -65,7 +65,7 @@ describe("the round summary", () => {
 		record.append({ answer: row("chat_a", ["dcf-rate"], "right") });
 		record.append({ answer: row("chat_a", ["dt-reversal"], "missed") });
 		assert.equal(writeRoundSummary({ record, curriculum, now }, "chat_a"), true);
-		assert.deepEqual(record.read().summaries.map(s => [s.improved, s.revisit]), [[["dcf.discounting"], ["accounting.deferred-taxes"]]]);
+		assert.deepEqual(record.read().currentSummaries.map(s => [s.improved, s.revisit]), [[["dcf.discounting"], ["accounting.deferred-taxes"]]]);
 		const view = roundSummaryView({ record, curriculum }, "chat_a");
 		assert.deepEqual(view?.improved, ["DCF · Discounting"], "a Subtopic from another Topic is named with its own Topic");
 		assert.deepEqual(view?.revisit.map(r => r.learn.propositions), [["dt-origin", "dt-reversal"]], "Learn this attaches every Idea of the Subtopic the session left coming back");
@@ -87,7 +87,7 @@ describe("the round summary", () => {
 		record.append({ answer: row("chat_other", ["wc-cash"], "right") });
 		assert.equal(writeRoundSummary({ record, curriculum, now }, "chat_a"), false);
 		assert.equal(writeRoundSummary({ record, curriculum, now }, "chat_never"), false);
-		assert.deepEqual(record.read().summaries, []);
+		assert.deepEqual(record.read().currentSummaries, []);
 		assert.equal(roundSummaryView({ record, curriculum }, "chat_a"), null);
 	});
 

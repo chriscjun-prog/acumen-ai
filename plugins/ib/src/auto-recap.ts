@@ -27,8 +27,7 @@ export function leftOpen(host: AutoRecapHost, except?: string) {
 const COMPLETED = new Set(["stop", "length", "toolUse"]);
 const completedReply = (message: Message): message is Reply => message.role === "assistant" && COMPLETED.has(message.stopReason);
 
-/** A card session left open gets its round summary from `summarize`, with no model call. Any other Practice session gets a Recap. */
-export function createAutoRecap(host: AutoRecapHost, summarize: (chatId: string) => void) {
+export function createLeftOpenTrigger(host: AutoRecapHost, summarize: (chatId: string) => void) {
 	const pending = new Map<string, AbortController>();
 	let queue: Promise<unknown> = Promise.resolve();
 	const cancel = (chatId: string) => {
