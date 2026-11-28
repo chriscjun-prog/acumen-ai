@@ -1183,6 +1183,7 @@ export class SessionModel {
 	async moveCard(move: "next" | "skip", problemId: string): Promise<string | null> {
 		if (!this.readyRef) return "The tutor is still grading this card.";
 		this.invalidateCanonicalReads();
+		const ticket = ++this.canonicalIssued;
 		try {
 			const res = await this.fetch(`/api/chats/${encodeURIComponent(this.chatId)}/card`, {
 				method: "POST",
@@ -1190,7 +1191,13 @@ export class SessionModel {
 				body: JSON.stringify({ move, problemId }),
 			});
 			const body = (await res.json().catch(() => ({}))) as { error?: string; messages?: LhMessage[]; pluginProblemAvailability?: PluginProblemAvailability };
+			if (res.status === 409) {
+				await this.readRecord({ allowInFlight: true }).catch(() => undefined);
+				if (activeProblemOf(this.base)?.pluginProblem?.problemId !== problemId) return null;
+			}
 			if (!res.ok || !Array.isArray(body.messages)) return body.error ?? `The card did not move (${res.status}).`;
+			if (ticket < this.canonicalAcknowledged) return null;
+			this.canonicalAcknowledged = ticket;
 			this.setMessages(body.messages, undefined, this.pluginQuestionAvailability, body.pluginProblemAvailability);
 			return null;
 		} catch (err) {

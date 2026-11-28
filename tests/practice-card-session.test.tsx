@@ -261,7 +261,7 @@ describe("a card move in the session model", () => {
 			? Response.json({ error: "This card has already moved on. Sync the saved session." }, { status: 409 })
 			: saved(chatId) });
 		moveCard(host, chatId, "skip", stale);
-		assert.match((await model.moveCard("skip", stale)) ?? "", /already moved on/);
+		assert.equal(await model.moveCard("skip", stale), null, "nothing is left to report once the saved card shows");
 		assert.equal(statement(model), "Question acc-2?", "the card the other tab moved to shows");
 	});
 });

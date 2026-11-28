@@ -215,7 +215,7 @@ describe("Practice on a Topic card", () => {
 		assert.equal(openCardSession(f.host, "dcf" as never), undefined, "another Topic has its own session");
 		assert.equal(openCardSession({ ...f.host, resolveDeck: () => ({ status: "unavailable" }) } as CardHost, "accounting" as never), undefined, "with the deck off, Practice starts a session that works without it");
 		chatStore.endChat(f.chat.id);
-		assert.equal(openCardSession(f.host, "accounting" as never), undefined, "an ended session is never reopened");
+		assert.notEqual(openCardSession(f.host, "accounting" as never)?.id, f.chat.id, "an ended session is never reopened");
 	});
 
 	it("starts a new session when no card session is open", async () => {

@@ -27,8 +27,12 @@ export async function POST(req: Request) {
 	const kind = body.kind === "practice" ? ("practice" as const) : undefined;
 	const topic = findTopic(body.topic);
 	if (body.topic !== undefined && !topic) return Response.json({ error: "Unknown topic" }, { status: 400 });
-	const open = kind === "practice" && body.deck === true && body.graphContext === undefined ? openCardSession(stores.chatStore, topic?.id) : undefined;
-	if (open) return Response.json({ id: open.id, title: open.title });
+	if (kind === "practice" && body.deck === true && body.graphContext === undefined) {
+		try {
+			const open = openCardSession(await getCardHost(), topic?.id);
+			if (open) return Response.json({ id: open.id, title: open.title });
+		} catch (error) { console.error("[chats] could not look for an open card session:", error); }
+	}
 	const chat = createChat(titleFromPrompt(title || "Untitled session"), kind, topic?.id);
 	// PER-SESSION MODELS (owner, 2026-09-28): a session owns its model +
 	// thinking level from birth — stamped verbatim from the STRONG slot,

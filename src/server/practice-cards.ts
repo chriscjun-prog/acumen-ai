@@ -15,7 +15,7 @@ export class CardMoveError extends Error {
 }
 
 export interface CardHost {
-	chatStore: Pick<ChatStore, "getChat" | "saveMessages">;
+	chatStore: Pick<ChatStore, "getChat" | "saveMessages" | "listChats">;
 	isTurnRunning(chatId: string): boolean;
 	resolveDeck(): PracticeDeckResolution;
 }
@@ -45,8 +45,9 @@ export function startCardSession(host: CardHost, chatId: string): boolean {
 	return true;
 }
 
-export function openCardSession(chatStore: Pick<ChatStore, "listChats">, topic: TopicId | undefined): ChatSummary | undefined {
-	return chatStore.listChats().find(chat => chat.kind === "practice" && chat.topic === topic && chat.cardProgress !== undefined);
+export function openCardSession(host: Pick<CardHost, "chatStore" | "resolveDeck">, topic: TopicId | undefined): ChatSummary | undefined {
+	if (host.resolveDeck().status !== "available") return undefined;
+	return host.chatStore.listChats().find(chat => chat.kind === "practice" && chat.topic === topic && chat.cardProgress !== undefined);
 }
 
 export function moveCard(host: CardHost, chatId: string, move: CardMove, problemId: string): ChatRecord {
