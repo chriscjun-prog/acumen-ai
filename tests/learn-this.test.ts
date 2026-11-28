@@ -122,10 +122,11 @@ describe("a card's Learn this", () => {
 			assert.match(body.error!, /no longer open/);
 		}
 		assert.equal((await create({ title: "x", kind: "practice", cardSession: cardSession().id })).status, 400, "Learn this opens Learn, never Practice");
+		assert.equal((await create({ title: "x", topic: "accounting", level: "hard", cardSession: cardSession().id })).status, 400, "a Level narrows a Practice deck, so Learn this carries none");
 		const unknown = await create({ title: "x", topic: "accounting", cardSession: cardSession({ ...face, learn: { ...learn, propositions: ["not-in-the-graph"] } }).id });
 		assert.equal(unknown.status, 400, "a card whose Ideas are not in the graph has nothing to attach");
 		assert.match(unknown.body.error!, /not in your knowledge graph/);
-		assert.equal(chatStore.listChats().length, before + 3, "no Learn session was created, only the three Practice sessions the test made");
+		assert.equal(chatStore.listChats().length, before + 4, "no Learn session was created, only the four Practice sessions the test made");
 	});
 });
 
