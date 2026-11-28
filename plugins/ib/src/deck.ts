@@ -202,13 +202,14 @@ function bestIdea<P extends Picked>(card: DeckCard, picks: ReadonlyMap<IdeaId, P
 }
 
 /**
- * The card that helps most now, or null when the scope holds no cards. The
+ * The card that helps most now, or null when the scope holds no cards but
+ * ones skipped this session, which wait for the next session. The
  * groups go in order: Ideas due back, cards skipped in an earlier session,
  * Ideas taught in Learn since they were last practiced, the weakest Ideas,
  * unseen cards, then any card. Within a group, cards nearest the session's
  * Level come first, easier before harder. A card never shares an Idea with
- * the one before it, and no card comes twice in a session, unless nothing
- * else is left.
+ * the one before it, and an answered card never comes twice in a session,
+ * unless nothing else is left.
  */
 export function nextCard(input: DeckInput): NextCard | null {
 	const cards = input.cards.filter(inScope(input.scope, input.curriculum));
@@ -274,11 +275,11 @@ export function nextCard(input: DeckInput): NextCard | null {
 		}
 		return null;
 	};
+	const notSkippedHere = (card: DeckCard) => facts.get(card.id)?.inSession?.result !== "skipped";
 	const notPrevious = (card: DeckCard) => card.id !== previous?.card;
-	const repeatsAllowed = (card: DeckCard) => facts.get(card.id)?.inSession?.result !== "skipped" && notPrevious(card) && !sameIdea(card);
-	const interleavingDropped = (card: DeckCard) => facts.get(card.id)?.inSession?.result !== "skipped" && notPrevious(card);
-	const skipsNoLongerWait = notPrevious;
-	const fallbacks = [repeatsAllowed, interleavingDropped, skipsNoLongerWait, () => true];
+	const repeatsAllowed = (card: DeckCard) => notSkippedHere(card) && notPrevious(card) && !sameIdea(card);
+	const interleavingDropped = (card: DeckCard) => notSkippedHere(card) && notPrevious(card);
+	const fallbacks = [repeatsAllowed, interleavingDropped, notSkippedHere];
 	return choose(fresh) ?? fallbacks.reduce<NextCard | null>((found, eligible) => found ?? choose(cards.filter(eligible)), null);
 }
 
