@@ -10,14 +10,18 @@ With a Question Bank loaded, Practice is a deck of cards (BUILD-PLAN D2). Code p
 - `retry`: a wrong answer flips to the tutor's line and the first hint, with one more try. **Another hint** opens the second and the third, then goes away. The record already holds the card's row, missed with one hint.
 - `wrong-again`: a second wrong answer shows the model answer, the one saved when the card was posed, as plain text (no math), and the misconception. The card's row is replaced: missed, three hints, structural.
 - `next`: **Next** shows a card on another Idea. The drive times it in the page, from the click to the first frame with the new card. It fails above 300 ms. A Skip sent for the card already left, as a second tab or a retry would, is refused with 409 and writes nothing.
-- `right`: a right answer shows the check and the line.
+- `ready`: after every **Next** and **Skip**, the new card is ready at once. A MutationObserver watches **Skip** and **Done for now** from the moment the card appears: Done for now is never disabled, and Skip, once enabled, stays enabled. The drive presses Escape right after the card shows, and no dialog opens. Before the fix, the card re-read the record and Escape showed "Abort this turn?".
+- `keyboard`: the second card is answered by keyboard alone. Tab focuses **Type**, Enter opens the answer box with focus in it, and Enter sends the answer. On the last card, Tab walks **Type**, **Speak**, **Skip** and **Done for now**, then wraps to Type. Enter on Done for now, reached by Tab, ends the session.
+- `right`: a right answer shows the check and the line. An answer then posted for that finished card, as a stale tab would send it, gets 400 "This card is already graded. Press Next for the next card." and costs no model call.
 - `skip`: **Next** shows the harder card, tagged **Medium**. **Skip** shows another card and writes a skipped row. Both are timed against the same 300 ms bound.
+- `practice-again`: Home, then **Practice** on Accounting again, reopens the same open session on the same card, at "2 / 3 cards". Its sidebar row reads "2 / 3 cards" and how long ago, never "Problem waiting".
 - `done-for-now`: **Done for now** ends the session in code: `endedAt` is set, the card shows "This session has ended.", and the header button is gone. A second end changes nothing. The session made exactly the script's three model calls, and the record holds three rows: missed, right, skipped.
 - `typed-draft`: a Practice draft with a typed question (`/chat/new?mode=practice&topic=accounting`) keeps it. Only Home's **Practice** opens on a card; this session sends the question to the Practitioner, whose scripted reply shows, and holds no card.
 
 ## How to get to it (user POV)
 
-- Launch with `--seed cards --script .../practice-cards.json`, open `/`, click **Practice** on Accounting. Click **Type**, answer, and **Submit**. Open the hints with **Another hint**, answer again, then **Next**, answer, **Next**, **Skip**, and **Done for now**.
+- Launch with `--seed cards --script .../practice-cards.json`, open `/`, click **Practice** on Accounting. Click **Type**, answer, and **Submit**. Open the hints with **Another hint**, answer again, then **Next**. Press Tab and Enter, type the answer and press Enter. Then **Next**, **Skip**, and Tab to **Done for now** and press Enter.
+- Practice on the same Topic card again, before Done for now, reopens this session on its card. The sidebar row reads "0 / 3 cards" and how long ago.
 
 ## Driving it with scripts/drive.mjs
 
@@ -26,7 +30,7 @@ With a Question Bank loaded, Practice is a deck of cards (BUILD-PLAN D2). Code p
 node .claude/skills/verify-acumen/scripts/drive.mjs practice-cards --port 3011
 ```
 
-Screenshots: `1-card-front.png`, `2-flip-retry.png`, `2b-three-hints.png`, `3-flip-wrong-again.png`, `4-next-card.png`, `5-flip-right.png`, `6-after-skip.png`, `7-done-for-now.png`, `8-typed-practice-draft.png`. `result.json` holds the record's rows and the timings.
+Screenshots: `1-card-front.png`, `2-flip-retry.png`, `2b-three-hints.png`, `3-flip-wrong-again.png`, `4-next-card.png`, `5-flip-right.png`, `6-after-skip.png`, `6b-practice-again.png`, `7-done-for-now.png`, `8-typed-practice-draft.png`. `result.json` holds the record's rows and the timings.
 
 ## Gotchas
 

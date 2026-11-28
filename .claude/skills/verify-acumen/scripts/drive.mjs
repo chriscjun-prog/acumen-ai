@@ -1824,6 +1824,18 @@ const features = {
 		const written = rows();
 		t.ok(JSON.stringify(written.map(brief)) === JSON.stringify(["acc-9101 missed hints 3 structural", "acc-9102 right hints 0", "acc-9103 skipped hints 0"]), `the record holds one row per answered or skipped card: ${JSON.stringify(written)}`);
 
+		const onCard = c.id;
+		await ctx.goHome();
+		await page.click('[data-testid="topic-practice-accounting"]');
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
+		await page.waitForSelector('[data-testid="practice-card"][data-phase="front"]', { timeout: 60000 });
+		await W(800);
+		const reopened = new URL(page.url()).pathname.split("/").pop();
+		c = await card();
+		const row = await page.evaluate((id) => [...document.querySelectorAll('[data-testid="session-row"]')].map((r) => r.innerText.replace(/\s+/g, " ")).find((r) => r.includes("cards")) ?? null, chatId);
+		await t.shot("6b-practice-again");
+		t.ok(reopened === chatId && c.id === onCard && /2 \/ 3 cards/.test(c.progress), `Practice on Accounting again reopens the open session on the same card (${reopened === chatId ? "same session" : `new session ${reopened}`}, ${c.progress})`);
+		t.ok(/^Accounting 2 \/ 3 cards · /.test(row ?? "") && !(await text(page)).includes("Problem waiting"), `the sidebar row shows the deck's progress, not "Problem waiting" (${row})`);
 		await page.evaluate(() => document.activeElement?.blur());
 		const order = [];
 		for (let i = 0; i < 5; i++) { await page.keyboard.press("Tab"); order.push(await focused()); }
