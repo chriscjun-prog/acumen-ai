@@ -527,8 +527,10 @@ function SessionsSidebar() {
 	/* PUSH (architecture S6, 2026-10-02): the 2.5s poll is RETIRED — the
 	   last standing network poll in the app. List truth arrives as
 	   events: chats-changed (create/rename/delete — the list-SHAPE
-	   writes), and turn-started/turn-settled for EVERY chat (unfiltered:
-	   any chat's turn flips busy/order/phase in this list). Announced
+	   writes), turn-started/turn-settled for EVERY chat (unfiltered:
+	   any chat's turn flips busy/order/phase in this list), and
+	   record-changed (a card move or Done for now changes a row's card
+	   progress with no turn). Announced
 	   fetches ride the 250ms trailing debounce (the S4/S5 law); resync
 	   (reconnect / dev-restart) is immediate. lh:turn-state +
 	   lh:chat-renamed stay for same-tab INSTANTS — local beats any
@@ -546,6 +548,7 @@ function SessionsSidebar() {
 	useServerEvent("chats-changed", scheduleEventRefresh);
 	useServerEvent("turn-started", scheduleEventRefresh);
 	useServerEvent("turn-settled", scheduleEventRefresh);
+	useServerEvent("record-changed", scheduleEventRefresh);
 	useServerEvent("compaction-changed", scheduleEventRefresh);
 	useServerResync(() => void refreshRef.current());
 	useEffect(

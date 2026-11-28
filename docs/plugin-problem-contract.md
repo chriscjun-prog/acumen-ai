@@ -210,7 +210,7 @@ base64 is not stuffed into the structured submission or model-facing JSON string
 
 ## Decks: cards that code poses
 
-`ctx.registerPracticeDeck({ typeId, next, skip })` turns Practice into a deck of cards.
+`ctx.registerPracticeDeck({ typeId, next, skip, end, summary })` turns Practice into a deck of cards.
 The deck names one of the plugin's registered problem types, whose submission schema
 must accept `PracticeCardSubmission` (`{ answer: string, hints: number }`). That type is
 posed only by code and is never offered to the model. One deck per host.
@@ -244,12 +244,22 @@ posed only by code and is never offered to the model. One deck per host.
   propositions attached and named by the label. The Learn session it starts carries
   `card: { session, label }` on its graph-context marker, and its header shows **Back
   to your card**, which reopens the Practice session on its active card.
-- **Done for now.** `POST /api/chats/:id/end` ends a card session at once.
+- **Done for now.** `POST /api/chats/:id/end` ends a card session at once, then calls
+  `end()` so the deck can write its round summary, and answers `{ endedAt, summary }`.
+  A deck that is off or throws never keeps the session open; it only shows no summary.
+- **Round summary.** `summary()` returns the `PracticeRoundSummary` the deck last wrote
+  for the session, or null: labels for what improved, and a `PracticeCardLearn` for each
+  Subtopic to revisit. Its **Learn this** opens `/chat/new?cardSession=<session>&revisit=<label>`,
+  which the host fills from the deck's summary as it fills a flipped card's. The host reads it at the
+  boundary and serves it with the session (`roundSummary` on `GET /api/chats/:id`, and
+  the page render). The card screen shows it in place of the card once the session has
+  ended. A deck may also write one for a session the learner left open; the card
+  screen then shows it above the card until the card moves on.
 
 A card's statement and model solution show as plain text, with their line breaks, and
 so do its flip's line, hints and misconception: a bank answer such as "$7, the $10 expense
 less $3 of tax" must never render as math. `next` and `skip` are synchronous and run
-inside the move's admission, so keep them fast.
+inside the move's admission, so keep them fast. So are `end` and `summary`.
 
 ## Testing
 

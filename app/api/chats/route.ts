@@ -1,6 +1,6 @@
-import { chainsForSelection, emit, findLevel, findTopic, formatChainLine, learnThisDraft } from "@/src/core";
+import { chainsForSelection, emit, findLevel, findTopic, formatChainLine } from "@/src/core";
 import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
-import { compactionInFlight, createChat, getCardHost, getChat, isTurnRunning, listChats, openCardSession, propositionPicks, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
+import { cardLearnDraft, compactionInFlight, createChat, getCardHost, isTurnRunning, listChats, openCardSession, propositionPicks, readSettingsRecord, startCardSession, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
 
 /** The session picker's list: record-derived summaries (phase, pending
@@ -20,7 +20,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; deck?: unknown; topic?: unknown; level?: unknown; graphContext?: unknown; cardSession?: unknown };
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; deck?: unknown; topic?: unknown; level?: unknown; graphContext?: unknown; cardSession?: unknown; revisit?: unknown };
 	const title = typeof body.title === "string" ? body.title : "";
 	// Practice sessions (owner, 2026-10-04): kind "practice" marks the
 	// record — the practice agent + its tools from turn 1, no extraction.
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
 	if (body.topic !== undefined && !topic) return Response.json({ error: "Unknown topic" }, { status: 400 });
 	const level = findLevel(body.level);
 	if (body.level !== undefined && !(level && topic && kind === "practice")) return Response.json({ error: "A Level narrows a Topic's Practice session" }, { status: 400 });
-	const fromCard = body.cardSession === undefined ? undefined : learnThisDraft(typeof body.cardSession === "string" ? getChat(body.cardSession) : undefined);
+	const fromCard = await cardLearnDraft(body.cardSession, body.revisit);
 	if (body.cardSession !== undefined && (!fromCard || kind)) return Response.json({ error: "That card is no longer open to learn from." }, { status: 400 });
 	const cardPicks = fromCard && propositionPicks(fromCard.propositions);
 	if (cardPicks && !cardPicks.length) return Response.json({ error: "That card's ideas are not in your knowledge graph yet." }, { status: 400 });

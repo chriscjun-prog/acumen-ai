@@ -3,6 +3,7 @@ import type { Bank, BankItem, NumericAnswer, RubricPoint, WrongAnswer } from "./
 import type { Curriculum } from "./curriculum.ts";
 import { deckCards, nextCard, progress, taughtIdeas, type DeckCard, type DeckInput, type DeckScope, type NextCard } from "./deck.ts";
 import { localIsoDate, type CardId, type IdeaId, type IsoDate, type OwnCard, type RecordStore } from "./practice-record.ts";
+import { roundSummaryView, writeRoundSummary } from "./round-summary.ts";
 import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
 export const CARD_TYPE = "card";
@@ -150,6 +151,7 @@ export function cardDeck(host: CardDeckHost, content: DeckContent): PracticeDeck
 	const names = new Map<string, string>(content.curriculum.ideas.map(idea => [idea.id, idea.name]));
 	const ideaName = (id: IdeaId) => names.get(id) ?? null;
 	const levels = new Map(TOPICS.levels.map(level => [level.id, level.label]));
+	const summaries = { record: host.record, curriculum: content.curriculum, now: () => host.now?.() ?? new Date() };
 	return {
 		typeId: CARD_TYPE,
 		next({ chatId }): PracticeDeckCard | null {
@@ -173,6 +175,8 @@ export function cardDeck(host: CardDeckHost, content: DeckContent): PracticeDeck
 			const day = localIsoDate(host.now?.() ?? new Date());
 			host.record.append({ answer: { id, session: chatId, card: payload.card, ideas: payload.ideas.map(idea => idea.id), topic: payload.topic, day, result: "skipped", hints: 0 } });
 		},
+		end({ chatId }) { writeRoundSummary(summaries, chatId); },
+		summary: ({ chatId }) => roundSummaryView(summaries, chatId),
 	};
 }
 

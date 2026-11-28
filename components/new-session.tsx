@@ -21,7 +21,7 @@ import { SessionStarter } from "@/components/start-session";
 import { taughtInTopic, type ChatSettings, type GraphSnapshot, type Topic } from "@/src/core";
 
 export type DraftPick = { id: string; name: string; statement: string };
-export type DraftFromCard = { session: string; label: string };
+export type DraftFromCard = { session: string; label: string; revisit?: string };
 
 /**
  * The sessionless draft view at /chat/new (owner, 2026-09-13): "+ New
@@ -61,7 +61,7 @@ export async function startDraftSession(
 			...(mode === "practice" ? { kind: "practice" as const } : {}),
 			...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}),
 			...(topic ? { topic: topic.id } : {}),
-			...(fromCard ? { cardSession: fromCard.session } : {}),
+			...(fromCard ? { cardSession: fromCard.session, ...(fromCard.revisit ? { revisit: fromCard.revisit } : {}) } : {}),
 		},
 		fetchLike,
 		settingsIdentity,
