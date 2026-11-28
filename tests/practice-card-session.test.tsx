@@ -75,7 +75,7 @@ async function mountCards({ build, holdReads = false, pageRead = false }: { buil
 	let reply = () => Response.json({ accepted: true });
 	const availability = () => {
 		const card = practiceCardOf(record(chatId));
-		return card ? { problemId: card.snapshot.problemId, status: "available" } : undefined;
+		return card ? { problemId: card.snapshot.problemId, status: "available" as const } : undefined;
 	};
 	const fixture = await mountPluginChrome({ activate() {} }, <Chat key={chatId} chatId={chatId} title="Accounting" kind="practice" initialMessages={record(chatId)} initialPluginProblemAvailability={pageRead ? availability() : undefined} />, {
 		pathname: `/chat/${chatId}`,
