@@ -335,6 +335,38 @@ const features = {
 		t.ok(!back.field, "Back after answering does not reopen the answered problem's dock");
 		const served = await api(base, `/api/chats/${chatId}`);
 		t.ok(served.turnInFlight === false && JSON.stringify(served.messages).includes(answer), "GET /api/chats/:id holds the answer and no turn runs");
+
+		const header = () => text(page, "button[data-plugin-chrome-title]");
+		const savedTitle = async () => (await api(base, `/api/chats/${chatId}`)).title;
+		const headerTitle = `Renamed in header ${Date.now()}`;
+		await page.click("button[data-plugin-chrome-title]");
+		await page.waitForSelector('input[aria-label="Session title"]', { timeout: 5000 });
+		await page.keyboard.type(headerTitle);
+		await page.keyboard.press("Enter");
+		await page.waitForFunction((title) => document.querySelector("button[data-plugin-chrome-title]")?.innerText === title, { timeout: 10000 }, headerTitle);
+		await leaveAndGoBack(chatId);
+		await t.shot("5-back-after-header-rename");
+		t.ok((await header()) === headerTitle && (await savedTitle()) === headerTitle, `Back after a header rename shows the new title (header ${JSON.stringify(await header())})`);
+
+		const sidebarTitle = `Renamed in sidebar ${Date.now()}`;
+		await page.click('[data-testid="new-session"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new", { timeout: 30000 });
+		await W(800);
+		const row = await page.evaluateHandle((title) => [...document.querySelectorAll('[data-testid="session-row"]')].find((r) => r.innerText.split("\n")[0] === title), headerTitle);
+		const box = await row.asElement().boundingBox();
+		await page.mouse.click(box.x + 20, box.y + 10, { button: "right" });
+		await page.waitForSelector('[data-testid="ctx-rename"]', { timeout: 5000 });
+		await page.click('[data-testid="ctx-rename"]');
+		await page.waitForSelector('[data-testid="session-rename-input"]', { timeout: 5000 });
+		await page.evaluate(() => document.querySelector('[data-testid="session-rename-input"]').select());
+		await page.keyboard.type(sidebarTitle);
+		await page.keyboard.press("Enter");
+		for (let i = 0; i < 20 && (await savedTitle()) !== sidebarTitle; i++) await W(250);
+		await page.goBack();
+		await page.waitForFunction((id) => location.pathname === `/chat/${id}`, { timeout: 30000 }, chatId);
+		await W(2500);
+		await t.shot("6-back-after-sidebar-rename");
+		t.ok((await header()) === sidebarTitle && (await savedTitle()) === sidebarTitle, `Back after a sidebar rename made while away shows the new title (header ${JSON.stringify(await header())})`);
 	},
 
 	async "bank-practice"(ctx, t) {
