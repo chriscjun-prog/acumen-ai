@@ -886,10 +886,11 @@ const features = {
 		if (!fs.existsSync(scriptFile)) return;
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
 		const pose = steps[0]?.content.find((b) => b.type === "toolCall" && b.name === "problem")?.arguments;
-		const prober = steps[1]?.content.find((b) => b.type === "text")?.text;
-		const freeForAll = steps[2]?.content.find((b) => b.type === "text")?.text;
-		t.ok(steps.length === 3 && pose && prober && freeForAll, "script has the topics shape (Practice pose, Prober reply, Free for all reply)");
-		if (!(pose && prober && freeForAll)) return;
+		const leftOpen = steps[1]?.content[0]?.name === "write_recap";
+		const prober = steps[2]?.content.find((b) => b.type === "text")?.text;
+		const freeForAll = steps[3]?.content.find((b) => b.type === "text")?.text;
+		t.ok(steps.length === 4 && pose && leftOpen && prober && freeForAll, "script has the topics shape (Practice pose, left-open Recap, Prober reply, Free for all reply)");
+		if (!(pose && leftOpen && prober && freeForAll)) return;
 		const topics = JSON.parse(fs.readFileSync(path.join(root, "content", "topics.json"), "utf8")).topics;
 		const record = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
 		const settled = async (id) => {
@@ -951,6 +952,10 @@ const features = {
 		t.ok(g.at(-1)?.heading === "Other sessions" && g.at(-1).rows.length === before.length, `sidebar: the ${before.length} seeded sessions with no Topic are under Other sessions, below the Topic groups`);
 
 		await ctx.goHome();
+		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.json");
+		const leftOpenRecap = () => fs.existsSync(recordFile) && JSON.parse(fs.readFileSync(recordFile, "utf8")).recaps.find((r) => r.session === practiceId);
+		for (let i = 0; i < 40 && !leftOpenRecap(); i++) await W(250);
+		t.ok(leftOpenRecap()?.leftOpenThrough, "opening Home writes the left-open Practice session's Recap from the script, before the Learn session starts");
 		await page.click('[data-testid="topic-learn-accounting"]');
 		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "?topic=accounting", { timeout: 60000 });
 		await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 60000 });
@@ -998,9 +1003,11 @@ const features = {
 		t.ok(fs.existsSync(scriptFile), "instance was launched with --script");
 		if (!fs.existsSync(scriptFile)) return;
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
-		const [topicReply, freeReply] = steps.map((s) => s.content.find((b) => b.type === "text")?.text);
-		t.ok(steps.length === 2 && topicReply && freeReply, "script has the dictation-key-terms shape (Topic Practice reply, Free for all reply)");
-		if (!(topicReply && freeReply)) return;
+		const topicReply = steps[0]?.content.find((b) => b.type === "text")?.text;
+		const leftOpen = steps[1]?.content[0]?.name === "write_recap";
+		const freeReply = steps[2]?.content.find((b) => b.type === "text")?.text;
+		t.ok(steps.length === 3 && topicReply && leftOpen && freeReply, "script has the dictation-key-terms shape (Topic Practice reply, left-open Recap, Free for all reply)");
+		if (!(topicReply && leftOpen && freeReply)) return;
 		const lists = JSON.parse(fs.readFileSync(path.join(root, "content", "dictation-key-terms.json"), "utf8"));
 		const record = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
 
@@ -1082,6 +1089,10 @@ const features = {
 			carries("DCF Practice session", await dictate("4-dcf-dictated"), lists.topics.dcf, "DCF");
 
 			await home();
+			const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.json");
+			const leftOpenRecap = () => fs.existsSync(recordFile) && JSON.parse(fs.readFileSync(recordFile, "utf8")).recaps.find((r) => r.session === dcfId);
+			for (let i = 0; i < 40 && !leftOpenRecap(); i++) await W(250);
+			t.ok(leftOpenRecap()?.leftOpenThrough, "opening Home writes the left-open DCF session's Recap from the script, before Free for all starts");
 			await page.click('[data-testid="free-for-all-practice"]');
 			const freeId = await opened();
 			await replied(freeReply);
