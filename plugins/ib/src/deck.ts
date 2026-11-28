@@ -290,13 +290,18 @@ export interface Progress {
 	readonly revisit: number;
 }
 
-export function progress(input: Pick<DeckInput, "scope" | "cards" | "answers" | "curriculum">): Progress {
-	const cards = input.cards.filter(inScope(input.scope, input.curriculum));
+/** Each scope's progress over one record, which is read once for them all. */
+export function progressBy(input: Pick<DeckInput, "cards" | "answers" | "curriculum">): (scope: DeckScope) => Progress {
 	const answered = new Set(input.answers.flatMap(row => (row.result !== "skipped" && row.card ? [row.card] : [])));
 	const states = ideaStates(input.answers);
-	const revisit = new Set(cards.flatMap(card => card.ideas.filter(idea => states.get(idea)?.kind === "returning")));
-	return { answered: cards.filter(card => answered.has(card.id)).length, total: cards.length, revisit: revisit.size };
+	return scope => {
+		const cards = input.cards.filter(inScope(scope, input.curriculum));
+		const revisit = new Set(cards.flatMap(card => card.ideas.filter(idea => states.get(idea)?.kind === "returning")));
+		return { answered: cards.filter(card => answered.has(card.id)).length, total: cards.length, revisit: revisit.size };
+	};
 }
+
+export const progress = (input: Pick<DeckInput, "scope" | "cards" | "answers" | "curriculum">): Progress => progressBy(input)(input.scope);
 
 /** How well the student holds a Subtopic. A Subtopic with nothing taught and nothing answered has none and shows gray. */
 export type SubtopicLabel = "taught" | "shaky" | "holding" | "solid";

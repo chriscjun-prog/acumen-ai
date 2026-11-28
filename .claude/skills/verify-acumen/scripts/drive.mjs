@@ -15,6 +15,7 @@ import { isDeepStrictEqual } from "node:util";
 import { CURRICULUM_SOURCE, TEACH_CHAT, TAUGHT, UNTAUGHT } from "./seed-curriculum.mjs";
 import { CARDS as DECK_CARDS, answerLine, localDay } from "./seed-deck.mjs";
 import { CARDS as PRACTICE_CARDS } from "./seed-cards.mjs";
+import { CARDS as PROGRESS_CARDS, LINES as PROGRESS_LINES } from "./seed-progress.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skill = path.resolve(here, "..");
@@ -1985,6 +1986,140 @@ const features = {
 		await t.shot("6-back-after-submitting");
 		t.ok(back === "", `coming back after submitting shows no draft (${JSON.stringify(back)})`);
 	},
+
+	// The progress line and Levels on Topic cards (BUILD-PLAN D6): launch.sh --seed progress
+	// --script model-scripts/progress-line.json. It uses up the script, so relaunch to repeat it.
+	async "progress-line"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const instance = path.join(dataDir, "..");
+		const lboBank = path.join(instance, "content", "bank", "lbo.jsonl");
+		const seeded = fs.existsSync(path.join(instance, "script.json")) && fs.existsSync(lboBank) && fs.readFileSync(lboBank, "utf8").includes("lbo-9201");
+		t.ok(seeded, "instance was launched with --seed progress --script progress-line.json");
+		if (!seeded) return;
+		const topics = JSON.parse(fs.readFileSync(path.join(root, "content", "topics.json"), "utf8"));
+		const accounting = PROGRESS_CARDS.filter((c) => c.topic === "accounting");
+		const hard = accounting.filter((c) => c.level === "hard").map((c) => c.id);
+		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
+		const rows = () => {
+			const byId = new Map();
+			for (const line of fs.readFileSync(recordFile, "utf8").split("\n").filter(Boolean)) { const row = JSON.parse(line).answer; if (row) byId.set(row.id, row); }
+			return [...byId.values()];
+		};
+		const chatOf = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
+		const lines = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid^="topic-line-"]')].map((e) => [e.dataset.testid.slice("topic-line-".length), e.textContent])));
+		const levelButtons = () => page.$$eval('[data-testid^="topic-level-"]', (els) => els.length);
+		const card = () => page.evaluate(() => {
+			const el = document.querySelector('[data-testid="practice-card"]');
+			const all = (sel) => [...(el?.querySelectorAll(sel) ?? [])].map((e) => e.innerText.trim());
+			return el && { phase: el.dataset.phase, id: el.dataset.card, tags: all('[data-testid="card-tag"]'), progress: all('[data-testid="card-progress"]')[0] ?? "" };
+		});
+		const onCard = async (chatId) => {
+			await page.waitForFunction((id) => (id ? location.pathname === `/chat/${id}` : location.pathname.startsWith("/chat/chat_")), { timeout: 90000 }, chatId);
+			await page.waitForSelector('[data-testid="practice-card"][data-card]', { timeout: 60000 });
+			await W(500);
+			return new URL(page.url()).pathname.split("/").pop();
+		};
+		const phase = (want) => page.waitForFunction((w) => document.querySelector('[data-testid="practice-card"]')?.dataset.phase === w, { timeout: 60000 }, want);
+		const settled = async (id) => { for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(300); await W(400); };
+		const answer = async (words) => {
+			if (await page.$('[data-testid="card-type"]')) await page.click('[data-testid="card-type"]');
+			await page.waitForSelector('[data-testid="card-answer"]');
+			await page.click('[data-testid="card-answer"]');
+			await page.keyboard.type(words);
+			await page.click('[data-testid="card-submit"]');
+		};
+		const setIb = async (on) => {
+			await chord(page, ",");
+			await page.waitForSelector('[data-testid="settings-dialog"]', { timeout: 15000 });
+			await domClick(page, '[data-testid="settings-nav-core-plugins"]');
+			const toggle = '[data-testid="plugin-ib"] [role="switch"]';
+			await page.waitForSelector(toggle, { timeout: 15000 });
+			await domClick(page, toggle);
+			await page.waitForFunction((sel, want) => document.querySelector(sel)?.getAttribute("aria-checked") === want, { timeout: 30000 }, toggle, String(on));
+			await page.keyboard.press("Escape");
+			return (await api(base, "/api/plugins")).plugins.find((p) => p.id === "ib");
+		};
+
+		await ctx.goHome();
+		await t.shot("1-lines");
+		const seen = await lines();
+		t.ok(isDeepStrictEqual(seen, PROGRESS_LINES), `each Topic card reads its line from the seeded record (${JSON.stringify(seen)})`);
+		t.ok(seen.accounting === `0 / ${accounting.length} cards` && seen.lbo === "0 / 1 cards", `a Topic never practiced reads "0 / N cards" and nothing to revisit (Accounting "${seen.accounting}", LBO "${seen.lbo}")`);
+		const offered = await page.$$eval('[data-testid^="topic-card-"]', (els) => els.map((e) => [...e.querySelectorAll('[data-testid^="topic-level-"]')].map((b) => b.textContent.trim()).join()));
+		t.ok(offered.length === topics.topics.length && offered.every((o) => o === topics.levels.map((l) => l.label).join()), `every Topic card offers ${topics.levels.map((l) => l.label).join(", ")} (${offered[0]})`);
+		await page.focus('[data-testid="topic-pick-accounting"]');
+		await page.keyboard.press("Tab");
+		const focused = await page.evaluate(() => document.activeElement?.dataset.testid);
+		t.ok(focused === "topic-level-accounting-easy", `Tab walks from Pick ideas to Easy on the same card (${focused})`);
+		await page.evaluate(() => document.activeElement?.blur());
+		await page.setViewport({ width: 700, height: 900 });
+		await W(800);
+		await t.shot("1b-lines-700");
+		const clipped = await page.$$eval('[data-testid^="topic-card-"]', (els) => els.filter((c) => c.scrollWidth > c.clientWidth + 1).length);
+		t.ok(clipped === 0, `at 700px wide with the sidebar open, no Topic card clips its line or buttons (${clipped} clipped)`);
+		await page.setViewport({ width: 1400, height: 900 });
+		await W(800);
+
+		await page.click('[data-testid="topic-level-accounting-hard"]');
+		const hardId = await onCard();
+		let shown = await card();
+		await t.shot("2-hard-card");
+		t.ok(hard.includes(shown.id) && shown.tags.join() === "Hard,From the bank · Accounting" && shown.progress === `0 / ${hard.length} cards`, `Hard opens a Hard Accounting card, its bar counting the Topic's Hard cards (${shown.id}, ${shown.tags.join(" | ")}, ${shown.progress})`);
+		const hardRecord = chatOf(hardId);
+		t.ok(hardRecord.kind === "practice" && hardRecord.topic === "accounting" && hardRecord.level === "hard" && hardRecord.title === "Accounting · Hard", `chats/${hardId}.json: practice, topic accounting, level hard, title "Accounting · Hard" (${hardRecord.topic}, ${hardRecord.level}, ${hardRecord.title})`);
+		const skipped = shown.id;
+		await page.click('[data-testid="card-skip"]');
+		await page.waitForFunction((prev) => { const id = document.querySelector('[data-testid="practice-card"]')?.dataset.card; return id && id !== prev; }, { timeout: 15000 }, skipped);
+		shown = await card();
+		await t.shot("3-after-skip");
+		t.ok(hard.includes(shown.id) && shown.id !== skipped && shown.tags[0] === "Hard", `Skip serves the other Hard card, never an easier one (${shown.id}, ${shown.tags[0]})`);
+		const missed = shown.id;
+		await answer("A scripted wrong answer.");
+		await phase("retry");
+		await answer("Another scripted wrong answer.");
+		await phase("wrong-again");
+		await settled(hardId);
+		await t.shot("4-missed-twice");
+		const session = rows().filter((r) => r.session === hardId).map((r) => `${r.card} ${r.result}`);
+		t.ok(session.join() === `${skipped} skipped,${missed} missed`, `the record holds the Hard session's skip and miss (${session.join(", ")})`);
+
+		const want = `1 / ${accounting.length} cards · 1 to revisit`;
+		await page.goBack();
+		await page.waitForFunction(() => location.pathname === "/", { timeout: 15000 });
+		await page.waitForFunction((w) => document.querySelector('[data-testid="topic-line-accounting"]')?.textContent === w, { timeout: 15000 }, want).catch(() => {});
+		await t.shot("5-back-home");
+		const after = await lines();
+		t.ok(after.accounting === want, `after one missed Accounting card on one Idea, browser Back to Home reads "${after.accounting}" (want "${want}")`);
+		t.ok(isDeepStrictEqual({ ...after, accounting: PROGRESS_LINES.accounting }, PROGRESS_LINES), "every other Topic card keeps its line");
+
+		await page.click('[data-testid="topic-practice-accounting"]');
+		await page.waitForFunction((id) => location.pathname.startsWith("/chat/chat_") && location.pathname !== `/chat/${id}`, { timeout: 90000 }, hardId);
+		const fullId = await onCard();
+		shown = await card();
+		await t.shot("6-full-deck");
+		const fullRecord = chatOf(fullId);
+		t.ok(!("level" in fullRecord) && fullRecord.topic === "accounting" && fullRecord.title === "Accounting", `Practice opens the full deck in its own session, with no Level (${fullId}, title ${fullRecord.title})`);
+		t.ok(shown.progress === `1 / ${accounting.length} cards`, `the full deck's bar counts every Accounting card (${shown.progress})`);
+		t.ok(shown.id === skipped && shown.tags.join() === "Hard,You skipped this", `the card skipped in the Hard session comes back first in the next session (${shown.id}, ${shown.tags.join(" | ")})`);
+		await ctx.goHome();
+		await page.click('[data-testid="topic-level-accounting-hard"]');
+		await onCard(hardId);
+		shown = await card();
+		t.ok(shown.id === missed && shown.phase === "wrong-again", `Hard again reopens the open Hard session on its card (${new URL(page.url()).pathname}, ${shown.id}, ${shown.phase})`);
+
+		await ctx.goHome();
+		const off = await setIb(false);
+		t.ok(off?.enabled === false, `GET /api/plugins: ib disabled (${off?.enabled})`);
+		await ctx.goHome();
+		await t.shot("7-ib-off");
+		t.ok(Object.keys(await lines()).length === 0 && (await levelButtons()) === 0, "with the IB plugin off, no Topic card shows a line or a Level");
+		t.ok((await ids(page)).includes("topic-practice-accounting"), "Practice stays on every card with the IB plugin off");
+		const on = await setIb(true);
+		t.ok(on?.enabled === true && on.status === "active", `GET /api/plugins: ib enabled and active again (${on?.status})`);
+		await ctx.goHome();
+		await t.shot("8-ib-on");
+		t.ok(isDeepStrictEqual(await lines(), after) && (await levelButtons()) === topics.topics.length * topics.levels.length, "turned back on, the lines and the Levels return");
+	},
 };
 
 async function main() {
@@ -1999,7 +2134,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave", "practice-cards"];
+	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave", "practice-cards", "progress-line"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });

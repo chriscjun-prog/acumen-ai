@@ -272,7 +272,7 @@ describe("the deck the host poses from", () => {
 
 describe("plugin activation", () => {
 	function activateWith(contentDir: string | undefined, chat: ChatRecord | null) {
-		const registered = { instructions: [] as string[], tools: [] as string[], types: [] as string[], decks: [] as string[] };
+		const registered = { instructions: [] as string[], tools: [] as string[], types: [] as string[], decks: [] as string[], lines: [] as Record<string, string>[] };
 		const previous = process.env.LH_CONTENT_DIR;
 		if (contentDir) process.env.LH_CONTENT_DIR = contentDir; else delete process.env.LH_CONTENT_DIR;
 		const info = console.info, warn = console.warn;
@@ -292,6 +292,7 @@ describe("plugin activation", () => {
 				},
 				registerProblemType(d: { id: string }) { registered.types.push(d.id); return () => {}; },
 				registerPracticeDeck(d: { typeId: string }) { registered.decks.push(d.typeId); return () => {}; },
+				registerTopicLines(p: { lines: (ids: string[]) => Record<string, string> }) { registered.lines.push(p.lines(["accounting", "dcf"])); return () => {}; },
 				handle: () => () => {},
 				events: { on: () => () => {} },
 				beforeStop() {},
@@ -320,6 +321,7 @@ describe("plugin activation", () => {
 	it("with a bank, a card session gets the card type, the deck, grade_card and the card rules, and no Recap", () => {
 		const cards = activateWith(content(), session([newCardSessionMessage()]));
 		assert.deepEqual([cards.types, cards.decks], [[CARD_TYPE], [CARD_TYPE]]);
+		assert.deepEqual(cards.lines, [{ accounting: "0 / 1 cards" }], "Home's Topic cards get the deck's progress, and a Topic with no cards gets no line");
 		assert.deepEqual(cards.tools, [GRADE_CARD], "only grade_card writes a card session's rows");
 		assert.ok(cards.instructions.includes(CARD_INSTRUCTIONS) && !cards.instructions.includes(RECAP_INSTRUCTIONS));
 		const practice = activateWith(content(), session([]));
@@ -329,7 +331,7 @@ describe("plugin activation", () => {
 
 	it("without a bank, there is no deck, and no bank_questions tool either way", () => {
 		const none = activateWith(undefined, session([]));
-		assert.deepEqual([none.types, none.decks, none.tools], [[], [], ["write_recap"]]);
+		assert.deepEqual([none.types, none.decks, none.tools, none.lines], [[], [], ["write_recap"], []]);
 		assert.ok(!none.instructions.includes(CARD_INSTRUCTIONS));
 	});
 });

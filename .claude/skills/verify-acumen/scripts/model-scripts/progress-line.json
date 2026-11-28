@@ -1,0 +1,35 @@
+{
+	"steps": [
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "grade_card",
+					"arguments": {
+						"verdict": "wrong",
+						"line": "Scripted line: the key step is missing.",
+						"missClass": "execution",
+						"hints": [
+							"Scripted hint 1: look at the first step again.",
+							"Scripted hint 2: start from what changes first.",
+							"Scripted hint 3: a worked example with other numbers."
+						]
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "grade_card",
+					"arguments": {
+						"verdict": "wrong",
+						"line": "Scripted line: still missing the key step.",
+						"missClass": "execution"
+					}
+				}
+			]
+		}
+	]
+}
