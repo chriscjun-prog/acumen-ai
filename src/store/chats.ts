@@ -102,7 +102,8 @@ function listChats(): ChatSummary[] {
 			let cached = summaries.get(file);
 			if (cached?.key !== key) {
 				const record = getChat(name.slice(0, -5));
-				summaries.set(file, cached = { key, summary: record && summarize(record) });
+				if (!record) continue;
+				summaries.set(file, cached = { key, summary: summarize(record) });
 			}
 			if (cached.summary) listed.push({ ...cached.summary });
 		}
