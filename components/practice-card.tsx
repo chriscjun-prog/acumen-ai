@@ -16,7 +16,6 @@ export interface PracticeCardScreenProps {
 	ended: boolean;
 	available: boolean;
 	dictation: Dictation;
-	/** Why the session's last send failed, as a sentence. */
 	sendError?: string;
 	send(input: ChatInput, onAccepted?: () => void): Promise<boolean>;
 	move(move: "next" | "skip", problemId: string): Promise<string | null>;

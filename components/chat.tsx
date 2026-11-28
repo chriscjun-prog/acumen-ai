@@ -279,7 +279,6 @@ export function Chat({
 	chatId: string;
 	title: string;
 	initialMessages: LhMessage[];
-	/** The server's read of whether the active plugin problem can take answers, when the page has it. */
 	initialPluginProblemAvailability?: PluginProblemAvailability;
 	/** Memory-only settlement notice supplied on reopening. */
 	initialError?: string;

@@ -17,7 +17,7 @@ export default async function ChatPage({
 	if (!chat) notFound();
 	let resolveProblemType: ProblemTypeResolver | undefined;
 	if (chat.kind === "practice" && isCardSession(chat.messages)) {
-		try { resolveProblemType = (await getPluginHost()).resolveProblemType; } catch { /* the client reads availability itself */ }
+		try { resolveProblemType = (await getPluginHost()).resolveProblemType; } catch {}
 		chat = getChat(id);
 		if (!chat) notFound();
 	}

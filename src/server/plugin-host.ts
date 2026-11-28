@@ -277,7 +277,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 						if (typeof contribution.text !== "string" || !contribution.text.trim()) throw new Error("Plugin instructions must contain nonempty text");
 						const { when } = contribution;
 						if (when !== undefined && typeof when !== "function") throw new Error("Plugin instructions' when must be a function");
-						const registered: Instructions = { agents, text: contribution.text, ...(when ? { when: (context: PluginToolContext) => when.call(contribution, context) } : {}) };
+						const registered: Instructions = { agents, text: contribution.text, when: when?.bind(contribution) };
 						activation.instructions.add(registered);
 						return () => { activation.instructions.delete(registered); };
 					},
