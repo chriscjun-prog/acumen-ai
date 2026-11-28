@@ -63,8 +63,9 @@ the card screen. One row per served card: a first miss is written as missed at o
 and the retry's grade replaces it. **Skip** writes a skipped row, unless the card
 already has one. Those are a card session's only writers: it gets neither
 `write_recap` nor the Recap rules, and a Practice session without cards never gets the
-card rules (`when` on each instruction block). Numeric cards will get code's verdict from P1b's checker through
-`codeVerdict`; until then the model's verdict stands.
+card rules (`when` on each instruction block). P1b's quote checker (`src/numeric.ts`) is not wired to cards yet:
+`codeVerdict` returns null, so the model's verdict stands on numeric cards too. With
+`bank_questions` gone, `check_numeric` went with it.
 
 The Practice Record is `practice-record.jsonl` in the plugin's data folder, one entry
 per line (ADR 0004). The plugin keeps one open store (`openRecord`): after the first
