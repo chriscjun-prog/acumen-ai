@@ -82,9 +82,10 @@ from the session's rows with no model call: the Subtopics that improved, and the
 Subtopics to revisit, each with **Learn this**, which opens Learn in the Subtopic's
 Topic with its Ideas that are coming back attached (`roundSummary` in `src/deck.ts`).
 A card session left open gets the same summary when the learner next opens Home or
-starts a session, and stays open. A summary is written only when it differs from the
-one last written and has something to show, and the record keeps the last one per
-session.
+starts a session, and stays open. The record keeps the last summary per session, as
+Subtopic IDs in D1's line format, until the session answers a card after it; Learn
+this's Ideas are read from the rows when it shows. A summary is written only when it
+has something to show and the last one no longer holds.
 
 The Practice Record is `practice-record.jsonl` in the plugin's data folder, one entry
 per line (ADR 0004). The plugin keeps one open store (`openRecord`): after the first

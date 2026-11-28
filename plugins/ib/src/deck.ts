@@ -1,6 +1,6 @@
 import type { BankItem } from "./bank.ts";
 import type { Idea, Subtopic, SubtopicId } from "./curriculum.ts";
-import { addDays, type AnswerRow, type CardId, type IdeaId, type IsoDate, type OwnCard, type Revisit, type RoundSummary } from "./practice-record.ts";
+import { addDays, type AnswerRow, type CardId, type IdeaId, type IsoDate, type OwnCard } from "./practice-record.ts";
 import type { LevelId, TopicId } from "./topics.ts";
 
 /** What the deck reads from the parsed Curriculum Graph. */
@@ -314,6 +314,12 @@ export function subtopicLabels(curriculum: DeckCurriculum, answers: readonly Ans
 	return labels;
 }
 
+/** A Subtopic to revisit, with its Ideas the session left coming back: what its Learn this attaches. */
+export interface Revisit {
+	readonly subtopic: SubtopicId;
+	readonly ideas: readonly [IdeaId, ...IdeaId[]];
+}
+
 /**
  * The round summary's lists, from one session's answers, in curriculum order.
  * Improved: a card on the Subtopic was right with no hints and none missed
@@ -321,7 +327,7 @@ export function subtopicLabels(curriculum: DeckCurriculum, answers: readonly Ans
  * coming back, listed with every such Idea. A Subtopic that improved is not
  * also listed to revisit.
  */
-export function roundSummary(session: string, answers: readonly AnswerRow[], curriculum: DeckCurriculum): Pick<RoundSummary, "improved" | "revisit"> {
+export function roundSummary(session: string, answers: readonly AnswerRow[], curriculum: DeckCurriculum): { improved: SubtopicId[]; revisit: Revisit[] } {
 	const through = answers.slice(0, answers.findLastIndex(row => row.session === session) + 1);
 	const states = ideaStates(through);
 	const subtopicOf = new Map(curriculum.ideas.map(idea => [idea.id, idea.subtopic]));

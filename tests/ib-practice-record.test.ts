@@ -54,7 +54,7 @@ describe("the Practice Record file", () => {
 		const dir = scratch();
 		const store = openRecord(dir);
 		store.append({ summary: summary("chat_a", ["st_wc"]) });
-		store.append({ answer: right("chat_b:1", "acc-0001") });
+		store.append({ answer: { ...right("chat_b:1", "acc-0001"), session: "chat_b" } });
 		assert.deepEqual(store.read().summaries.map(s => s.session), ["chat_a"], "another session's answer leaves it");
 		store.append({ answer: right("chat_a:9", "acc-0009") });
 		assert.deepEqual(store.read().summaries, [], "an answer after it, by this store or another, means the session moved on");

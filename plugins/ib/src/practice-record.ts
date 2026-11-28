@@ -56,17 +56,11 @@ export interface OwnCard {
 	readonly ideas: readonly [IdeaId, ...IdeaId[]];
 }
 
-/** A Subtopic to revisit, with its Ideas the session left coming back: what its Learn this attaches. */
-export interface Revisit {
-	readonly subtopic: SubtopicId;
-	readonly ideas: readonly [IdeaId, ...IdeaId[]];
-}
-
 export interface RoundSummary {
 	readonly session: string;
 	readonly day: IsoDate;
 	readonly improved: readonly SubtopicId[];
-	readonly revisit: readonly Revisit[];
+	readonly revisit: readonly SubtopicId[];
 }
 
 /** One line of the record file. */
@@ -76,7 +70,7 @@ export interface PracticeRecord {
 	/** In the order each row was first written. */
 	readonly answers: readonly AnswerRow[];
 	readonly cards: readonly OwnCard[];
-	/** At most one per session: the last one written. */
+	/** At most one per session: the last one written, until the session answers a card after it. */
 	readonly summaries: readonly RoundSummary[];
 }
 
@@ -107,8 +101,7 @@ const ownCardSchema = z.strictObject({
 	ideas: z.array(ideaId).min(1).transform(ideas => ideas as [IdeaId, ...IdeaId[]]),
 });
 const subtopicId = z.custom<SubtopicId>(nonEmpty, "must be a nonempty string");
-const revisitSchema = z.strictObject({ subtopic: subtopicId, ideas: z.array(ideaId).min(1).transform(ideas => ideas as [IdeaId, ...IdeaId[]]) });
-const summarySchema = z.strictObject({ session: z.string().min(1), day: isoDateSchema, improved: z.array(subtopicId), revisit: z.array(revisitSchema) });
+const summarySchema = z.strictObject({ session: z.string().min(1), day: isoDateSchema, improved: z.array(subtopicId), revisit: z.array(subtopicId) });
 const entrySchema: z.ZodType<RecordEntry> = z.union([
 	z.strictObject({ answer: answerSchema }),
 	z.strictObject({ card: ownCardSchema }),
@@ -133,6 +126,8 @@ interface Parsed {
 	readonly answers: Map<string, AnswerRow>;
 	readonly cards: Map<CardId, OwnCard>;
 	readonly summaries: Map<string, RoundSummary>;
+	/** Sessions that answered a card after their last summary. */
+	readonly movedOn: Set<string>;
 	record: PracticeRecord | null;
 }
 
@@ -165,9 +160,12 @@ export function openRecord(directory: string): RecordStore {
 			const result = entrySchema.safeParse(value);
 			if (!result.success) throw new Error(`${RECORD_LOG_FILE}:${state.lines}: ${result.error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
 			const entry = result.data;
-			if ("answer" in entry) { if (!entry.answer.id.startsWith(V1_ROW)) state.answers.set(entry.answer.id, entry.answer); }
-			else if ("card" in entry) { if (!state.cards.has(entry.card.id)) state.cards.set(entry.card.id, entry.card); }
-			else state.summaries.set(entry.summary.session, entry.summary);
+			if ("answer" in entry) {
+				if (entry.answer.id.startsWith(V1_ROW)) continue;
+				state.answers.set(entry.answer.id, entry.answer);
+				if (state.summaries.has(entry.answer.session)) state.movedOn.add(entry.answer.session);
+			} else if ("card" in entry) { if (!state.cards.has(entry.card.id)) state.cards.set(entry.card.id, entry.card); }
+			else { state.summaries.set(entry.summary.session, entry.summary); state.movedOn.delete(entry.summary.session); }
 		}
 		state.record = null;
 	}
@@ -188,7 +186,7 @@ export function openRecord(directory: string): RecordStore {
 			return EMPTY_LOG;
 		}
 		if (!parsed || parsed.inode !== stat.ino || stat.size < parsed.offset) {
-			parsed = { inode: stat.ino, offset: 0, partial: Buffer.alloc(0), lines: 0, answers: new Map(), cards: new Map(), summaries: new Map(), record: null };
+			parsed = { inode: stat.ino, offset: 0, partial: Buffer.alloc(0), lines: 0, answers: new Map(), cards: new Map(), summaries: new Map(), movedOn: new Set(), record: null };
 		}
 		const state = parsed;
 		if (stat.size > state.offset) {
@@ -199,7 +197,7 @@ export function openRecord(directory: string): RecordStore {
 			catch (error) { parsed = null; throw error; }
 			state.offset = stat.size;
 		}
-		return state.record ??= { answers: [...state.answers.values()], cards: [...state.cards.values()], summaries: [...state.summaries.values()] };
+		return state.record ??= { answers: [...state.answers.values()], cards: [...state.cards.values()], summaries: [...state.summaries.values()].filter(s => !state.movedOn.has(s.session)) };
 	}
 
 	function append(entry: RecordEntry): void {

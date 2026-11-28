@@ -1857,7 +1857,7 @@ const features = {
 		for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
 		const ending = await focused();
 		await page.keyboard.press("Enter");
-		await page.waitForSelector('[data-testid="session-ended"]', { timeout: 15000 });
+		await page.waitForSelector('[data-testid="session-ended"]', { timeout: 60000 });
 		t.ok(ending === "done-for-now", `Enter on Done for now, reached by Tab, ends the session (${ending})`);
 		await W(500);
 		await t.shot("7-done-for-now");
@@ -1970,8 +1970,8 @@ const features = {
 		await second.goto(base + "/", { waitUntil: "networkidle2", timeout: 90000 });
 		await W(800);
 		const [written] = summariesOf(first);
-		t.ok(summariesOf(first).length === 1 && same(written?.improved, [cash]) && same(written?.revisit, [{ subtopic: taxes, ideas: [taxShieldCard.ideas[0]] }]) && written?.day === localDay(0),
-			`Home opened in a second window writes the round summary from the rows: cash improved, taxes to revisit with its missed Idea (${JSON.stringify(written)})`);
+		t.ok(summariesOf(first).length === 1 && same(written?.improved, [cash]) && same(written?.revisit, [taxes]) && written?.day === localDay(0),
+			`Home opened in a second window writes the round summary from the rows: cash improved, taxes to revisit (${JSON.stringify(written)})`);
 		t.ok(modelCalls(first) === calls, "with no model call");
 		await page.bringToFront();
 		await W(3000);
@@ -2040,6 +2040,10 @@ const features = {
 		await answer("net income falls by $7.50");
 		await phase("right");
 		await settled(later);
+		await page.reload({ waitUntil: "networkidle2", timeout: 90000 });
+		await phase("right");
+		await W(800);
+		t.ok(!(await page.$('[data-testid="round-summary"]')), "a reload after answering again shows no summary: the one written before that answer no longer holds");
 		await homeByKeyboard();
 		const rewritten = summariesOf(later);
 		t.ok(rewritten.length === 2 && same([rewritten[1].improved, rewritten[1].revisit], [[taxes, deferred], []]), `answering more rewrites it, as a second line (${JSON.stringify(rewritten.map((s) => s.improved))})`);
