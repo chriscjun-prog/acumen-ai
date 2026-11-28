@@ -48,9 +48,6 @@ export function TopicCards({ busy, onPractice, onQuestion, questionError = null 
 								<DumbbellIcon aria-hidden="true" className="size-3" />
 								Practice
 							</button>
-							<Link href={`/chat/new?mode=practice&topic=${topic.id}`} data-testid={`topic-pick-${topic.id}`} aria-label={`Pick ideas to practice in ${topic.label}`} className={ACTION}>
-								Pick ideas
-							</Link>
 						</span>
 					</li>
 				))}

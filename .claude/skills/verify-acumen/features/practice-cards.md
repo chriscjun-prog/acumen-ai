@@ -2,7 +2,7 @@
 
 With a Question Bank loaded, Practice is a deck of cards (BUILD-PLAN D2). Code poses each card from the deck, so the first card and every **Next** and **Skip** come with no model call. The Practitioner only grades, through `grade_card`, and code turns its verdict and the try into the flip. The card screen shows the card alone, never the transcript.
 
-`launch.sh --seed cards` copies the golden seed and runs `scripts/seed-cards.mjs` on the instance: three synthetic Accounting cards in `.run/instances/<port>/content/` (never real bank text) on three Ideas, two at the easier Level and one at the harder, and no Practice Record. `scripts/model-scripts/practice-cards.json` holds the grades the run asks for (a right verdict on a wrong quoted number, which code refuses, then wrong with three hints, partly right with a misconception, and right) and the reply to the typed Practice draft.
+`launch.sh --seed cards` copies the golden seed and runs `scripts/seed-cards.mjs` on the instance: three synthetic Accounting cards in `.run/instances/<port>/content/` (never real bank text) on three Ideas, two at the easier Level and one at the harder, and no Practice Record. `scripts/model-scripts/practice-cards.json` holds the grades the run asks for (a right verdict on a wrong quoted number, which code refuses, then wrong with three hints, partly right with a misconception, and right).
 
 ## Sub-features
 
@@ -17,7 +17,7 @@ With a Question Bank loaded, Practice is a deck of cards (BUILD-PLAN D2). Code p
 - `skip`: **Next** shows the harder card, tagged **Medium**. **Skip** shows another card and writes a skipped row. Both are timed against the same 300 ms bound.
 - `practice-again`: Home, then **Practice** on Accounting again, reopens the same open session on the same card, at "2 / 3 cards". Its sidebar row reads "2 / 3 cards" and how long ago, never "Problem waiting".
 - `done-for-now`: **Done for now** ends the session in code: `endedAt` is set, the card shows "This session has ended.", and the header button is gone. A second end changes nothing. The session made exactly the script's four grading calls, and the record holds three rows: missed, right, skipped.
-- `typed-draft`: a Practice draft with a typed question (`/chat/new?mode=practice&topic=accounting`) keeps it. Only Home's **Practice** opens on a card; this session sends the question to the Practitioner, whose scripted reply shows, and holds no card.
+- `typed-draft`: a question typed into the Practice draft (`/chat/new?mode=practice`) opens on itself as a card tagged "Your question", filed in Accounting by the matcher, with no model call (BUILD-PLAN D4).
 
 ## How to get to it (user POV)
 

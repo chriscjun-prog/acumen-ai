@@ -23,7 +23,6 @@ it("shows one card per Topic in content/topics.json order, each with Learn and P
 		assert.equal(learn?.getAttribute("href"), `/chat/new?topic=${topic.id}`, "Learn opens the Topic's goal box");
 		assert.equal(learn?.getAttribute("aria-label"), `Learn ${topic.label}`);
 		assert.equal(card.querySelector(`[data-testid="topic-practice-${topic.id}"]`)?.getAttribute("aria-label"), `Practice ${topic.label}`);
-		assert.equal(card.querySelector(`[data-testid="topic-pick-${topic.id}"]`)?.getAttribute("href"), `/chat/new?mode=practice&topic=${topic.id}`, "Pick ideas opens the Topic's Practice draft");
 	}
 });
 

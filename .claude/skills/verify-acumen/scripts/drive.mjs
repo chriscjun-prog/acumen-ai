@@ -377,14 +377,10 @@ const features = {
 		t.ok(fs.existsSync(scriptFile) && fs.existsSync(path.join(instance, "content", "bank")), "instance was launched with --seed bank --script bank-practice.json");
 		if (!fs.existsSync(scriptFile) || !fs.existsSync(path.join(instance, "content", "bank"))) return;
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
-		const opener = steps[0]?.content[0]?.text;
-		t.ok(steps.length === 1 && opener, "script has the bank-practice shape: one step, for the Pick ideas session");
-		if (!opener) return;
+		const unused = steps[0]?.content[0]?.text;
+		t.ok(steps.length === 1 && unused, "script has the bank-practice shape: one step, which no call should take");
+		if (!unused) return;
 		t.ok(/\[ib\] Question Bank: 4 items, 0 rejected/.test(fs.readFileSync(path.join(instance, "server.log"), "utf8")), "server log: the IB plugin loaded the seeded bank, every item tagged with a seeded curriculum Idea");
-		const settled = async (id) => {
-			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
-			await W(800);
-		};
 		const recordOf = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
 
 		await ctx.goHome();
@@ -408,36 +404,8 @@ const features = {
 		t.ok(!shown.length, `nowhere on the page is the answer shown before the learner gives it (${shown.join(", ") || "none"})`);
 
 		await ctx.goHome();
-		await page.click('[data-testid="topic-pick-accounting"]');
-		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search.includes("topic=accounting"), { timeout: 60000 });
-		await page.waitForFunction(() => document.querySelector('[data-testid="practice-props-chip"]')?.textContent === "Pick ideas", { timeout: 30000 });
-		t.ok((await text(page)).includes("Practice Accounting"), "Pick ideas on the Accounting card opens the Practice Accounting draft");
-		await t.shot("5-pick-ideas-draft");
-		await page.click('[data-testid="practice-props-chip"]');
-		await page.waitForSelector('[data-testid="chain-table"]', { timeout: 10000 });
-		await page.waitForSelector('[data-testid^="cluster-checkbox-"]', { timeout: 30000 }).catch(() => {});
-		await W(800);
-		const picker = await text(page, '[data-testid="chain-table-overlay"]');
-		const sources = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="cluster-checkbox-"]')].map((e) => e.getAttribute("data-testid")));
-		t.ok(picker.includes("1 chain · 2 nodes"), `the picker counts only the chain and ideas taught in Accounting (${picker.split("\n")[0]})`);
-		t.ok(sources.length === 1 && picker.includes("learn database"), `the picker lists only the source holding that chain (${sources.join(", ")})`);
-		await t.shot("6-picker-taught-only");
-		await domClick(page, `[data-testid="${sources[0]}"]`);
-		await W(300);
-		await domClick(page, '[data-testid="chain-practice-done"]');
-		await page.waitForFunction(() => document.querySelector('[data-testid="practice-props-chip"]')?.textContent === "2 ideas picked", { timeout: 10000 });
-		await t.shot("7-ideas-picked");
-		await page.click('div[aria-label="What do you want to practice?"]');
-		await page.keyboard.press("Enter");
-		await page.waitForFunction(() => location.pathname.startsWith("/chat/") && location.pathname !== "/chat/new", { timeout: 60000 });
-		const pickedId = new URL(page.url()).pathname.split("/").pop();
-		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, opener);
-		await settled(pickedId);
-		await t.shot("8-picked-session");
-		const picked = recordOf(pickedId);
-		const context = picked.messages.find((m) => m.role === "custom" && m.customType === "graph-context");
-		t.ok(picked.kind === "practice" && picked.topic === "accounting", `the new session is an Accounting Practice session (${picked.kind}, ${picked.topic})`);
-		t.ok(JSON.stringify(context?.details?.propositions?.map((p) => p.id).sort()) === '["n_465398b5356a","n_83a70c800393"]', "its session context holds the two picked ideas");
+		await page.waitForSelector('[data-testid="topic-practice-accounting"]', { timeout: 30000 });
+		t.ok(!(await page.$('[data-testid^="topic-pick-"]')) && !recordOf(chatId).messages.some((m) => m.role === "assistant" && m.provider !== "synthetic"), "Home offers no Pick ideas, and the session made no model call");
 	},
 
 	async recap(ctx, t) {
@@ -988,7 +956,7 @@ const features = {
 			actions: [...e.querySelectorAll("a, button")].map((b) => b.textContent.trim()),
 		})));
 		t.ok(cards.length === 9 && cards.every((c, i) => c.id === topics[i].id && c.label === topics[i].label), `nine Topic cards in content/topics.json order and labels (${cards.map((c) => c.label).join(", ")})`);
-		t.ok(cards.every((c) => c.actions.join() === "Learn,Practice,Pick ideas"), "every Topic card has Learn, Practice and Pick ideas");
+		t.ok(cards.every((c) => c.actions.join() === "Learn,Practice"), "every Topic card has Learn and Practice, and no Pick ideas");
 		const free = await page.$$eval('[data-testid="mixed-review"] :is(a, button)', (els) => els.map((e) => e.textContent.trim()));
 		t.ok(free.join() === "Practice", `Mixed review offers Practice only (${free.join(", ")})`);
 		const paste = await page.$eval('[data-testid="paste-question"]', (el) => ({ box: el.querySelector("textarea")?.getAttribute("aria-label"), waits: el.querySelector('[data-testid="paste-question-practice"]')?.disabled }));
@@ -1662,9 +1630,8 @@ const features = {
 		if (!seeded) return;
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
 		const [claim, wrong, partly, right] = [0, 1, 2, 3].map((i) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === "grade_card")?.arguments);
-		const typedReply = steps[4]?.content.find((b) => b.type === "text")?.text;
-		t.ok(steps.length === 5 && claim?.verdict === "right" && claim.numeric?.[0]?.quote && wrong?.hints?.length === 3 && partly?.misconception && right?.verdict === "right" && typedReply, "script has the practice-cards shape");
-		if (!(claim && wrong && partly && right && typedReply)) return;
+		t.ok(steps.length === 4 && claim?.verdict === "right" && claim.numeric?.[0]?.quote && wrong?.hints?.length === 3 && partly?.misconception && right?.verdict === "right", "script has the practice-cards shape");
+		if (!(claim && wrong && partly && right)) return;
 		const [first, second, third] = PRACTICE_CARDS;
 		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.jsonl");
 		const rows = () => {
@@ -1858,21 +1825,21 @@ const features = {
 		const again = await page.evaluate(async (id) => (await (await fetch(`/api/chats/${id}/end`, { method: "POST" })).json()).endedAt, chatId);
 		t.ok(again === endedAt && rows().length === 3 && modelCalls(chatId) === 4, `a second Done for now changes nothing (${again}), and the session made exactly the script's four grading calls`);
 
-		const typed = "Why does goodwill never get amortized under US GAAP?";
-		await page.goto(`${base}/chat/new?mode=practice&topic=accounting`, { waitUntil: "networkidle2" });
-		await page.waitForSelector('div[aria-label="What do you want to practice?"]', { timeout: 30000 });
-		await page.click('div[aria-label="What do you want to practice?"]');
+		const typed = "Why does a rise in inventory use cash?";
+		await page.goto(`${base}/chat/new?mode=practice`, { waitUntil: "networkidle2" });
+		await page.waitForSelector('div[aria-label="Paste your own question"]', { timeout: 30000 });
+		await page.click('div[aria-label="Paste your own question"]');
 		await page.keyboard.type(typed);
 		await page.keyboard.press("Enter");
 		await page.waitForFunction(() => location.pathname.startsWith("/chat/") && location.pathname !== "/chat/new", { timeout: 60000 });
 		const typedId = new URL(page.url()).pathname.split("/").pop();
-		await page.waitForFunction((s) => document.body.innerText.includes(s), { timeout: 60000 }, typedReply);
-		await settled(typedId);
+		await page.waitForSelector('[data-testid="practice-card"][data-phase="front"]', { timeout: 60000 });
+		await W(600);
 		await t.shot("8-typed-practice-draft");
+		c = await card();
 		const typedSession = chatOf(typedId);
-		const firstUser = typedSession.messages.find((m) => m.role === "user");
-		t.ok(typedSession.kind === "practice" && !typedSession.messages.some((m) => m.customType === "practice-cards") && JSON.stringify(firstUser?.content).includes("goodwill") && !(await page.$('[data-testid="practice-card"]')),
-			"a Practice draft with a typed question keeps it: the Practitioner gets the question, and no card replaces it");
+		t.ok(typedSession.topic === "accounting" && typedSession.messages[0]?.customType === "practice-cards" && c.question === typed && JSON.stringify(c.tags) === '["Easy","Your question"]' && modelCalls(typedId) === 0,
+			`a question typed into the Practice draft opens on itself as a card tagged "Your question", in Accounting, with no model call (${c.tags.join(" | ")}: ${c.question})`);
 		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
 	},
 
