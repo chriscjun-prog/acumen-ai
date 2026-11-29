@@ -13,6 +13,6 @@ Practice became a deck of cards on 2026-11-27. Until then the Practice Record he
 - Leaving a session loses no answer, because each one is stored when its card flips. A session left open only needs its round summary, which code computes on the next Home open or session start.
 - Card sessions no longer use the `write_recap` tool, the Recap card or the automatic Recap's model call (BUILD-PLAN D3b). Model-posed Practice keeps them until BUILD-PLAN R1.
 - A scheduling rule can change in code without migrating data, because every rule reads the same rows.
-- The version 1 file converts once into rows. A solid entry becomes a right answer and a missed or careless entry becomes a miss, on the Recap's date. A converted row names no card, because version 1 never stored one.
+- The version 1 file, `practice-record.json`, is never rewritten. Every read turns its Recaps into rows and merges them with the log's rows, and model-posed Practice keeps adding Recaps to it until BUILD-PLAN R1. A solid entry becomes a right answer and a missed or careless entry becomes a miss, on the Recap's date. A converted row names no card, because version 1 never stored one.
 - The record grows by one row per answer. A student who answers 100 cards a day for a year writes about 36,500 rows, so BUILD-PLAN D1 measured the deck's speed at that size and picked JSONL, in `practice-record.jsonl`. Appending a row costs about 0.1 ms, against 49 ms to rewrite one JSON file.
 - Moving the record into core later still means migrating student data on every student's server (ADR 0001).

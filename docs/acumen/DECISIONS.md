@@ -2,7 +2,7 @@
 
 Planning notes for turning LearnHarness into an IB technical-interview prep product.
 These items are working assumptions. Some are still open; they are marked **Open**.
-A line marked *(root's call 2026-11-27/28, owner to confirm)* is a rule the overnight build shipped without the owner. Each one is listed again under [Open](#open), for the owner to confirm or change.
+A line marked *(root's call 2026-11-27/28, owner to confirm)* is a rule the overnight build shipped without the owner. A line marked *(shipped behavior, owner to confirm)* is code that departs from an earlier owner rule. Each one is listed again under [Open](#open), for the owner to confirm or change.
 Prices were checked on 2026-11-16 and change often. Recheck them before you rely on them.
 
 See [IB-FORK-MAP.md](IB-FORK-MAP.md) for which features are plugins and which need core changes, and [ROADMAP.md](ROADMAP.md) for the launch steps.
@@ -107,7 +107,7 @@ Practice is a deck of cards with a tutor behind it. It replaces the open problem
 - Code picks every card, records every answer and decides what comes back. None of that uses a model call.
 - A card never shows an Idea. Students see Topics and Subtopics (see Curriculum Graph).
 - Card sessions need a loaded Question Bank. With no bank, or with the IB plugin off, Practice runs LearnHarness's model-posed sessions (see End session and Done for now).
-- **Practice** on a Topic card reopens that Topic's open card session, on its current card, until Done for now ends it. A Level reopens only its own open session, Mixed review reopens an open card session with no Topic, and Practice this creates or reopens its own (root's call 2026-11-27/28, owner to confirm).
+- **Practice** on a Topic card reopens that Topic's open card session, on its current card, until Done for now ends it. That includes an open Your question session filed under the Topic, because both have a Topic and no Level or Subtopics. A Level reopens only its own open session, Mixed review reopens an open card session with no Topic, and Practice this creates or reopens its own (root's call 2026-11-27/28, owner to confirm).
 
 ##### The card
 
@@ -137,7 +137,7 @@ Practice is a deck of cards with a tutor behind it. It replaces the open problem
   1. A nudge.
   2. The first step.
   3. A worked example with different numbers.
-- The tutor writes all three hints with the first-miss grade. The first shows with the flip. **Another hint** on the retry side opens the second and then the third at once, with no model call (root's call 2026-11-27/28, owner to confirm). The student can also ask in the chat. The front of the card keeps the owner's three choices.
+- The tutor writes all three hints with the first-miss grade. The first shows with the flip. **Another hint** on the retry side opens one more hint per click, the second and then the third, with no model call (root's call 2026-11-27/28, owner to confirm). The student can also ask in the chat. The front of the card keeps the owner's three choices.
 - Using hints quietly counts for less. A right answer that needed a hint brings its Ideas back, as a miss does. The student never sees a score.
 - The tutor grades through a structured tool, not free text. The tool takes the verdict (right, partly right or wrong), the feedback line, the three hints on a first miss, the misconception when there is one, the doctrine's miss class, and which of the card's Ideas the miss was on. Code turns the verdict and the try count into the flip.
 - A grade that never arrives shows "The tutor did not grade that answer. Answer again, or skip the card." From the 3rd refused grading call on one answer, D2b (#30) stops grading for that answer across turns, tabs and restarts, and the card shows the same line (root's call 2026-11-27/28, owner to confirm).
@@ -145,7 +145,7 @@ Practice is a deck of cards with a tutor behind it. It replaces the open problem
 ##### Skips
 
 - A skipped card comes back in the next session, tagged "You skipped this". A skip doesn't count as wrong. It doesn't count toward progress, and it doesn't change any Idea.
-- Since D6 (#27), a skipped card never comes back in the session that skipped it, even when nothing else is left in scope. The card screen then says "There are no more cards here for now." (root's call 2026-11-27/28, owner to confirm).
+- Skipped cards wait until the next session (owner's spec). Since D6 (#27), that holds even when nothing else is left in scope, and the card screen then says "There are no more cards here for now." (root's call 2026-11-27/28, owner to confirm).
 - Skip on the retry side, after a first miss, keeps that miss and writes no skip (root's call 2026-11-27/28, owner to confirm).
 
 ##### Ways into Practice
@@ -153,7 +153,7 @@ Practice is a deck of cards with a tutor behind it. It replaces the open problem
 All of these open the same card screen:
 
 - **Practice** on a Topic card opens the Topic's deck. **Easy**, **Medium** or **Hard** on the card narrows the deck to one Level.
-- **Mixed review** on Home covers all Topics together and has no Level. It serves the weakest due Idea first, at any Level, where the weakest has the lowest count of clean answers minus misses. Within each group it takes the Topic the session has served least (root's call 2026-11-27/28, owner to confirm). It replaces Free for all (2026-11-24), which mixed every Topic without that order.
+- **Mixed review** on Home covers all Topics together, starting with the student's weakest Ideas (owner's spec). It has no Level button. It serves the weakest due Idea first, at any Level, where the weakest has the lowest count of clean answers minus misses, and the weakest-Ideas group (group 4) works the same way. Otherwise it follows the Level step like any other deck. The Topic the session has served least is only the last tiebreak (root's call 2026-11-27/28, owner to confirm). It replaces Free for all (2026-11-24), which mixed every Topic without that order.
 - **Practice this** on the knowledge graph page practices one Subtopic, or several selected together. It replaces the **Pick ideas** step (2026-11-24), whose chain picker showed Ideas. D4 (#29) removed Pick ideas.
 - Practice this skips Home's model-setup check. Code poses the first card, and grading refuses until models are set (root's call 2026-11-27/28, owner to confirm).
 - **Paste your own question** on Home turns the pasted text into a card tagged "Your question". The card joins the student's deck and comes back like any other card. A question typed into a Practice draft also becomes a Your question card (root's call 2026-11-27/28, owner to confirm).
@@ -171,7 +171,8 @@ The deck puts these first, in this order:
 - Group 2 is the root's placement. The owner's list has four groups and says skipped cards wait until the next session. Placing them second makes a skipped card really come back in that session (root's call 2026-11-27/28, owner to confirm).
 - In group 3, an Idea counts as just taught when no card on it was answered on or after the last day Learn taught it (root's call 2026-11-27/28, owner to confirm).
 - Group 4 holds clear Ideas with more misses than clean answers, not answered today (root's call 2026-11-27/28, owner to confirm).
-- Within each group, easier cards come first while the student is doing well. Each session starts at Easy. Two right answers in a row with no hints move it up one Level, a miss moves it down one Level, and a hinted right answer restarts the run. Cards nearest the session's Level come first, easier before harder (root's call 2026-11-27/28, owner to confirm).
+- Within each group, easier cards come first while the student is doing well (owner's spec).
+- Each session starts at Easy. Two right answers in a row with no hints move it up one Level, a miss moves it down one Level, and a hinted right answer restarts the run. Cards nearest the session's Level come first, easier before harder (root's call 2026-11-27/28, owner to confirm).
 - Skipped cards wait until the next session, even when nothing else is left (see Skips).
 - Two cards on the same Idea never come back to back. The doctrine's interleaving rule survives here.
 - An answered card never comes twice in a session. When nothing fresh is left, the deck drops that rule first and interleaving second (root's call 2026-11-27/28, owner to confirm).
@@ -180,7 +181,8 @@ The deck puts these first, in this order:
 ##### When cards come back
 
 - After a miss, or a right answer that needed hints, that Idea comes back every day (owner answer 1).
-- It stops once the student gets it right with no hints on two days in a row. In code, that means two returns in a row, on two different days after the miss, each right with no hints. A day without Practice doesn't break the run (root's call 2026-11-27/28, owner to confirm).
+- It stops once the student gets it right with no hints on two days in a row (owner's spec).
+- In code, that means two returns in a row, on two different days after the miss, each right with no hints. A day without Practice doesn't break the run (root's call 2026-11-27/28, owner to confirm).
 - A later miss brings it back again.
 - A right answer with no hints, the first time an Idea comes up, starts no returns.
 - An Idea that has been answered and is not coming back is **clear**.
@@ -202,8 +204,8 @@ The deck puts these first, in this order:
 - The model reads what the student meant, and code grades the number.
 - For each numeric value, the grading tool gives a quote of the student's final answer and a sign. The sign says which way the number goes against the value's label, as the bank signs it. Code checks that the quote is in the student's answer word for word, reads its number, unit and scale, and grades it with the model's sign against the item's `numeric` values within tolerance (P1b, #20).
 - Code reads no sign from the student's text. A model that misreads a sign gets the number graded with that sign (root's call 2026-11-27/28, owner to confirm).
-- A missing quote, or a quote with no number or with several numbers, is `unclear`.
-- Each value gets one grade per answer, enforced in code, and an unclear grade is final for that answer too. Since D2b (#30), the same answer sent again word for word keeps its grades (root's call 2026-11-27/28, owner to confirm).
+- A missing quote is `unclear`, and so is a quote that is not in the answer word for word, that starts or ends inside a word or number, or that holds no number or several numbers.
+- Each value gets one grade per answer, enforced in code. An unclear quote is final for that answer too. A value left unquoted is not kept, so a later grading call on the same answer can still quote it and get it graded. Since D2b (#30), the same answer sent again word for word keeps its grades (root's call 2026-11-27/28, owner to confirm).
 - A numeric card is right only when code grades every value right. A card can't ask the student to restate, so a badly quoted right answer costs a retry (root's call 2026-11-27/28, owner to confirm).
 - This replaces the free-text checker that P1 tried in three rounds (PR #10). P1a (#14) landed the bank tool first, and P1b (#20) landed the checker after three more fix rounds.
 - Numeric bank questions store their answers as data. The AI explains misses.
@@ -259,17 +261,17 @@ The deck puts these first, in this order:
 - Code writes the summary from the session's answers, which are already in the Practice Record. It costs no model call. In card sessions it replaces the `write_recap` tool, the Recap's Solid, Learn next and Careless sections, and the model call that the automatic Recap made. Model-posed Practice keeps them until the legacy Practice paths retire (BUILD-PLAN R1).
 - The summary lists only what this session's answers showed, so it never inflates progress.
 - **Learn this** opens a Learn session in the card's Topic, or the Subtopic's Topic, with the Ideas attached, so the probe starts at the gaps. L1's core change, which lets a Learn session start with attached propositions, carries it. The new-session box names the Subtopic, not the Ideas.
-- In the round summary, Learn this attaches the Subtopic's Ideas that are coming back. In Mixed review, each Subtopic opens Learn in its own Topic (root's call 2026-11-27/28, owner to confirm).
+- In the round summary, Learn this attaches the Subtopic's Ideas that this session answered and that are coming back. In Mixed review, each Subtopic opens Learn in its own Topic (root's call 2026-11-27/28, owner to confirm).
 - The Learn session that Learn this opens shows a **Back to your card** link. The link reopens the Practice session on the same card, still flipped (root's call 2026-11-27/28, owner to confirm).
 
 #### Practice Record and returning Ideas (decided 2026-11-24, reshaped 2026-11-27)
 
 - The **Practice Record** is each student's history of every card answer. Each row holds the card, its Ideas, its Topic, the session, the day, the result (right, right with hints, missed or skipped), the hints used and the miss class. The record also holds the student's own pasted cards and each session's round summary.
 - It lives in the IB plugin's own storage, not in the core store. See [ADR 0001](../adr/0001-practice-record-in-plugin-storage.md) and [ADR 0004](../adr/0004-practice-record-stores-card-answers.md).
-- In card sessions, the grading tool and the Skip control are its only writers. Each writes one row to `practice-record.jsonl` when the card flips, so leaving a session never loses an answer.
+- In card sessions, the grading tool and the Skip control are the only writers of answer rows. Each writes one row to `practice-record.jsonl` when the card flips, so leaving a session never loses an answer. A pasted question writes its own card line, and the round summary writes its summary line, to the same file.
 - Code derives everything else from the rows: each Idea's state, the next card, the Subtopic labels, the progress line and the round summary.
 - **An Idea** is a Curriculum Graph Idea when one matches. Bank questions always carry theirs, and pasted questions are matched to them. Only when nothing matches is the Idea a short written label.
-- The record from before 2026-11-27, one Recap per session, converts once into rows (BUILD-PLAN D1).
+- The record from before 2026-11-27, one Recap per session, stays in `practice-record.json` and is never rewritten. Every read turns its Recaps into rows and merges them with the log's rows (BUILD-PLAN D1). Model-posed Practice still adds Recaps to that file until BUILD-PLAN R1.
 - **Cost:** the Practice Record and the deck make no model calls.
 - **Web:** the record lives in each student's data folder, so per-student servers need no change.
 
@@ -315,7 +317,7 @@ Checked against `docs/teaching-methodology.md`, the probe doctrine, and the prac
 - Every Learn session keeps its **End session** button, which ends the session cleanly.
 - In a card session, **Done for now** is the end button (owner answer 4 keeps it). It ends the session in code and shows the round summary.
 - Done for now waits for no model call, because every answer is already in the Practice Record. A repeated click, or the IB plugin being off, can't leave a session half ended. This is owner answer 3 ("Changing the recap"), and it resolves R1's End session flag from the trail audit.
-- Model-posed Practice keeps **End session**. With the IB plugin on, the Practitioner ends the session through `write_recap`, until BUILD-PLAN R1. With the IB plugin off there is no deck and no Recap tool, so End session asks the Practitioner to run its closing retests and wrap up, the LearnHarness way, with no summary.
+- Model-posed Practice keeps **End session**. With the IB plugin on, the Practitioner ends the session through `write_recap`, until BUILD-PLAN R1. With the IB plugin off there is no deck and no Recap tool, so End session asks the Practitioner to run its closing retests and wrap up, the LearnHarness way, with no summary. The session is never marked ended: the end route refuses model-posed Practice, and only `write_recap` ends it. This departs from the 2026-11-27 rule that End session ends it at once (shipped behavior, owner to confirm).
 - A session left open gets its round summary on the next Home open or session start (owner follow-up 3), and stays open. There is no idle timer and no server stop hook. A2 (#18) removed A1's.
 - Model-posed sessions left open still get a model-written Recap, one at a time, least recently updated first, until BUILD-PLAN R1.
 - Removing the stop hook also removes the shutdown gap, the risk that Electron's SIGKILL 3 s after SIGTERM cuts off a Recap, and the hosted-mode concern about the hook.
@@ -364,7 +366,7 @@ The build went ahead on the rules marked *(root's call 2026-11-27/28, owner to c
 - All three hints arriving with the first-miss grade, and **Another hint** on the retry side opening the second and third.
 - Partly right on the retry counting as wrong again.
 - Skip on the retry side keeping the first miss.
-- A numeric card being right only when code grades every value right, with an unclear quote final for that answer.
+- A numeric card being right only when code grades every value right, with an unclear quote final for that answer and an unquoted value still open to a later call.
 - The sign of a number being the model's reading against the label, so a misread sign is graded as read.
 - One grade per value per answer, kept when the same answer is sent again.
 - Grading stopping after 3 refused calls on one answer.
@@ -372,8 +374,8 @@ The build went ahead on the rules marked *(root's call 2026-11-27/28, owner to c
 - Type, Speak and Enter on a card: Speak starts dictation, and Enter on a finished card is Next.
 - The sidebar row of an open card session showing "142 / 380 cards", or "Cards".
 - **Next** as an outline button beside Learn this, and no Learn this on a card with no Curriculum Graph Idea.
-- Practice on a Topic card, a Level or Mixed review reopening its open card session instead of starting a new one.
-- Mixed review having no Level, and serving the weakest due Idea first, then the Topic the session has served least.
+- Practice on a Topic card, a Level or Mixed review reopening its open card session instead of starting a new one, and Practice on a Topic card also reopening an open Your question session filed under that Topic.
+- Mixed review having no Level button, serving the weakest due or weakest Idea first at any Level, otherwise following the Level step, with the Topic the session has served least as the last tiebreak.
 - Practice this skipping Home's model-setup check.
 - A question typed into a Practice draft becoming a Your question card.
 - A weak paste match getting a written label and the nearest bank questions' Topic.
@@ -383,11 +385,16 @@ The build went ahead on the rules marked *(root's call 2026-11-27/28, owner to c
 - The round summary's Improved rule, and To revisit leaving out a Subtopic that improved.
 - A Home open or a new session writing the round summary without ending the session.
 - Done for now with no answers showing no summary.
-- Learn this in a round summary attaching only the Subtopic's returning Ideas, each in its own Topic in Mixed review.
+- Learn this in a round summary attaching only the Subtopic's returning Ideas that the session answered, each in its own Topic in Mixed review.
 - **Back to your card** in a Learn session that Learn this opened.
 - "To revisit" on a Topic card counting Ideas missed in other Topics.
 - A Subtopic's history counting a miss on another Subtopic's Idea of a shared card.
 - "tutor is replying…" while the tutor replies.
+
+**Departures from an owner rule or answer:**
+
+- Whether End session in model-posed Practice with the IB plugin off should end the session at once, as the 2026-11-27 rule said. Today it runs a closing turn and the session stays open.
+- Whether H1 should still be merged, as owner answer 6 said, or stay superseded by D6 (#27), which the root chose (BUILD-PLAN H1). PR #13 is still open.
 
 **Questions with no rule yet:**
 

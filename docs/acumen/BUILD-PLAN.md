@@ -6,7 +6,7 @@ Written 2026-11-24. This is a checklist. Each PR below is one change with its ow
 
 Updated 2026-11-27. The owner made Practice a deck of cards ([DECISIONS.md](DECISIONS.md), "Practice", decided 2026-11-27). Each first-plan PR below now has a **Status** line. The new phase, [Practice as cards](#practice-as-cards-planned-2026-11-27), follows S2.
 
-Updated 2026-11-29. Every PR in both plans has landed or been superseded, and each **Status** line says which. Two items are open: R1, which retires the legacy Practice paths, and B7 (#33).
+Updated 2026-11-29. Every PR in both plans has landed or been superseded, and each **Status** line says which. One item is in flight: R1, which retires the legacy Practice paths. One root's call waits for the owner: superseding H1 instead of merging it (see H1).
 
 ## What changes
 
@@ -49,7 +49,7 @@ F0 CI triage
 | L1 | R1, G1 | Graph core | session start path (attached propositions), Recap button | done, #11 |
 | R1 | F1, F2, T1 | Practice | `plugins/ib/` record and Recap tool, chat header (End session), verify feature file | done, #8, partly superseded |
 | P1 | R1 | Practice | `plugins/ib/` bank tool and numeric checker | split: P1a #14, P1b #20; #10 open, superseded |
-| H1 | T1, R1 | Practice | host API for a card line, `plugins/ib/` | superseded by D6 (#27); #13 open, not merged |
+| H1 | T1, R1 | Practice | host API for a card line, `plugins/ib/` | superseded by D6 (#27) (root's call, owner to confirm); #13 open, not merged |
 | A1 | R1 | Practice | `plugins/ib/` idle timer, server stop hook | done, #12, replaced by A2 (#18) |
 | M1 | G1 + Curriculum Graph | Practice | `plugins/ib/` matcher tool | replaced by D4 (#29) |
 | S1 | F0 | Statement Flow | `plugins/ib-charts/` (new, separate from `plugins/ib/`) | done, #1 |
@@ -196,7 +196,7 @@ Step 11 (finance problem plugin with code grading) and step 14's numeric checks 
 
 ## H1. Progress line on Topic cards
 
-**Status:** Superseded by D6 (#27), which carried over its host API and replaced its line with the card count. PR #13 is still open and not merged, for the owner to close.
+**Status:** Superseded by D6 (#27), which carried over its host API and replaced its line with the card count (root's call, owner to confirm). Owner answer 6 said H1 is to be merged. PR #13 is still open and not merged, so the owner can merge it or close it. DECISIONS lists this under Open.
 
 - [ ] Depends on: T1, R1.
 - [ ] Change: a small host API that lets a plugin supply one line per card. The IB plugin fills it from the Practice Record. The wording is still Open in DECISIONS, so the owner picks it at review.
@@ -283,7 +283,7 @@ These ran alongside the plan and are not planned here:
 - **B5.** Done, #25. The `topics` and `dictation-key-terms` verify features script the left-open Recap that A2 added.
 - **B6.** Done, #32. The `taught-graph` verify feature turns the IB plugin off to reach Practice's graph reads.
 - **D2b.** Done, #30. A number is graded once per answer, and grading stops after 3 refused calls on one answer.
-- **B7.** Open, #33. A turn that runs when a session opens shows on the open page without a reload.
+- **B7.** Done, #33. A turn that runs when a session opens shows on the open page without a reload.
 
 ### How the card screen is built
 

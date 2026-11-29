@@ -19,7 +19,7 @@ One of three difficulty levels: Easy (the basic ideas and calculations), Medium 
 _Avoid_: Difficulty, tier, Basic, Advanced
 
 **Mixed review**:
-Practice across every Topic at once, starting with the student's weakest Ideas. It is not a Topic, has no Level and has no Learn session. It replaced Free for all.
+Practice across every Topic at once, starting with the student's weakest Ideas. It is not a Topic, can't be narrowed to one Level and has no Learn session. It replaced Free for all.
 _Avoid_: Free for all, mixed mode, mock interview
 
 **Learn session**:
@@ -27,7 +27,7 @@ A session in one Topic that probes for gaps and then teaches them, using LearnHa
 _Avoid_: Lesson, teach session
 
 **Practice session**:
-One sitting with the student's deck, in a Topic, a Level, some Subtopics or Mixed review. The student answers cards, and the Practitioner grades and hints. It ends with Done for now. With no Question Bank loaded, or with the IB plugin off, it runs LearnHarness's model-posed problems instead and ends with End session.
+One sitting with the student's deck, in a Topic, a Level, some Subtopics or Mixed review. The student answers cards, and the Practitioner grades and hints. It ends with Done for now. With no Question Bank loaded, or with the IB plugin off, it runs LearnHarness's model-posed problems instead and has End session. With the IB plugin on, the Practitioner's Recap ends it. With the IB plugin off, End session runs a closing turn but leaves the session open (shipped behavior, owner to confirm; see DECISIONS, End session and Done for now).
 _Avoid_: Drill, quiz
 
 ### Practice
@@ -41,7 +41,7 @@ Every card one student can be served in a Practice session: the bank questions i
 _Avoid_: Queue, playlist, set
 
 **Your question**:
-A card made from a question the student pasted on Home, tagged "Your question". It joins their deck and comes back like any other card. It is never added to the Question Bank.
+A card made from a question the student pasted on Home or typed into a Practice draft, tagged "Your question". It joins their deck and comes back like any other card. It is never added to the Question Bank.
 _Avoid_: Custom question, pasted card, own card (in student-facing text)
 
 **Progress line**:
@@ -53,7 +53,7 @@ The three hints a card can give, each more specific than the last: a nudge, the 
 _Avoid_: Clue, help
 
 **Returning Idea**:
-An Idea that comes back every day after a miss or a right answer that needed a hint, until the student answers it right with no hints on two later days, with no miss between.
+An Idea that comes back every day after a miss or a right answer that needed a hint, until the student answers it right with no hints on two later days, with no miss or hinted right answer between.
 _Avoid_: Due item, review item
 
 **Done for now**:
@@ -69,11 +69,11 @@ The button that opens a Learn session with Ideas attached, named by their Subtop
 _Avoid_: Learn these (the Recap's button), study this
 
 **Practice this**:
-The graph-page button that opens a Practice session on one Subtopic, or on several selected together.
+The graph-page button that opens a Practice session on one Subtopic, or on several selected together. With several selected, it reads **Practice these**.
 _Avoid_: Pick ideas
 
 **Graph page**:
-The IB plugin page that shows the whole curriculum by Subtopic, grouped by Topic. Untaught Subtopics are faint gray, and the rest show their Subtopic label.
+The IB plugin page that shows the whole curriculum by Subtopic, grouped by Topic. A Subtopic with nothing taught and no card answered is faint gray, and the rest show their Subtopic label.
 _Avoid_: Canvas, knowledge map
 
 **Subtopic label**:
