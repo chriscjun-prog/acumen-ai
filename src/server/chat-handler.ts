@@ -555,9 +555,6 @@ export async function handleChatInput(
 		return settledTurnResponse(); // the cheap terminal — no beginTurn, no turn
 	}
 
-	// The record decides whether a continue is owed, not the view that sent
-	// it: a second tab's continue can arrive after the first tab's turn
-	// already settled it.
 	if (input.type === "continue" && !needsContinuation(record.messages)) return settledTurnResponse();
 
 	// One turn per chat, ever. A second request while a turn runs means a

@@ -118,12 +118,6 @@ export function readPracticeCardFlip(value: unknown): PracticeCardFlip | null {
 	}
 }
 
-/**
- * Whether a tool result ends a card's grading turn: a flip, or the error
- * result of a grading tool that gave up on the answer with
- * `details.cardUngraded: true`. Nothing continues such a turn: the card
- * stays ungraded until the learner answers again.
- */
 export function endsCardTurn(result: { readonly isError?: boolean; readonly details?: unknown }): boolean {
 	const details = result.details as { cardFlip?: unknown; cardUngraded?: unknown } | null | undefined;
 	return result.isError ? details?.cardUngraded === true : !!readPracticeCardFlip(details?.cardFlip);
