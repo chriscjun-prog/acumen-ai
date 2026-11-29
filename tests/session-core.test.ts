@@ -1300,7 +1300,7 @@ describe("resumeStream (the reattach path)", () => {
 		const m = model();
 		const sending = m.send({ type: "text", text: "quiz me" });
 		await new Promise((r) => setTimeout(r, 5)); // the POST is in flight
-		m.stop(); // StrictMode's simulated unmount lands mid-submit
+		m.stop(); // the view unmounts mid-submit, with no connect() after
 		resolvePost(); // the ack completes anyway
 		await sending;
 		assert.equal(postAborted, false, "the submit POST carries no teardown signal at all");
