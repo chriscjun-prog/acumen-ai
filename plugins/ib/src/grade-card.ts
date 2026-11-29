@@ -86,9 +86,11 @@ interface ActiveCard {
 	readonly payload: CardPayload;
 	readonly grades: Graded[];
 	answer: PracticeCardSubmission | null;
+	refusals: number;
 	refusedGrades: Map<string, Checked>;
+	readonly refusedByAnswer: Map<string, Map<string, Checked>>;
 }
-type Details = { pluginProblem?: { pluginId?: unknown; typeId?: unknown; problemId?: unknown; input?: { payload?: unknown } }; card?: unknown; cardFlip?: PracticeCardFlip; row?: AnswerRow; numbers?: unknown };
+type Details = { pluginProblem?: { pluginId?: unknown; typeId?: unknown; problemId?: unknown; input?: { payload?: unknown } }; card?: unknown; cardFlip?: PracticeCardFlip; row?: AnswerRow; numbers?: unknown; cardUngraded?: unknown };
 
 type RefusedGrade = { readonly label: string; readonly quote: string; readonly grade: NumberGrade };
 const readRefusedGrades = (value: unknown): RefusedGrade[] => Array.isArray(value)
@@ -102,12 +104,14 @@ function activeCard(messages: ChatRecord["messages"], pluginId: string): ActiveC
 			const details = m.details as Details | undefined;
 			const pose = details?.pluginProblem;
 			if (!m.isError && pose?.pluginId === pluginId && pose.typeId === CARD_TYPE && details?.card && typeof pose.problemId === "string") {
-				card = { problemId: pose.problemId, payload: pose.input?.payload as CardPayload, grades: [], answer: null, refusedGrades: new Map() };
+				card = { problemId: pose.problemId, payload: pose.input?.payload as CardPayload, grades: [], answer: null, refusals: 0, refusedGrades: new Map(), refusedByAnswer: new Map() };
 			} else if (card && !m.isError && m.toolName === GRADE_CARD && details?.cardFlip && details.row) {
 				card.grades.push({ flip: details.cardFlip, row: details.row });
 				card.answer = null;
 				card.refusedGrades = new Map();
+				card.refusedByAnswer.clear();
 			} else if (card?.answer && m.isError && m.toolName === GRADE_CARD) {
+				card.refusals = Math.max(card.refusals + 1, details?.cardUngraded === true ? MAX_REFUSALS : 0);
 				for (const { label, quote, grade } of readRefusedGrades(details?.numbers)) {
 					const answer = card.payload.numeric?.find(a => a.label === label);
 					if (answer && !card.refusedGrades.has(label)) card.refusedGrades.set(label, { answer, quote, grade });
@@ -117,7 +121,13 @@ function activeCard(messages: ChatRecord["messages"], pluginId: string): ActiveC
 			card = null;
 		} else if (card && m.role === "custom" && m.customType === "plugin-problem-submission") {
 			const details = m.details as { problemId?: unknown; submission?: PracticeCardSubmission };
-			if (details.problemId === card.problemId && details.submission) { card.answer = details.submission; card.refusedGrades = new Map(); }
+			if (details.problemId === card.problemId && details.submission) {
+				const text = normalize(details.submission.answer);
+				card.answer = details.submission;
+				card.refusals = 0;
+				card.refusedGrades = card.refusedByAnswer.get(text) ?? new Map();
+				card.refusedByAnswer.set(text, card.refusedGrades);
+			}
 		}
 	}
 	return card;
@@ -226,8 +236,8 @@ const STOPPED = `Grading stopped after ${MAX_REFUSALS} refused calls. The card i
 export function gradeCardTool(host: GradeHost, context: PluginToolContext) {
 	const thisTurn: Graded[] = [];
 	const numbersByTry = new Map<string, Map<string, Checked>>();
-	let calls = 0, stopping = false;
-	const refusals = () => calls - thisTurn.length;
+	let refusals: number | undefined, stopping = false;
+	const refused = () => refusals ??= answerRefusals();
 	const stop = (result: Result): Result => ({ ...result, content: [{ type: "text", text: `${result.content[0].text}\n${STOPPED}` }], details: { ...result.details as Refused, cardUngraded: true }, terminate: true });
 	return {
 		name: GRADE_CARD,
@@ -237,15 +247,21 @@ export function gradeCardTool(host: GradeHost, context: PluginToolContext) {
 		executionMode: "sequential" as const,
 		// Pi refuses a call that fails the schema before execute runs, so the count lives here, where every call passes first.
 		prepareArguments(args: unknown) {
-			stopping = refusals() >= MAX_REFUSALS;
-			calls++;
+			stopping = refused() >= MAX_REFUSALS;
+			refusals = refused() + 1;
 			return stopping ? { verdict: "wrong", line: STOPPED } : args;
 		},
 		async execute(_toolCallId: string, raw: unknown): Promise<Result> {
-			const result = stopping ? refuse(["this turn has no refused calls left"]) : grade(raw);
-			return result.isError && refusals() >= MAX_REFUSALS ? stop(result) : result;
+			const result = stopping ? refuse(["this answer has no refused calls left"]) : grade(raw);
+			if (!result.isError) refusals = 0;
+			return result.isError && refused() >= MAX_REFUSALS ? stop(result) : result;
 		},
 	};
+
+	function answerRefusals(): number {
+		const session = host.learning.getSession(context.chatId);
+		return (session && activeCard(session.messages, host.pluginId)?.refusals) ?? 0;
+	}
 
 	function grade(raw: unknown): Result {
 		const session = host.learning.getSession(context.chatId);

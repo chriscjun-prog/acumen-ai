@@ -544,6 +544,19 @@ export function practiceCardOf(messages: readonly LhMessage[]): PracticeCardView
 	return { occurrence, snapshot: active.pluginProblem, face, phase, flips, answers, chat };
 }
 
+const FAILED_CALLS_PER_ANSWER = 3;
+
+export function cardGradingStopped(messages: readonly LhMessage[]): boolean {
+	if (practiceCardOf(messages)?.phase.kind !== "grading") return false;
+	let failures = 0;
+	for (let i = messages.length - 1; i >= 0 && failures < FAILED_CALLS_PER_ANSWER; i--) {
+		const m = messages[i]!;
+		if (m.role === "custom" && m.customType === "plugin-problem-submission") break;
+		if (m.role === "toolResult" && m.isError) failures += (m.details as { cardUngraded?: unknown } | null | undefined)?.cardUngraded === true ? FAILED_CALLS_PER_ANSWER : 1;
+	}
+	return failures >= FAILED_CALLS_PER_ANSWER;
+}
+
 export interface LearnThisDraft extends PracticeCardLearn {
 	readonly session: string;
 }
@@ -1185,7 +1198,7 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 				!!pluginProblemForCall(messages, { messageId: owner.id, contentIndex, toolCallId: call.id, toolName: call.name }))),
 	);
 	if (posedProblem) return false;
-	if (results.some((m) => endsCardTurn(m))) return false;
+	if (results.some((m) => endsCardTurn(m)) || cardGradingStopped(messages)) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(
 		(b) => b.type === "toolCall" && typeof b.id === "string",

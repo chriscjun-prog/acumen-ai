@@ -63,7 +63,6 @@ function fixture(items: readonly BankItem[] = bank.items) {
 		}]);
 	};
 	const tool = () => gradeCardTool({ record, learning: host.learning, pluginId: "ib", now }, { chatId: chat.id, agent: "practice" } as PluginToolContext);
-	/** One grading turn: a fresh tool whose calls run through Pi's schema check, then the turn's messages saved at its end, as the host saves them. */
 	const turn = async (...grades: unknown[]) => {
 		const grading = tool(), results = [], messages: LhMessage[] = [];
 		for (const raw of grades) {
@@ -81,7 +80,6 @@ function fixture(items: readonly BankItem[] = bank.items) {
 		chat = session([...chat.messages, ...messages]);
 		return results;
 	};
-	/** One grading turn through the Practitioner's own loop on the scripted model's replies; returns how many replies it asked for. */
 	const loop = async (...replies: AssistantMessage[]) => {
 		const { createPracticeAgent } = await import("../src/agent/teacher-agent.ts");
 		const faux = createFauxCore({});
@@ -98,7 +96,7 @@ function fixture(items: readonly BankItem[] = bank.items) {
 const UNPARSEABLE = Symbol("arguments that are not JSON");
 const unparseableReply = () => fauxAssistantMessage([{ type: "toolCall", id: `call_${newMessageId()}`, name: GRADE_CARD, arguments: {}, argumentsError: "Unexpected end of JSON input" }], { stopReason: "toolUse" });
 const truncatedReply = () => fauxAssistantMessage([fauxToolCall(GRADE_CARD, { verdict: "right", line: "Right." })], { stopReason: "length" });
-const gradeReply = (raw: Record<string, unknown>) => fauxAssistantMessage([fauxToolCall(GRADE_CARD, raw)], { stopReason: "toolUse" });
+const gradeReply = (raw: ToolCall["arguments"]) => fauxAssistantMessage([fauxToolCall(GRADE_CARD, raw)], { stopReason: "toolUse" });
 
 const flipOf = (result: { details: unknown }) => (result.details as { cardFlip?: PracticeCardFlip }).cardFlip;
 const problemsOf = (result: { details: unknown }) => (result.details as { problems?: string[] }).problems ?? [];
