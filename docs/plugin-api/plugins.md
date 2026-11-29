@@ -257,7 +257,6 @@ export interface PluginBackendContext {
     readonly signal: AbortSignal;
     cleanup(dispose: PluginCleanup): void;
     learning: PluginLearningData;
-    endSession(chatId: string): void;
     inference: PluginInference;
     agents: PluginAgentService;
     workers: PluginWorkerService;
@@ -286,7 +285,6 @@ export interface PluginBackendContext {
 - [signal](#pluginbackendcontext-signal)
 - [cleanup](#pluginbackendcontext-cleanup)
 - [learning](#pluginbackendcontext-learning)
-- [endSession](#pluginbackendcontext-endsession)
 - [inference](#pluginbackendcontext-inference)
 - [agents](#pluginbackendcontext-agents)
 - [workers](#pluginbackendcontext-workers)
@@ -355,21 +353,6 @@ Read-only native learning records; not a programmable core-data write API.
 ```ts
 learning: PluginLearningData;
 ```
-
-### PluginBackendContext endSession
-
-End a native session: from now on it refuses learner input and shows that it
-ended. A turn already running finishes. Idempotent; an unknown ID throws.
-
-```ts
-endSession(chatId: string): void;
-```
-
-| Parameter | Type |
-| --- | --- |
-| `chatId` | `string` |
-
-**Returns:** `void`.
 
 ### PluginBackendContext inference
 
@@ -754,9 +737,13 @@ export interface PluginFrontendContext {
         openNewSession(options?: {
             topic?: string;
             goal?: string;
-            propositions?: readonly string[];
-            label?: string;
-        }): void;
+        } & ({
+            propositions?: undefined;
+            label?: undefined;
+        } | {
+            propositions: readonly string[];
+            label: string;
+        })): void;
         openPractice(options: {
             title: string;
             subtopics: readonly string[];
@@ -1145,9 +1132,13 @@ app: {
     openNewSession(options?: {
         topic?: string;
         goal?: string;
-        propositions?: readonly string[];
-        label?: string;
-    }): void;
+    } & ({
+        propositions?: undefined;
+        label?: undefined;
+    } | {
+        propositions: readonly string[];
+        label: string;
+    })): void;
     openPractice(options: {
         title: string;
         subtopics: readonly string[];
@@ -1191,22 +1182,26 @@ this does not create or run a session. An unknown Topic opens an unscoped draft.
 The goal travels in this tab's session storage, never the URL; when storage
 refuses it, this throws and does not navigate. `propositions` are Knowledge
 Graph proposition IDs the session starts with attached, so the Prober starts
-at them; they ride the URL, and IDs not in the graph are dropped. With a
-`label`, such as "Accounting · Working capital", the draft and the session
-show the label in place of the attached propositions.
+at them; they ride the URL, and IDs not in the graph are dropped. Their
+`label`, such as "Accounting · Working capital", is what the draft and the
+session show in place of the attached propositions.
 
 ```ts
 openNewSession(options?: {
     topic?: string;
     goal?: string;
-    propositions?: readonly string[];
-    label?: string;
-}): void;
+} & ({
+    propositions?: undefined;
+    label?: undefined;
+} | {
+    propositions: readonly string[];
+    label: string;
+})): void;
 ```
 
 | Parameter | Type |
 | --- | --- |
-| `options?` | `{             topic?: string;             goal?: string;             propositions?: readonly string[];             label?: string;         }` |
+| `options?` | `{             topic?: string;             goal?: string;         } & ({             propositions?: undefined;             label?: undefined;         } \| {             propositions: readonly string[];             label: string;         })` |
 
 **Returns:** `void`.
 

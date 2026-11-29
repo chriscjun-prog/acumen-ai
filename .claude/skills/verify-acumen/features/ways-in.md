@@ -11,6 +11,7 @@ Two ways into Practice on Home open the same card screen as a Topic card (BUILD-
 - `own-reveal`: a wrong answer flips to the tutor's line and first hint. A second wrong answer shows the tutor's worked answer where a bank card shows its model answer, because a pasted question has none, and the misconception. The record holds one missed row for the own card.
 - `comes-back`: the next day, Practice on DCF opens on the missed Idea as another bank question on it, tagged "You missed this on <yesterday>". The drive stands in for the night by moving the pasted session's card and row back one day in the scratch record.
 - `unplaced`: a paste that shares no word with the bank stays on Home with the reason under the box, and starts no session.
+- `sidebar-practice`: with the deck loaded, the sidebar's **Practice** opens a draft that says "Paste your own question.", with no **Pick nodes** chip and no Idea named. A question pasted there opens the card screen on it, tagged "Your question", with no model call.
 
 ## How to get to it (user POV)
 
@@ -24,7 +25,7 @@ Two ways into Practice on Home open the same card screen as a Topic card (BUILD-
 node .claude/skills/verify-acumen/scripts/drive.mjs ways-in --port 3011
 ```
 
-Screenshots: `1-mixed-review-weakest.png`, `2-mixed-review-next-topic.png`, `3-paste-your-own-question.png`, `4-your-question-card.png`, `5-your-question-revealed.png`, `6-next-day-it-comes-back.png`, `7-unplaced-question.png`.
+Screenshots: `1-mixed-review-weakest.png`, `2-mixed-review-next-topic.png`, `3-paste-your-own-question.png`, `4-your-question-card.png`, `5-your-question-revealed.png`, `6-next-day-it-comes-back.png`, `7-unplaced-question.png`, `8-sidebar-practice-draft.png`, `9-sidebar-paste-card.png`.
 
 ## Gotchas
 

@@ -89,6 +89,7 @@ export function DraftShell({
 	overlay,
 	topic,
 	learnThis,
+	deck = false,
 }: {
 	busy: boolean;
 	text: string;
@@ -118,6 +119,8 @@ export function DraftShell({
 	overlay?: ReactNode;
 	topic?: Topic;
 	learnThis?: DraftLearnThis;
+	/** A Practice deck is loaded, so the Practice draft starts a card session from a pasted question and offers no Pick nodes. */
+	deck?: boolean;
 }) {
 	const controller = useOptionalInteractionLayers();
 	const pathname = usePathname();
@@ -190,7 +193,7 @@ export function DraftShell({
 									title={mode === "practice" ? "New practice session" : topic ? `Learn ${topic.label}` : "New session"}
 									description={
 										mode === "practice"
-											? "Paste your own question, or pick nodes from your knowledge graph."
+											? deck ? "Paste your own question." : "Paste your own question, or pick nodes from your knowledge graph."
 											: topic
 												? learnThis
 													? `Type a goal, or press Enter to start on ${learnThis.label}.`
@@ -206,7 +209,7 @@ export function DraftShell({
 						<div className="bg-background pb-4">
 							<div className={DOCK}>
 								<ComposerActions
-									picker={!learnThis && (picks.length > 0 || mode === "practice") && (
+									picker={!learnThis && !deck && (picks.length > 0 || mode === "practice") && (
 										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} />
 									)}
 									setup={setupCta}
@@ -254,9 +257,10 @@ export function DraftShell({
 	);
 }
 
-export function NewSession({ initialConfigured, mode = "teach", topic, draft, attached = [], learnThis }: {
+export function NewSession({ initialConfigured, mode = "teach", deck = false, topic, draft, attached = [], learnThis }: {
 	initialConfigured: boolean;
 	mode?: "teach" | "practice";
+	deck?: boolean;
 	topic?: Topic;
 	draft?: string;
 	attached?: DraftPick[];
@@ -349,6 +353,7 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, at
 				onChange={applyText}
 				onSend={send}
 				mode={mode}
+				deck={deck}
 				topic={topic}
 				learnThis={learnThis}
 				picks={picks}

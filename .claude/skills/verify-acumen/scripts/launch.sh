@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # Start ONE isolated Acumen (learnharness) dev server in browser-only mode.
-#   scripts/launch.sh [--port 3010] [--seed golden|none|curriculum|bank|deck|content|cards|ways-in|progress] [--hosted] [--script FILE]
+#   scripts/launch.sh [--port 3010] [--seed golden|none|bank|deck|content|cards|ways-in|progress] [--hosted] [--script FILE]
 # --hosted: start with LH_HOSTED=1 (Acumen hosted mode); drive it with the `hosted` feature.
 # --script FILE: start with LH_SCRIPTED_MODEL (every model call answers from FILE, no key);
 #   drive it with the `practice-scripted` feature. The server refuses it beside --hosted.
 # Prints "READY http://localhost:<port>" once the UI AND the API answer.
 # --seed golden (default): copy tests/fixtures/golden-data into the scratch data
 #   dir so the sidebar has sessions and the graph has nodes. --seed none: empty.
-# --seed curriculum: golden plus a Curriculum Graph source (scripts/seed-curriculum.mjs).
 # --seed bank: golden plus a synthetic Question Bank (LH_CONTENT_DIR), a Practice Record
 #   with a due Idea, and two propositions taught in Accounting (scripts/seed-bank.mjs).
 # --seed deck: golden plus a synthetic curriculum and bank (LH_CONTENT_DIR), its Ideas delivered with one
@@ -37,7 +36,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 parse_port "${ARGS[@]+"${ARGS[@]}"}"
-case "$SEED" in golden | none | curriculum | bank | deck | content | cards | ways-in | progress) ;; *) echo "error: --seed golden|none|curriculum|bank|deck|content|cards|ways-in|progress" >&2; exit 2 ;; esac
+case "$SEED" in golden | none | bank | deck | content | cards | ways-in | progress) ;; *) echo "error: --seed golden|none|bank|deck|content|cards|ways-in|progress" >&2; exit 2 ;; esac
 if [ "$SEED" = content ] && [ ! -f "${LH_CONTENT_DIR:-}/curriculum/curriculum.json" ]; then
 	echo "error: --seed content needs LH_CONTENT_DIR set to a content checkout with curriculum/curriculum.json" >&2; exit 2
 fi
@@ -71,7 +70,6 @@ fi
 
 rm -rf "$RUN"; mkdir -p "$RUN/data" "$SKILL/.run/evidence"
 [ "$SEED" != none ] && cp -R "$ROOT/tests/fixtures/golden-data/." "$RUN/data/"
-[ "$SEED" = curriculum ] && node "$SKILL/scripts/seed-curriculum.mjs" "$RUN/data"
 if [ "$SEED" = bank ]; then node "$SKILL/scripts/seed-bank.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
 if [ "$SEED" = deck ]; then node "$SKILL/scripts/seed-deck.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi
 if [ "$SEED" = cards ]; then node "$SKILL/scripts/seed-cards.mjs" "$RUN"; export LH_CONTENT_DIR="$RUN/content"; fi

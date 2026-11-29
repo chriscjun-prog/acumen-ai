@@ -16,11 +16,6 @@
 		},
 		{
 			"content": [
-				{ "type": "toolCall", "name": "write_recap", "arguments": { "ideas": [] } }
-			]
-		},
-		{
-			"content": [
 				{ "type": "text", "text": "Scripted hint: the problem stays open. Think about the tax saving." }
 			]
 		}

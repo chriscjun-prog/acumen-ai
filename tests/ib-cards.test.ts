@@ -14,8 +14,6 @@ import type { DeckCard, NextCard } from "../plugins/ib/src/deck.ts";
 import { CARD_INSTRUCTIONS, FLIPS, GRADE_CARD, gradeCardTool, type Attempt, type Verdict } from "../plugins/ib/src/grade-card.ts";
 import { openRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } from "../plugins/ib/src/practice-record.ts";
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
-import { autoRecap } from "../plugins/ib/src/auto-recap.ts";
-import { RECAP_INSTRUCTIONS } from "../plugins/ib/src/recap.ts";
 import { cardConclusionPair, cardPosePair, needsContinuation, newCardSessionMessage, newMessageId, practiceCardOf, type LhMessage } from "../src/core/native-messages.ts";
 import { newPluginProblemSnapshot, preparePluginProblemType, validatePluginProblemInput } from "../src/core/plugin-problems.ts";
 import { validatePluginSchema } from "../src/core/plugin-validation.ts";
@@ -600,7 +598,6 @@ describe("plugin activation", () => {
 			activate({
 				manifest: { id: "ib" }, dataDirectory: scratch(),
 				learning: { getSession: () => chat, graph: () => ({ propositions: [] }), listSessions: () => [] },
-				endSession() {},
 				registerInstructions(c: { agents: string[]; text: string; when?: (context: PluginToolContext) => boolean }) {
 					if (c.agents.includes("practice") && (c.when?.({ chatId: "chat_cards", agent: "practice" }) ?? true)) registered.instructions.push(c.text);
 					return () => {};
@@ -637,29 +634,20 @@ describe("plugin activation", () => {
 		return dir;
 	};
 
-	it("with a bank, a card session gets the card type, the deck, grade_card and the card rules, and no Recap", () => {
+	it("with a bank, a card session gets the card type, the deck, grade_card and the card rules", () => {
 		const cards = activateWith(content(), session([newCardSessionMessage()]));
 		assert.deepEqual([cards.types, cards.decks], [[CARD_TYPE], [CARD_TYPE]]);
 		assert.deepEqual(cards.lines, [{ accounting: "0 / 1 cards" }], "Home's Topic cards get the deck's progress, and a Topic with no cards gets no line");
 		assert.deepEqual(cards.tools, [GRADE_CARD], "only grade_card writes a card session's rows");
-		assert.ok(cards.instructions.includes(CARD_INSTRUCTIONS) && !cards.instructions.includes(RECAP_INSTRUCTIONS));
+		assert.ok(cards.instructions.includes(CARD_INSTRUCTIONS));
 		const practice = activateWith(content(), session([]));
-		assert.deepEqual(practice.tools, ["write_recap"]);
-		assert.ok(practice.instructions.includes(RECAP_INSTRUCTIONS) && !practice.instructions.includes(CARD_INSTRUCTIONS), "a Practice session without cards keeps the Recap and never reads the card rules");
+		assert.deepEqual([practice.tools, practice.instructions], [[], []], "a Practice session without cards gets no IB tool and no IB rules");
 	});
 
 	it("without a bank, there is no deck, and no bank_questions tool either way", () => {
 		const none = activateWith(undefined, session([]));
-		assert.deepEqual([none.types, none.decks, none.tools, none.lines], [[], [], ["write_recap"], []]);
+		assert.deepEqual([none.types, none.decks, none.tools, none.lines], [[], [], [], []]);
 		assert.deepEqual(none.calls, ["deck-next", "graph-page"], "the graph page still answers, with nothing to draw");
 		assert.ok(!none.instructions.includes(CARD_INSTRUCTIONS));
-	});
-});
-
-describe("the automatic Recap", () => {
-	it("skips a card session, whose answers are already in the record", async () => {
-		const chat = session([newCardSessionMessage()]);
-		const host = { learning: { getSession: () => chat }, inference: { complete: () => { throw new Error("no model call"); } } };
-		assert.equal(await autoRecap(host as never, chat.id, new AbortController().signal), "skipped");
 	});
 });

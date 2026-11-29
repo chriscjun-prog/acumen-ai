@@ -1,9 +1,6 @@
-#!/usr/bin/env node
-// Add a Curriculum Graph source and one teach session's links to a golden-seed data dir:
-//   node .claude/skills/verify-acumen/scripts/seed-curriculum.mjs <data dir>
+// Add a Curriculum Graph source and one teach session's links to a golden-seed data dir (seed-deck.mjs calls it).
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 export const CURRICULUM_SOURCE = "src_curriculum";
 export const TEACH_CHAT = "chat_mv27rrra_feff23b6";
@@ -37,14 +34,4 @@ export function seedCurriculum(dataDir, untaught = UNTAUGHT, taught = TAUGHT) {
 	const deliveryCreateLines = [...untaught, ...taught].map((p) => line(p, CURRICULUM_SOURCE, DELIVERED_AT));
 	const teachLinkLines = taught.map((p) => line(p, TEACH_CHAT, TAUGHT_AT));
 	fs.appendFileSync(path.join(graph, "nodes.jsonl"), [...deliveryCreateLines, ...teachLinkLines].join("\n") + "\n");
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	const dataDir = process.argv[2];
-	if (!dataDir) {
-		console.error("usage: seed-curriculum.mjs <data dir>");
-		process.exit(2);
-	}
-	seedCurriculum(dataDir);
-	console.log(`seeded ${CURRICULUM_SOURCE}: ${UNTAUGHT.length} untaught, ${TAUGHT.length} taught in ${TEACH_CHAT}`);
 }

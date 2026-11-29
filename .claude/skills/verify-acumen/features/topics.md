@@ -28,7 +28,7 @@ Screenshots: `1-topic-home.png`, `1b-topic-home-700.png`, `2-accounting-practice
 
 ## Gotchas
 
-- The feature uses up the script's four steps (Practice pose, the automatic Recap that opening Home asks for the Practice session left open, Prober reply, Mixed review reply). Relaunch before you run it again.
+- The feature uses up the script's three steps (Practice pose, Prober reply, Mixed review reply). Opening Home with the Practice session left open writes no Recap and asks for no model call. Relaunch before you run it again.
 - The golden seed's two sessions have no Topic, so they are the starting contents of **Other sessions**. The feature reads its expected counts from `GET /api/chats` before it starts.
 - Headings are styled uppercase. Read them with `textContent`, not `innerText`, which applies the CSS transform.
 - The script proves the wiring, not what a real Prober or Practitioner would say about a Topic.

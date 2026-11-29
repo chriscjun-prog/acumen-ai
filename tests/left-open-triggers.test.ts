@@ -29,7 +29,7 @@ describe("what tells a plugin a session was left open", () => {
 		assert.deepEqual(events.filter(e => e.type === "home-opened"), [{ type: "home-opened" }]);
 	});
 
-	it("rendering Home on the server emits nothing, so a plain GET of / writes no Recap", async () => {
+	it("rendering Home on the server emits nothing, so a plain GET of / writes no round summary", async () => {
 		const events = await heard(() => HomePage());
 		assert.deepEqual(events.filter(e => e.type === "home-opened"), []);
 	});

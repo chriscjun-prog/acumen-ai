@@ -1,5 +1,5 @@
 import { NewSession } from "@/components/new-session";
-import { cardLearnDraft, propositionPicks, readSettingsRecord } from "@/src/server";
+import { cardLearnDraft, getCardHost, propositionPicks, readSettingsRecord } from "@/src/server";
 import { findTopic, slotsConfigured } from "@/src/core";
 
 export const dynamic = "force-dynamic";
@@ -23,13 +23,16 @@ export default async function NewSessionPage({
 	const { mode, topic, draft, attach, cardSession, revisit, label } = await searchParams;
 	const fromCard = await cardLearnDraft(cardSession, revisit);
 	const practice = mode === "practice" && !fromCard;
-	const attached = propositionPicks(fromCard ? fromCard.propositions : [attach ?? []].flat());
+	// A loaded deck makes every Practice session a card session, so the Practice draft takes a pasted question and no picked nodes.
+	const deck = practice && (await getCardHost()).resolveDeck().status === "available";
+	const attached = deck ? [] : propositionPicks(fromCard ? fromCard.propositions : [attach ?? []].flat());
 	const named = typeof label === "string" && label.trim() && !practice && attached.length ? label.trim() : undefined;
 	return (
 		<NewSession
 			key={JSON.stringify([mode, topic, draft, attach, cardSession, revisit, label])}
 			initialConfigured={slotsConfigured(readSettingsRecord()?.models)}
 			mode={practice ? "practice" : "teach"}
+			deck={deck}
 			topic={findTopic(fromCard ? fromCard.topic : topic)}
 			draft={typeof draft === "string" ? draft : undefined}
 			attached={attached}

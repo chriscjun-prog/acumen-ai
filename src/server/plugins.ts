@@ -96,7 +96,6 @@ function runtime(): Runtime {
 			};
 		},
 		subscribeEvents: subscribe,
-		endSession: chatId => { stores.chatStore.endChat(chatId); emit("record-changed", { chatId }); },
 		onChange: () => emit("plugins-changed", {}),
 		onNotification: (notification) => emit("plugin-message", notification),
 	});

@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { CURRICULUM_SOURCE, TEACH_CHAT, TAUGHT, UNTAUGHT } from "./seed-curriculum.mjs";
+import { CURRICULUM_SOURCE, TEACH_CHAT } from "./seed-curriculum.mjs";
 import { CARDS as DECK_CARDS, answerLine, localDay } from "./seed-deck.mjs";
 import { CARDS as PRACTICE_CARDS, SUBTOPICS as CARD_SUBTOPICS } from "./seed-cards.mjs";
 import { CARDS as PROGRESS_CARDS, SEEDED_LINES } from "./seed-progress.mjs";
@@ -492,116 +492,6 @@ const features = {
 		t.ok(!(await page.$('[data-testid^="topic-pick-"]')) && !recordOf(chatId).messages.some((m) => m.role === "assistant" && m.provider !== "synthetic"), "Home offers no Pick ideas, and the session made no model call");
 	},
 
-	async recap(ctx, t) {
-		const { page, base, dataDir } = ctx;
-		const scriptFile = path.join(dataDir, "..", "script.json");
-		t.ok(fs.existsSync(scriptFile), "instance was launched with --script");
-		if (!fs.existsSync(scriptFile)) return;
-		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
-		const said = (i) => steps[i]?.content.find((b) => b.type === "text")?.text;
-		const pose = steps[0]?.content.find((b) => b.type === "toolCall" && b.name === "problem")?.arguments;
-		const written = steps[3]?.content.find((b) => b.type === "toolCall" && b.name === "write_recap")?.arguments;
-		const [afterConclude, closing, prober] = [said(2), said(4), said(5)];
-		t.ok(pose && written && afterConclude && closing && prober, "script has the recap shape (pose, conclude, closing words, write_recap, closing line, Prober reply)");
-		if (!(pose && written && afterConclude && closing && prober)) return;
-		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.json");
-		t.ok(!fs.existsSync(recordFile), "the Practice Record starts empty (no core-plugin-data/ib/practice-record.json)");
-		const chatFile = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
-		const settled = async (id) => {
-			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
-			await W(1200);
-		};
-		const opened = async () => {
-			await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
-			return new URL(page.url()).pathname.split("/").pop();
-		};
-		const shows = (s) => page.waitForFunction((s) => document.body.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, s);
-		const scriptHeld = async () => t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
-		const post = (chatId, input) => fetch(base + "/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chatId, input }) });
-		const composerGone = async () => !(await page.$('button[aria-label="Send"], button[aria-label="Stop"], [data-testid="practice-thinking-field"]'));
-		const plusDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-		const d = new Date();
-		const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
-		await ctx.goHome();
-		await page.click('[data-testid="topic-practice-accounting"]');
-		const practiceId = await opened();
-		await shows(pose.statement);
-		await settled(practiceId);
-		await scriptHeld();
-		t.ok((await ids(page)).includes("end-session"), "a Practice session has End session in its header");
-		await page.click('[data-testid="practice-thinking-field"] [contenteditable]');
-		await page.keyboard.type("verify answer: net income falls by 7.50 dollars");
-		await page.click('[data-testid="practice-send"]');
-		await shows(afterConclude);
-		await page.waitForSelector('[data-testid="conclude-card"]', { timeout: 10000 });
-		await settled(practiceId);
-		await t.shot("1-practice-concluded");
-
-		await page.click('[data-testid="end-session"]');
-		await page.waitForSelector('[data-testid="recap"]', { timeout: 60000 });
-		await shows(closing);
-		await settled(practiceId);
-		await page.waitForSelector('[data-testid="session-ended"]', { timeout: 15000 });
-		await page.evaluate(() => document.querySelector('[data-testid="recap"]')?.scrollIntoView({ block: "center" }));
-		await t.shot("2-recap");
-		await scriptHeld();
-		t.ok((await text(page, '[data-testid="practice-end-line"]')).trim().toLowerCase() === "end session", "the transcript shows the End session line where the student pressed it");
-		const sections = await page.$$eval('[data-testid="recap"] .ib-recap-section', (els) => els.map((s) => [s.dataset.testid, s.querySelector("h4").textContent, [...s.querySelectorAll("li")].map((li) => li.textContent)]));
-		const expected = [["recap-solid", "Solid", ["Relational model (Information Principle)"]], ["recap-learn-next", "Learn next", ["Tax shield on D&A"]], ["recap-careless", "Careless", ["Sign of the change in cash"]]];
-		t.ok(JSON.stringify(sections) === JSON.stringify(expected), `the Recap shows Solid, Learn next and Careless in that order, the proposition by its graph name (${JSON.stringify(sections)})`);
-		const card = await text(page, '[data-testid="recap"]');
-		t.ok(!card.includes("Arithmetic on the tax rate") && card.includes("1 other idea will come back in Practice."), "the execution slip is not listed for Learn; the Recap says one other idea comes back in Practice");
-		t.ok((await text(page)).includes(closing), "the Practitioner's closing line follows the Recap");
-		const have = await ids(page);
-		t.ok(!have.includes("end-session"), "End session is gone once the session has ended");
-		t.ok((await text(page, '[data-testid="session-ended"]')).includes("This session has ended.") && (await composerGone()), "the composer gives way to 'This session has ended.'");
-
-		const record = JSON.parse(fs.readFileSync(recordFile, "utf8"));
-		const recap = record.recaps?.[0];
-		t.ok(record.version === 1 && record.recaps.length === 1 && recap.session === practiceId && recap.at === today, `practice-record.json holds one Recap, for ${practiceId}, dated today (${recap?.session}, ${recap?.at})`);
-		const entries = recap.entries.map((e) => [e.idea.kind === "proposition" ? e.idea.id : e.idea.text, e.topic, e.outcome, e.nextReturn, e.learnNext === true]);
-		const want = [
-			["n_465398b5356a", "accounting", "solid", plusDays(today, 3), false],
-			["Tax shield on D&A", "accounting", "missed", plusDays(today, 1), true],
-			["Sign of the change in cash", "accounting", "careless", plusDays(today, 3), false],
-			["Arithmetic on the tax rate", "accounting", "missed", plusDays(today, 1), false],
-		];
-		t.ok(JSON.stringify(entries) === JSON.stringify(want), `one entry per Idea with its outcome and next return: solid and careless in 3 days, misses in 1 (${JSON.stringify(entries)})`);
-		t.ok(typeof chatFile(practiceId).endedAt === "string", `chats/${practiceId}.json has endedAt`);
-		const recordBytes = fs.readFileSync(recordFile, "utf8");
-		const again = await post(practiceId, { type: "end" });
-		t.ok(again.status === 403 && (await again.json()).error === "This session has ended.", `a second End session is refused with 403 (${again.status})`);
-		t.ok(fs.readFileSync(recordFile, "utf8") === recordBytes, "the second end wrote nothing: the record is byte-identical");
-		await page.reload({ waitUntil: "networkidle2" });
-		await page.waitForSelector('[data-testid="recap"]', { timeout: 60000 });
-		await W(800);
-		t.ok((await ids(page)).includes("session-ended") && !(await ids(page)).includes("end-session") && (await composerGone()), "after a reload the session still shows the Recap and that it ended");
-
-		await ctx.goHome();
-		await page.click('[data-testid="topic-learn-accounting"]');
-		await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 60000 });
-		await page.click('div[aria-label="What do you want to learn?"]');
-		await page.keyboard.press("Enter");
-		const learnId = await opened();
-		await shows(prober);
-		await settled(learnId);
-		await scriptHeld();
-		await t.shot("3-learn");
-		t.ok((await ids(page)).includes("end-session"), "a Learn session has End session in its header");
-		const messages = chatFile(learnId).messages.length;
-		await page.click('[data-testid="end-session"]');
-		await page.waitForSelector('[data-testid="session-ended"]', { timeout: 15000 });
-		await W(800);
-		await t.shot("4-learn-ended");
-		t.ok(!(await ids(page)).includes("end-session") && !(await ids(page)).includes("recap") && (await composerGone()), "Learn ends at once with no Recap; the composer gives way to the ended notice");
-		const learn = chatFile(learnId);
-		t.ok(typeof learn.endedAt === "string" && !("kind" in learn) && learn.messages.length === messages, `chats/${learnId}.json: endedAt set, a Learn session, no new messages (no turn ran)`);
-		t.ok(fs.readFileSync(recordFile, "utf8") === recordBytes, "Learn's End session writes nothing to the Practice Record");
-		const refused = await post(learnId, { type: "text", text: "one more question" });
-		t.ok(refused.status === 403, `the ended Learn session refuses new input with 403 (${refused.status})`);
-	},
-
 	async "auto-recap"(ctx, t) {
 		const { page, base, dataDir, browser } = ctx;
 		const run = path.join(dataDir, "..");
@@ -611,18 +501,15 @@ const features = {
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
 		const said = (i) => steps[i]?.content.find((b) => b.type === "text")?.text;
 		const call = (i, name) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === name)?.arguments;
-		const [prober, pose, closing, next, endedIdeas, endedLine, posePending, closingPending, proberNext] = [said(0), call(1, "problem"), said(4), call(6, "problem"), call(8, "write_recap"), said(9), call(10, "problem"), said(12), said(14)];
-		const shaped = prober && pose && call(2, "write_recap") && call(3, "conclude") && closing && call(5, "write_recap") && next && call(7, "write_recap") && endedIdeas && endedLine && posePending && call(11, "conclude") && closingPending && call(13, "write_recap") && proberNext;
-		t.ok(shaped, "script has the auto-recap shape (Prober reply; a problem, a Recap, conclude and closing words, a Recap, the next problem, a Recap, End session's Recap and closing line; a second problem with its conclude, closing words and Recap; a second Prober reply)");
+		const [prober, pose, conclude, closing, proberNext, wrapUp] = [said(0), call(1, "problem"), call(2, "conclude"), said(3), said(4), said(5)];
+		const shaped = steps.length === 6 && prober && pose && conclude && closing && proberNext && wrapUp;
+		t.ok(shaped, "script has the auto-recap shape (Prober reply; a problem, its conclude and closing words; a second Prober reply; End session's wrap-up)");
 		if (!shaped) return;
-		const log = () => fs.readFileSync(path.join(run, "server.log"), "utf8");
-		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.json");
-		t.ok(!fs.existsSync(recordFile), "the Practice Record starts empty (no core-plugin-data/ib/practice-record.json)");
-		const recaps = () => (fs.existsSync(recordFile) ? JSON.parse(fs.readFileSync(recordFile, "utf8")).recaps : []);
-		const recapOf = (id) => recaps().find((r) => r.session === id);
-		const bytes = () => fs.readFileSync(recordFile, "utf8");
+		const ibData = path.join(dataDir, "core-plugin-data", "ib");
+		const noRecord = () => !["practice-record.json", "practice-record.jsonl"].some((f) => fs.existsSync(path.join(ibData, f)));
+		t.ok(noRecord(), "the Practice Record starts empty");
 		const chatFile = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
-		const lastReply = (id) => chatFile(id).messages.findLast((m) => m.role === "assistant" && ["stop", "length", "toolUse"].includes(m.stopReason))?.id;
+		const untouched = (id, count) => { const record = chatFile(id); return record.endedAt === undefined && record.messages.length === count; };
 		const settled = async (id) => {
 			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
 			await W(1200);
@@ -633,26 +520,21 @@ const features = {
 		};
 		const shows = (s) => page.waitForFunction((s) => document.body.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, s);
 		const scriptHeld = async () => t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
-		const until = async (check) => { for (let i = 0; i < 120 && !check(); i++) await W(250); return check(); };
 		const quiet = () => W(4000);
 		const field = '[data-testid="practice-thinking-field"] [contenteditable]';
 		const thinking = (on) => on.evaluate((s) => document.querySelector(s)?.innerText.trim() ?? null, field);
 		const stillOpen = async (on) => {
 			const have = await ids(on);
-			return have.includes("end-session") && !have.includes("session-ended") && (have.includes("practice-thinking-field") || !!(await on.$('[data-testid="composer"]')));
+			return have.includes("end-session") && !have.includes("session-ended") && have.includes("practice-thinking-field");
 		};
 		const homeShown = async () => { await page.waitForFunction(() => location.pathname === "/", { timeout: 30000 }); await page.waitForSelector('[data-testid="topic-cards"]', { timeout: 30000 }); };
-		const backToSession = async (id) => {
+		// The Practice session is the most recently updated row titled Accounting.
+		const backToPractice = async (id) => {
 			await page.evaluate(() => [...document.querySelectorAll('[data-testid^="session-row"]')].find((row) => row.innerText.startsWith("Accounting"))?.click());
 			await page.waitForFunction((id) => location.pathname === `/chat/${id}`, { timeout: 30000 }, id);
 			await page.waitForSelector('[data-testid="end-session"]', { timeout: 30000 });
 			await W(1500);
 		};
-		const plusDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-		const d = new Date();
-		const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-		const entriesOf = (recap) => recap?.entries.map((e) => [e.idea.kind === "proposition" ? e.idea.id : e.idea.text, e.outcome, e.nextReturn, e.learnNext === true]);
-		const leftEntries = [["n_465398b5356a", "missed", plusDays(today, 1), false], ["Sign of the change in cash", "careless", plusDays(today, 3), false]];
 
 		await ctx.goHome();
 		await page.click('[data-testid="topic-learn-accounting"]');
@@ -662,7 +544,7 @@ const features = {
 		const learnId = await opened();
 		await shows(prober);
 		await settled(learnId);
-		t.ok((await text(page)).includes(prober), "opening Home touched no model step: the Learn session gets the script's first reply");
+		t.ok((await text(page)).includes(prober), "the Learn session gets the script's first reply");
 		const learnMessages = chatFile(learnId).messages.length;
 
 		await ctx.goHome();
@@ -670,29 +552,21 @@ const features = {
 		const leftId = await opened();
 		await shows(pose.statement);
 		await settled(leftId);
+		const posed = chatFile(leftId).messages.length;
 		const half = "verify half answer: net income falls by";
 		await page.click(field);
 		await page.keyboard.type(half);
 		await t.shot("1-mid-problem-half-typed");
-		await quiet();
-		t.ok(recaps().length === 0 && chatFile(leftId).endedAt === undefined, "with no timer, nothing is written while the learner stays in the session");
 
 		const second = await browser.newPage();
 		await second.setViewport({ width: 1400, height: 900 });
 		await second.goto(base + "/", { waitUntil: "networkidle2", timeout: 90000 });
-		t.ok(await until(() => recapOf(leftId)), "Home opened in a second window writes the Recap of the session open in the first");
-		const first = recapOf(leftId);
-		t.ok(first.at === today && first.leftOpenThrough === lastReply(leftId) && first.entries.length === 0, `it covers the session through its last reply ${first.leftOpenThrough}, with no Idea tested yet (${JSON.stringify(first)})`);
-		t.ok(log().includes(`[ib] auto-Recap for ${leftId} written through ${first.leftOpenThrough}. The session stays open.`), "the server log shows the Recap written with the session left open");
 		await quiet();
 		await page.bringToFront();
 		await t.shot("2-first-window-after-second-opened-home");
-		t.ok(chatFile(leftId).endedAt === undefined, `chats/${leftId}.json has no endedAt: only End session ends a Practice session`);
+		t.ok(noRecord() && untouched(leftId, posed), "Home opened in a second window writes no Recap and calls no model: the record stays empty and the chat file gains nothing");
 		t.ok((await stillOpen(page)) && (await thinking(page)) === half, `the first window keeps End session, Your thinking and the half-typed answer (${JSON.stringify(await thinking(page))})`);
-		const once = bytes();
-		await second.reload({ waitUntil: "networkidle2", timeout: 90000 });
-		await quiet();
-		t.ok(bytes() === once, "a second Home open with nothing more answered rewrites nothing: the record is byte-identical");
+		t.ok(!fs.readFileSync(path.join(run, "server.log"), "utf8").includes("auto-Recap"), "the server log has no auto-Recap line");
 		await second.close();
 
 		await page.click(field);
@@ -702,85 +576,56 @@ const features = {
 		await page.waitForSelector('[data-testid="conclude-card"]', { timeout: 10000 });
 		await settled(leftId);
 		await scriptHeld();
+		t.ok((await text(page, '[data-testid="conclude-card"]')).includes(conclude.verdict), "the answer gets the script's conclude, so no model call came between the pose and the answer");
+		const answered = chatFile(leftId).messages.length;
 
 		await page.goBack({ waitUntil: "networkidle2", timeout: 90000 });
 		await homeShown();
-		t.ok(await until(() => recapOf(leftId)?.leftOpenThrough === lastReply(leftId)), "browser Back to Home rewrites the Recap after the answer (Next reuses the page, so Home posts the open itself)");
+		await quiet();
 		await t.shot("3-back-to-home");
-		const answered = recapOf(leftId);
-		t.ok(recaps().length === 1 && answered.leftOpenThrough !== first.leftOpenThrough && JSON.stringify(entriesOf(answered)) === JSON.stringify(leftEntries), `one Recap for the session, rewritten: the execution slip whose retest never happened is missed, back in 1 day (${JSON.stringify(entriesOf(answered))})`);
-		t.ok(chatFile(leftId).endedAt === undefined, "the session is still open");
-
-		await backToSession(leftId);
-		t.ok(await stillOpen(page), "back in the session from the sidebar, it is open: End session and the composer are there, no ended notice");
-		await domClick(page, '[data-testid="next-problem-button"]');
-		await shows(next.statement);
-		await settled(leftId);
-		await page.waitForSelector(field, { timeout: 30000 });
-		await page.click(field);
-		await page.keyboard.type(half);
-		await chord(page, "g");
-		await homeShown();
-		t.ok(await until(() => recapOf(leftId)?.leftOpenThrough === lastReply(leftId)), "Mod+G mid-problem rewrites the Recap through the new problem");
-		await t.shot("4-home-after-mod-g");
-		const rewritten = bytes();
-		t.ok(recaps().length === 1 && chatFile(leftId).endedAt === undefined, "still one Recap for the session, and the session is open");
-		await page.reload({ waitUntil: "networkidle2", timeout: 90000 });
-		await homeShown();
-		await quiet();
-		t.ok(bytes() === rewritten, "Home opened again with nothing more answered: the record is byte-identical, so the rewrite happened once");
-
-		await backToSession(leftId);
-		t.ok(await stillOpen(page), "back in the session, it is open with the next problem's Your thinking");
-		const draft = await thinking(page);
-		console.log(`NOTE  [auto-recap] single-window return to the session: Your thinking holds ${JSON.stringify(draft)}; the draft lives in the session view, which unmounts when the learner leaves it`);
-		await t.shot("5-back-in-session");
-		await page.click('[data-testid="end-session"]');
-		await page.waitForSelector('[data-testid="recap"]', { timeout: 60000 });
-		await shows(endedLine);
-		await settled(leftId);
-		await page.waitForSelector('[data-testid="session-ended"]', { timeout: 15000 });
-		await t.shot("6-end-session");
-		const final = recapOf(leftId);
-		const wantEnded = [["n_465398b5356a", "missed", plusDays(today, 1), false], ["Tax saving on the expense", "missed", plusDays(today, 1), true]];
-		t.ok(recaps().length === 1 && final.leftOpenThrough === undefined && JSON.stringify(entriesOf(final)) === JSON.stringify(wantEnded), `End session writes its own Recap over the left-open one (${JSON.stringify(final)})`);
-		t.ok(typeof chatFile(leftId).endedAt === "string" && !(await ids(page)).includes("end-session"), `End session ends it: chats/${leftId}.json has endedAt and End session is gone`);
-		const ended = bytes();
+		t.ok(noRecord() && untouched(leftId, answered), "browser Back to Home writes nothing and leaves the session open");
+		await backToPractice(leftId);
 		await chord(page, "g");
 		await homeShown();
 		await quiet();
-		t.ok(bytes() === ended, "Home after End session leaves the final Recap byte-identical");
-		const learn = chatFile(learnId);
-		t.ok(learn.endedAt === undefined && learn.messages.length === learnMessages && !recapOf(learnId), `the Learn session, also left open, is still open with no Recap (${learnId})`);
+		t.ok(noRecord() && untouched(leftId, answered), "Mod+G to Home writes nothing and leaves the session open");
 
-		await ctx.goHome();
-		await page.click('[data-testid="topic-practice-accounting"]');
-		const pendingId = await opened();
-		await shows(posePending.statement);
-		await settled(pendingId);
-		await page.click(field);
-		await page.keyboard.type("verify answer: timing");
-		await page.click('[data-testid="practice-send"]');
-		await shows(closingPending);
-		await settled(pendingId);
-		await scriptHeld();
-		await t.shot("7-second-practice-left-open");
-		t.ok(!recapOf(pendingId) && chatFile(pendingId).endedAt === undefined, "the second Practice session is open with no Recap yet");
 		await page.click('[data-testid="new-session"]');
 		await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 60000 });
 		await page.click('div[aria-label="What do you want to learn?"]');
 		await page.keyboard.type("verify: deferred tax");
 		await page.keyboard.press("Enter");
-		const nextId = await opened(pendingId);
-		t.ok(await until(() => recapOf(pendingId)), "starting a Learn session from the sidebar writes the left session's Recap");
+		const nextId = await opened(leftId);
 		await shows(proberNext);
 		await settled(nextId);
-		await t.shot("8-new-session-started");
-		const pending = recapOf(pendingId);
-		t.ok(pending.leftOpenThrough === lastReply(pendingId) && JSON.stringify(entriesOf(pending)) === JSON.stringify([["Deferred tax liability", "missed", plusDays(today, 1), true]]), `the second session's Recap is written (${JSON.stringify(entriesOf(pending))})`);
-		t.ok(recaps().length === 2 && isDeepStrictEqual(recapOf(leftId), final), "the record keeps End session's Recap as it was and gains one");
-		t.ok(chatFile(pendingId).endedAt === undefined && chatFile(nextId).endedAt === undefined, `both ${pendingId} and the new session ${nextId} stay open`);
-		t.ok((await text(page)).includes(proberNext), "the new Learn session gets the script's last reply");
+		await t.shot("4-new-session-started");
+		t.ok((await text(page)).includes(proberNext), "starting a Learn session spends no model call on the left-open Practice session: the new session gets the script's last reply");
+		t.ok(noRecord() && untouched(leftId, answered) && untouched(learnId, learnMessages), "the left-open Practice and Learn sessions are still open, with nothing written");
+
+		await backToPractice(leftId);
+		await page.click('[data-testid="end-session"]');
+		await shows(wrapUp);
+		await settled(leftId);
+		await quiet();
+		await t.shot("5-practice-wrapped-up");
+		await scriptHeld();
+		const wrapped = chatFile(leftId);
+		const marker = wrapped.messages.find((m) => m.role === "custom" && m.customType === "practice-end");
+		t.ok(marker?.content.startsWith("[END SESSION]") && (await ids(page)).includes("practice-end-line"), "End session asks the tutor to wrap up: the transcript shows the End session line, and the chat file holds the [END SESSION] marker");
+		t.ok((await text(page)).includes(wrapUp) && !(await ids(page)).includes("recap"), "the tutor's wrap-up renders, with no Recap card");
+		t.ok(noRecord() && wrapped.endedAt === undefined, "nothing reaches the Practice Record, and the session is not marked ended: there is no write_recap to end it");
+		const route = await fetch(`${base}/api/chats/${leftId}/end`, { method: "POST" });
+		t.ok(route.status === 400 && chatFile(leftId).endedAt === undefined, `the end route still refuses a Practice session without cards (${route.status})`);
+
+		await page.goto(`${base}/chat/${learnId}`, { waitUntil: "networkidle2", timeout: 90000 });
+		await page.waitForSelector('[data-testid="end-session"]', { timeout: 30000 });
+		await page.click('[data-testid="end-session"]');
+		await page.waitForSelector('[data-testid="session-ended"]', { timeout: 15000 });
+		await W(800);
+		await t.shot("6-learn-ended");
+		t.ok((await text(page, '[data-testid="session-ended"]')).includes("This session has ended."), "the composer gives way to 'This session has ended.'");
+		const learn = chatFile(learnId);
+		t.ok(typeof learn.endedAt === "string" && learn.messages.length === learnMessages, `End session ends the Learn session at once too (${learnId})`);
 		await scriptHeld();
 	},
 
@@ -1017,11 +862,10 @@ const features = {
 		if (!fs.existsSync(scriptFile)) return;
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
 		const pose = steps[0]?.content.find((b) => b.type === "toolCall" && b.name === "problem")?.arguments;
-		const leftOpen = steps[1]?.content[0]?.name === "write_recap";
-		const prober = steps[2]?.content.find((b) => b.type === "text")?.text;
-		const freeForAll = steps[3]?.content.find((b) => b.type === "text")?.text;
-		t.ok(steps.length === 4 && pose && leftOpen && prober && freeForAll, "script has the topics shape (Practice pose, left-open Recap, Prober reply, Mixed review reply)");
-		if (!(pose && leftOpen && prober && freeForAll)) return;
+		const prober = steps[1]?.content.find((b) => b.type === "text")?.text;
+		const mixedReview = steps[2]?.content.find((b) => b.type === "text")?.text;
+		t.ok(steps.length === 3 && pose && prober && mixedReview, "script has the topics shape (Practice pose, Prober reply, Mixed review reply)");
+		if (!(pose && prober && mixedReview)) return;
 		const topics = JSON.parse(fs.readFileSync(path.join(root, "content", "topics.json"), "utf8")).topics;
 		const record = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
 		const settled = async (id) => {
@@ -1085,10 +929,8 @@ const features = {
 		t.ok(g.at(-1)?.heading === "Other sessions" && g.at(-1).rows.length === before.length, `sidebar: the ${before.length} seeded sessions with no Topic are under Other sessions, below the Topic groups`);
 
 		await ctx.goHome();
-		const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.json");
-		const leftOpenRecap = () => fs.existsSync(recordFile) && JSON.parse(fs.readFileSync(recordFile, "utf8")).recaps.find((r) => r.session === practiceId);
-		for (let i = 0; i < 40 && !leftOpenRecap(); i++) await W(250);
-		t.ok(leftOpenRecap()?.leftOpenThrough, "opening Home writes the left-open Practice session's Recap from the script, before the Learn session starts");
+		await W(4000);
+		t.ok(!fs.existsSync(path.join(dataDir, "core-plugin-data", "ib", "practice-record.json")), "opening Home with the Practice session left open writes no Recap");
 		await page.click('[data-testid="topic-learn-accounting"]');
 		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "?topic=accounting", { timeout: 60000 });
 		await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 60000 });
@@ -1109,7 +951,7 @@ const features = {
 		await ctx.goHome();
 		await page.click('[data-testid="mixed-review-practice"]');
 		const freeId = await opened();
-		await replied(freeForAll);
+		await replied(mixedReview);
 		await settled(freeId);
 		rec = record(freeId);
 		t.ok(!("topic" in rec) && rec.kind === "practice" && rec.title === "Mixed review", `chats/${freeId}.json: no topic, kind practice, title Mixed review (${rec.topic}, ${rec.kind}, ${rec.title})`);
@@ -1137,10 +979,9 @@ const features = {
 		if (!fs.existsSync(scriptFile)) return;
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
 		const topicReply = steps[0]?.content.find((b) => b.type === "text")?.text;
-		const leftOpen = steps[1]?.content[0]?.name === "write_recap";
-		const freeReply = steps[2]?.content.find((b) => b.type === "text")?.text;
-		t.ok(steps.length === 3 && topicReply && leftOpen && freeReply, "script has the dictation-key-terms shape (Topic Practice reply, left-open Recap, Mixed review reply)");
-		if (!(topicReply && leftOpen && freeReply)) return;
+		const freeReply = steps[1]?.content.find((b) => b.type === "text")?.text;
+		t.ok(steps.length === 2 && topicReply && freeReply, "script has the dictation-key-terms shape (Topic Practice reply, Mixed review reply)");
+		if (!(topicReply && freeReply)) return;
 		const lists = JSON.parse(fs.readFileSync(path.join(root, "content", "dictation-key-terms.json"), "utf8"));
 		const record = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
 
@@ -1222,10 +1063,6 @@ const features = {
 			carries("DCF Practice session", await dictate("4-dcf-dictated"), lists.topics.dcf, "DCF");
 
 			await home();
-			const recordFile = path.join(dataDir, "core-plugin-data", "ib", "practice-record.json");
-			const leftOpenRecap = () => fs.existsSync(recordFile) && JSON.parse(fs.readFileSync(recordFile, "utf8")).recaps.find((r) => r.session === dcfId);
-			for (let i = 0; i < 40 && !leftOpenRecap(); i++) await W(250);
-			t.ok(leftOpenRecap()?.leftOpenThrough, "opening Home writes the left-open DCF session's Recap from the script, before Mixed review starts");
 			await page.click('[data-testid="mixed-review-practice"]');
 			const freeId = await opened();
 			await replied(freeReply);
@@ -1340,192 +1177,6 @@ const features = {
 		t.ok(of("Accounting").join() === goal && of("LBO").join() === goal && g.findIndex((x) => x.heading === "Accounting") < g.findIndex((x) => x.heading === "LBO"),
 			`sidebar: one session under Accounting and one under LBO, in Topic order (${g.map((x) => `${x.heading}: ${x.rows.join(" | ")}`).join("; ")})`);
 		t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
-	},
-
-	async "learn-these"(ctx, t) {
-		const { page, base, dataDir } = ctx;
-		const scriptFile = path.join(dataDir, "..", "script.json");
-		const sources = JSON.parse(fs.readFileSync(path.join(dataDir, "graph", "sources.json"), "utf8"));
-		const steps = fs.existsSync(scriptFile) ? JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps : [];
-		const said = (i) => steps[i]?.content.find((b) => b.type === "text")?.text;
-		const recapAt = (i) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === "write_recap")?.arguments;
-		const shaped = steps.length === 9 && sources[CURRICULUM_SOURCE] && recapAt(1) && recapAt(6) && steps[3]?.content.some((b) => b.name === "list_sessions");
-		t.ok(shaped, "instance runs learn-these.json on --seed curriculum (two Practice Recaps, each followed by a Learn these session)");
-		if (!shaped) return;
-		const byId = Object.fromEntries([...UNTAUGHT, ...TAUGHT].map((p) => [p.id, p]));
-		const record = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${id}.json`), "utf8"));
-		const settled = async (id) => {
-			for (let i = 0; i < 60 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(500);
-			await W(1200);
-		};
-		const opened = async (not = []) => {
-			await page.waitForFunction((not) => location.pathname.startsWith("/chat/chat_") && !not.some((id) => location.pathname.endsWith(`/${id}`)), { timeout: 90000 }, not);
-			return new URL(page.url()).pathname.split("/").pop();
-		};
-		const shows = (s) => page.waitForFunction((s) => document.body.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, s);
-		const scriptHeld = async () => t.ok(!(await text(page)).includes("Scripted model error"), "the script did not run out (no unplanned model call)");
-		const composer = 'div[aria-label="What do you want to learn?"]';
-		const learnNext = () => page.evaluate(() => {
-			const block = document.querySelector('[data-testid="recap-learn-next"]');
-			if (!block) return null;
-			const groups = [...block.querySelectorAll(".ib-recap-topic")];
-			const read = (el) => ({
-				heading: el.querySelector("h5")?.textContent ?? null,
-				ideas: [...el.querySelectorAll(":scope > ul > li")].map((li) => li.textContent),
-				button: el.querySelector(":scope > [data-testid^='learn-these-']")?.dataset.testid ?? null,
-			});
-			return groups.length ? groups.map(read) : [read(block)];
-		});
-		const draftState = () => page.evaluate((sel) => ({
-			title: document.body.innerText.match(/Learn [A-Z][^\n]*/)?.[0] ?? null,
-			goal: document.querySelector(sel)?.innerText.trim() ?? null,
-			chip: document.querySelector('[data-testid="practice-props-chip"]')?.textContent.trim() ?? null,
-		}), composer);
-		const endPractice = async (id, closing) => {
-			await page.click('[data-testid="end-session"]');
-			await page.waitForSelector('[data-testid="recap"]', { timeout: 60000 });
-			await shows(closing);
-			await settled(id);
-			await page.evaluate(() => document.querySelector('[data-testid="recap"]')?.scrollIntoView({ block: "center" }));
-		};
-		const learnSession = (id, attached, goal) => {
-			const rec = record(id);
-			const [marker, first] = rec.messages;
-			const lines = attached.map((p) => `- [${p.id}] ${p.name}: ${p.statement}`);
-			return {
-				rec,
-				ok: !("kind" in rec) && marker?.role === "custom" && marker.customType === "graph-context" &&
-					JSON.stringify(marker.details.propositions.map((p) => p.id)) === JSON.stringify(attached.map((p) => p.id)) &&
-					marker.content.startsWith("[Session context] — attached when starting this session: the learner wants to learn these propositions") &&
-					lines.every((l) => marker.content.includes(l)) && first?.role === "user" && first.content === goal,
-				summary: `kind ${rec.kind ?? "none"}, topic ${rec.topic}, title ${JSON.stringify(rec.title)}, message[0] ${marker?.customType} ${JSON.stringify(marker?.details?.propositions?.map((p) => p.id))}, message[1] ${JSON.stringify(first?.content)}`,
-			};
-		};
-
-		await ctx.goHome();
-		await page.click('[data-testid="topic-practice-accounting"]');
-		const practiceId = await opened();
-		await shows(said(0));
-		await settled(practiceId);
-		await endPractice(practiceId, said(2));
-		await t.shot("1-accounting-recap");
-		await scriptHeld();
-		const accountingNext = [byId.n_c0000000a001.name, byId.n_c0000000b001.name, "Sign of the change in cash"];
-		let groups = await learnNext();
-		t.ok(JSON.stringify(groups) === JSON.stringify([{ heading: null, ideas: accountingNext, button: "learn-these-accounting" }]),
-			`an Accounting Recap lists Learn next with one Learn these under it and no Topic heading (${JSON.stringify(groups)})`);
-		t.ok((await text(page, '[data-testid="learn-these-accounting"]')).trim() === "Learn these", "the button reads Learn these");
-		const before = (await chatsOf(base)).length;
-		await page.click('[data-testid="learn-these-accounting"] button');
-		await page.waitForFunction(() => location.pathname === "/chat/new", { timeout: 60000 });
-		await page.waitForSelector(composer, { timeout: 60000 });
-		await page.waitForFunction((sel) => document.querySelector(sel)?.innerText.trim().length > 0, { timeout: 15000 }, composer).catch(() => {});
-		await W(800);
-		await t.shot("2-accounting-draft");
-		const query = new URL(page.url()).searchParams;
-		const draftUrl = page.url();
-		t.ok(query.get("topic") === "accounting" && query.getAll("attach").join() === "n_c0000000a001,n_c0000000b001" && query.has("draft") && !page.url().includes("Sign"),
-			`Learn these opens /chat/new?topic=accounting with the two propositions attached and the label's goal in session storage, not the URL (${new URL(page.url()).search})`);
-		let draft = await draftState();
-		t.ok(draft.title === "Learn Accounting" && draft.goal === "Sign of the change in cash" && draft.chip === "2 nodes selected" && (await text(page)).includes("Type a goal, or press Enter to start with the 2 attached ideas."),
-			`the draft is Accounting's Learn with the written label in the goal box and the 2 propositions attached (${JSON.stringify(draft)})`);
-		t.ok((await chatsOf(base)).length === before, "Learn these creates nothing until the student sends");
-		await page.click('[data-testid="new-session"]');
-		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "", { timeout: 30000 });
-		await W(1200);
-		draft = await draftState();
-		t.ok(draft.chip === null && draft.goal === "", `+ New session from that draft starts empty, with no attachment or goal (${JSON.stringify(draft)})`);
-		await page.goBack({ waitUntil: "networkidle2" });
-		await page.waitForFunction((url) => location.href === url, { timeout: 30000 }, draftUrl);
-		await page.waitForFunction(() => document.querySelector('[data-testid="practice-props-chip"]')?.textContent.trim() === "2 nodes selected", { timeout: 15000 }).catch(() => {});
-		await W(800);
-		draft = await draftState();
-		t.ok(draft.chip === "2 nodes selected" && draft.goal === "Sign of the change in cash", `Back restores the Learn these draft (${JSON.stringify(draft)})`);
-		await page.click(composer);
-		await page.keyboard.press("End");
-		await page.keyboard.press("Enter");
-		const learnId = await opened([practiceId]);
-		await shows(said(4));
-		await settled(learnId);
-		await scriptHeld();
-		const learn = learnSession(learnId, [byId.n_c0000000a001, byId.n_c0000000b001], "Sign of the change in cash");
-		t.ok(learn.ok && learn.rec.topic === "accounting" && learn.rec.title === "Sign of the change in cash",
-			`chats/${learnId}.json: a Learn session in Accounting whose message[0] attaches both propositions for the Prober, then the goal (${learn.summary})`);
-		const reads = learn.rec.messages.filter((m) => m.role === "toolResult" && ["list_sessions", "list_propositions"].includes(m.toolName) && !m.isError).map((m) => m.content.map((c) => c.text ?? "").join(""));
-		t.ok(reads.length === 2 && reads[1].includes(byId.n_c0000000b001.name) && !reads.some((r) => r.includes(byId.n_c0000000a001.name)),
-			"the Prober's first turn reads the map: the attached taught proposition is listed, the attached untaught one is not (graph reads stay taught-only)");
-		await page.click('[data-testid="graph-context-toggle"]');
-		await page.waitForSelector('[data-testid="graph-context-body"]', { timeout: 10000 });
-		await page.evaluate(() => document.querySelector('[data-testid="graph-context-card"]')?.scrollIntoView({ block: "start" }));
-		await W(600);
-		await t.shot("3-accounting-learn-session");
-		t.ok((await text(page, '[data-testid="graph-context-body"]')).includes(byId.n_c0000000a001.name) && (await text(page)).includes(said(4)), "the transcript shows the attached propositions in its Graph context card, and the Prober answers");
-
-		await ctx.goHome();
-		await page.click('[data-testid="mixed-review-practice"]');
-		const freeId = await opened([practiceId, learnId]);
-		await shows(said(5));
-		await settled(freeId);
-		await endPractice(freeId, said(7));
-		await t.shot("4-mixed-review-recap");
-		await scriptHeld();
-		groups = await learnNext();
-		const want = [
-			{ heading: "Accounting", ideas: ["Accrual timing"], button: "learn-these-accounting" },
-			{ heading: "Enterprise & equity value", ideas: [byId.n_c0000000a003.name], button: "learn-these-ev-equity" },
-			{ heading: "DCF", ideas: [byId.n_c0000000a004.name], button: "learn-these-dcf" },
-		];
-		t.ok(JSON.stringify(groups) === JSON.stringify(want), `a Mixed review Recap groups Learn next by Topic in home order, with one Learn these each (${JSON.stringify(groups)})`);
-		await page.click('[data-testid="learn-these-dcf"] button');
-		await page.waitForFunction(() => location.pathname === "/chat/new" && new URLSearchParams(location.search).get("topic") === "dcf", { timeout: 60000 });
-		await page.waitForSelector(composer, { timeout: 60000 });
-		await page.waitForFunction(() => document.querySelector('[data-testid="practice-props-chip"]'), { timeout: 15000 }).catch(() => {});
-		await W(800);
-		await t.shot("5-dcf-draft");
-		const dcfQuery = new URL(page.url()).searchParams;
-		draft = await draftState();
-		t.ok(dcfQuery.getAll("attach").join() === "n_c0000000a004" && !dcfQuery.has("draft") && draft.title === "Learn DCF" && draft.goal === "" && draft.chip === "1 node selected",
-			`DCF's Learn these opens DCF's Learn draft with WACC attached and an empty goal (${new URL(page.url()).search}, ${JSON.stringify(draft)})`);
-		await page.click(composer);
-		await page.keyboard.press("Enter");
-		const dcfId = await opened([practiceId, learnId, freeId]);
-		await shows(said(8));
-		await settled(dcfId);
-		await t.shot("6-dcf-learn-session");
-		await scriptHeld();
-		const dcf = learnSession(dcfId, [byId.n_c0000000a004], "DCF");
-		t.ok(dcf.ok && dcf.rec.topic === "dcf" && dcf.rec.title === "DCF", `chats/${dcfId}.json: a Learn session in DCF with WACC attached ahead of the Topic goal (${dcf.summary})`);
-
-		await page.goto(`${base}/chat/${freeId}`, { waitUntil: "networkidle2" });
-		await page.waitForSelector('[data-testid="learn-these-accounting"] button', { timeout: 60000 });
-		await page.click('[data-testid="learn-these-accounting"] button');
-		await page.waitForFunction(() => location.pathname === "/chat/new" && new URLSearchParams(location.search).get("topic") === "accounting", { timeout: 60000 });
-		await page.waitForFunction((sel) => document.querySelector(sel)?.innerText.trim() === "Accrual timing", { timeout: 15000 }, composer).catch(() => {});
-		draft = await draftState();
-		const labelOnly = new URL(page.url()).searchParams;
-		t.ok(!labelOnly.has("attach") && labelOnly.has("draft") && draft.goal === "Accrual timing" && draft.chip === null, `a label-only Learn these fills the goal and attaches nothing (${new URL(page.url()).search}, ${JSON.stringify(draft)})`);
-		await page.click('[data-testid="new-session"]');
-		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "", { timeout: 30000 });
-		await W(1200);
-		draft = await draftState();
-		t.ok(draft.goal === "" && draft.chip === null, `+ New session from the label-only draft does not inherit its goal (${JSON.stringify(draft)})`);
-		await page.click('[data-testid="new-session-practice"]');
-		await page.waitForFunction(() => location.search === "?mode=practice", { timeout: 30000 });
-		await page.waitForSelector('[data-testid="practice-props-chip"]', { timeout: 30000 });
-		await page.click('[data-testid="practice-props-chip"]');
-		await page.waitForSelector('[data-testid^="cluster-checkbox-"]:not(:disabled)', { timeout: 30000 });
-		await page.click('[data-testid^="cluster-checkbox-"]:not(:disabled)');
-		await page.click('[data-testid="chain-table-close"]');
-		await page.waitForFunction(() => /nodes? selected/.test(document.querySelector('[data-testid="practice-props-chip"]')?.textContent ?? ""), { timeout: 15000 });
-		const picked = (await draftState()).chip;
-		await t.shot("7-practice-picks");
-		await page.click('[data-testid="new-session"]');
-		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "", { timeout: 30000 });
-		await W(1200);
-		await t.shot("8-teaching-after-picks");
-		draft = await draftState();
-		t.ok(/nodes? selected/.test(picked ?? "") && draft.chip === null, `nodes picked in a Practice draft do not follow + New session into Learn (${picked} -> ${draft.chip})`);
-		t.ok((await chatsOf(base)).length === before + 3, "the draft checks created no session");
 	},
 
 	// Settings dialog via Mod+, ; every nav tab renders content.
@@ -2182,9 +1833,8 @@ const features = {
 		if (fs.existsSync(path.join(dataDir, "..", "content", "bank", "accounting.jsonl"))) return cardDraftsSurviveLeave(ctx, t, JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps);
 		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
 		const pose = steps[0]?.content.find((b) => b.type === "toolCall" && b.name === "problem")?.arguments;
-		const recap = steps[1]?.content.find((b) => b.type === "toolCall" && b.name === "write_recap");
-		const hint = steps[2]?.content.find((b) => b.type === "text")?.text;
-		t.ok(pose && recap && hint && steps.length === 3, "script has the draft-survives shape (problem, the left-open Recap, then a hint that leaves the problem open)");
+		const hint = steps[1]?.content.find((b) => b.type === "text")?.text;
+		t.ok(pose && hint && steps.length === 2, "script has the draft-survives shape (problem, then a hint that leaves the problem open)");
 		if (!(pose && hint)) return;
 		const field = '[data-testid="practice-thinking-field"] [contenteditable]';
 		const draft = () => page.evaluate((s) => document.querySelector(s)?.innerText.trim() ?? null, field);
@@ -2222,9 +1872,8 @@ const features = {
 		let back = await backToAccounting(chatId);
 		await t.shot("2-back-after-mod-g");
 		t.ok(back === typed, `Mod+G to Home and back through the sidebar keeps the thinking (${JSON.stringify(back)})`);
-		const recorded = fs.readFileSync(path.join(dataDir, "core-plugin-data", "ib", "practice-record.json"), "utf8");
 		const session = await api(base, `/api/chats/${chatId}`);
-		t.ok(recorded.includes(chatId) && !session.endedAt, "Home wrote the left-open Recap and the session stays open");
+		t.ok(!fs.existsSync(path.join(dataDir, "core-plugin-data", "ib", "practice-record.json")) && !session.endedAt, "Home wrote no Recap and the session stays open");
 
 		const more = " 2.50";
 		await page.click(field);
@@ -2388,6 +2037,24 @@ const features = {
 		t.ok(new URL(page.url()).pathname === "/" && (await chatsOf(base)).length === count && refusal.includes("can’t be filed under a Topic"),
 			`a paste that shares no word with the bank stays on Home with the reason, and starts no session (${refusal})`);
 		t.ok(!(await text(page)).includes("Scripted model error") && modelCalls(ownId) === 2, "the run made exactly the script's two grading calls");
+
+		await page.click('[data-testid="new-session-practice"]');
+		await page.waitForFunction(() => location.pathname === "/chat/new" && location.search === "?mode=practice", { timeout: 30000 });
+		await page.waitForSelector('div[aria-label="Paste your own question"]', { timeout: 30000 });
+		await W(800);
+		await t.shot("8-sidebar-practice-draft");
+		const draft = await text(page);
+		t.ok(draft.includes("Paste your own question.") && !/pick nodes/i.test(draft) && !(await ids(page)).includes("practice-props-chip"),
+			"with the deck loaded, the sidebar's Practice draft takes a pasted question and offers no Pick nodes");
+		t.ok(!Object.values(WAYS_IDEAS).some((i) => draft.includes(i.name)), "the draft names no Idea");
+		await page.click('div[aria-label="Paste your own question"]');
+		await page.keyboard.type(PASTE_NEAR_DCF_9301);
+		await page.keyboard.press("Enter");
+		const draftId = await opened(backId);
+		c = await front();
+		await t.shot("9-sidebar-paste-card");
+		t.ok(c.tags[1] === "Your question" && chatOf(draftId).messages.some((m) => m.customType === "practice-cards") && modelCalls(draftId) === 0,
+			`a question pasted there opens the card screen on it, tagged Your question and posed by code (${c.tags.join(" | ")})`);
 	},
 
 	async "learn-this"(ctx, t) {
@@ -3039,7 +2706,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "load-continuation", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave", "practice-cards", "ways-in", "progress-line", "learn-this", "round-summary", "graph-page"];
+	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "load-continuation", "taught-graph", "topics", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "statement-flow", "deck-next", "draft-survives-leave", "practice-cards", "ways-in", "progress-line", "learn-this", "round-summary", "graph-page"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });
