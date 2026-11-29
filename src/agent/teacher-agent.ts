@@ -24,6 +24,7 @@ import { QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pen
 import type { PluginToolContext } from "../core/plugins.ts";
 import type { Topic } from "../core/topics.ts";
 import { endsCardTurn } from "../core/practice-cards.ts";
+import { CARD_GRADING_STOPPED_TEXT } from "../core/contracts/chat.ts";
 import { cardGradingStopped, toLlmMessages, nativeInputCause, PRACTICE_PROBLEM_TOOL, type LhMessage } from "../core/native-messages.ts";
 import type { ChatGPTRequestCycle } from "./chatgpt-request-cycle.ts";
 import { usageWasAdmitted } from "./subscription-request-cycle.ts";
@@ -259,9 +260,11 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		...(providerEvents ? { onProviderStreamEvent: providerEvents } : {}),
 		// Both policies share the SDK hook: preserve delivered-prose tracking
 		// and exact plugin occurrence binding rather than overwriting either.
-		...(questionLedger || narrationHooks ? {
+		...(questionLedger || narrationHooks || kind === "practice" ? {
 			...narrationHooks,
 			beforeToolCall: async (context: import("@earendil-works/pi-agent-core").BeforeToolCallContext) => {
+				if (kind === "practice" && cardGradingStopped(context.context.messages as LhMessage[], context.assistantMessage.content.filter(block => block.type === "toolCall").findIndex(call => call.id === context.toolCall.id)))
+					return { block: true, reason: CARD_GRADING_STOPPED_TEXT, terminate: true };
 				const guarded = await narrationHooks?.beforeToolCall?.(context);
 				if (guarded?.block) return guarded;
 				questionLedger?.validatedCall(context);
