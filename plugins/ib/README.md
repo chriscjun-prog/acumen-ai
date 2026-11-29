@@ -121,8 +121,8 @@ session's Topic with the Learn next Ideas: each proposition is attached to the s
 and a written label, which has no proposition, goes into the goal. Free for all has no
 session Topic, so its Learn next is grouped by Topic with one button each.
 
-Practice sessions without cards (a typed Practice draft, Pick ideas) keep `write_recap`
-until D4 retires them. A Practice session without cards left without End session still
+Practice sessions without cards (a Practice draft with picked nodes) keep `write_recap`.
+A Practice session without cards left without End session still
 gets a Recap (`src/auto-recap.ts`).
 When the learner opens Home (`home-opened`, which Home posts each time it shows, browser
 Back included) or starts a session (`chat-created`), the plugin finds every Practice

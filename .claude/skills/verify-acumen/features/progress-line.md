@@ -7,7 +7,7 @@ With a Question Bank loaded, each Topic card on Home reads its deck's progress, 
 ## Sub-features
 
 - `lines`: each of the nine Topic cards reads the line its seeded record gives: "2 / 3 cards · 1 to revisit" on DCF (the skip doesn't count), "1 / 2 cards" on Valuation, "0 / N cards" on every Topic never practiced.
-- `levels`: every Topic card offers Easy, Medium and Hard, in that order. Tab walks from Pick ideas to Easy on the same card. At 700px wide with the sidebar open, no card clips its line or buttons.
+- `levels`: every Topic card offers Easy, Medium and Hard, in that order. Tab walks from Practice to Easy on the same card. At 700px wide with the sidebar open, no card clips its line or buttons.
 - `hard`: **Hard** on Accounting opens a card tagged **Hard** and **From the bank · Accounting**, its bar at "0 / 2 cards" (the Topic's Hard cards). The chat file has `"level": "hard"`, `"topic": "accounting"` and the title `Accounting · Hard`. **Skip** serves the other Hard card, never an easier one.
 - `miss-line`: two wrong answers miss that card. Browser Back to Home reads "1 / 5 cards · 1 to revisit" on Accounting, and every other card keeps its line.
 - `full-deck`: **Practice** on Accounting opens a new session with no `level`, its bar at "1 / 5 cards". Its first card is the one skipped in the Hard session, tagged "You skipped this".
