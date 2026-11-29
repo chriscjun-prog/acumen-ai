@@ -6,7 +6,7 @@ Written 2026-11-24. This is a checklist. Each PR below is one change with its ow
 
 Updated 2026-11-27. The owner made Practice a deck of cards ([DECISIONS.md](DECISIONS.md), "Practice", decided 2026-11-27). Each first-plan PR below now has a **Status** line. The new phase, [Practice as cards](#practice-as-cards-planned-2026-11-27), follows S2.
 
-Updated 2026-11-29. Every PR in both plans has landed or been superseded, and each **Status** line says which. One item is in flight: R1, which retires the legacy Practice paths. One root's call waits for the owner: superseding H1 instead of merging it (see H1).
+Updated 2026-11-29. Every PR in both plans has landed or been superseded, and each **Status** line says which. The last one, R1 (#35), retired the legacy Practice paths. The owner closed #10 and #13 unmerged, so H1 stays superseded by D6 (#27).
 
 ## What changes
 
@@ -48,8 +48,8 @@ F0 CI triage
 | G1 | F0 | Graph core | `src/agent/tools/graph.ts`, `src/core/session-clusters.ts`, graph tests | done, #2 |
 | L1 | R1, G1 | Graph core | session start path (attached propositions), Recap button | done, #11 |
 | R1 | F1, F2, T1 | Practice | `plugins/ib/` record and Recap tool, chat header (End session), verify feature file | done, #8, partly superseded |
-| P1 | R1 | Practice | `plugins/ib/` bank tool and numeric checker | split: P1a #14, P1b #20; #10 open, superseded |
-| H1 | T1, R1 | Practice | host API for a card line, `plugins/ib/` | superseded by D6 (#27) (root's call, owner to confirm); #13 open, not merged |
+| P1 | R1 | Practice | `plugins/ib/` bank tool and numeric checker | split: P1a #14, P1b #20; #10 closed unmerged, superseded |
+| H1 | T1, R1 | Practice | host API for a card line, `plugins/ib/` | superseded by D6 (#27); #13 closed unmerged |
 | A1 | R1 | Practice | `plugins/ib/` idle timer, server stop hook | done, #12, replaced by A2 (#18) |
 | M1 | G1 + Curriculum Graph | Practice | `plugins/ib/` matcher tool | replaced by D4 (#29) |
 | S1 | F0 | Statement Flow | `plugins/ib-charts/` (new, separate from `plugins/ib/`) | done, #1 |
@@ -162,7 +162,7 @@ Why first: `verify-acumen` cannot prove any Learn or Practice turn today, becaus
 
 ## R1. End session, Recap and the Practice Record (steps 9, 10 and 14; ADR 0001)
 
-**Status:** Done 2026-11-26, PR #8. Partly superseded: answer rows replace its Recap entries (D1, ADR 0004), and in card sessions the round summary replaces its Recap (D3b) and Done for now replaces End session (D2). Model-posed Practice keeps its Recap until the cards plan's R1.
+**Status:** Done 2026-11-26, PR #8. Partly superseded: answer rows replace its Recap entries (D1, ADR 0004), and in card sessions the round summary replaces its Recap (D3b) and Done for now replaces End session (D2). The cards plan's R1 (#35) then removed the Recap everywhere. End session stays on Learn sessions and on Practice sessions without cards.
 
 - [ ] Depends on: F1, F2, T1.
 - [ ] Change:
@@ -179,7 +179,7 @@ Why first: `verify-acumen` cannot prove any Learn or Practice turn today, becaus
 
 ## P1. Bank tool and numeric checks (steps 11 and 14)
 
-**Status:** Split (owner answer 5). P1a (#14) landed the bank tool without the checker. P1b (#20) rebuilt the checker so that the model quotes and code grades. D2 (#23) then retired both tools into `grade_card`. PR #10 is still open, fully replaced, for the owner to close.
+**Status:** Split (owner answer 5). P1a (#14) landed the bank tool without the checker. P1b (#20) rebuilt the checker so that the model quotes and code grades. D2 (#23) then retired both tools into `grade_card`. The owner closed PR #10 unmerged on 2026-11-29.
 
 Step 11 (finance problem plugin with code grading) and step 14's numeric checks are the same checker. Build it once here and strike step 11 from the roadmap.
 
@@ -196,7 +196,7 @@ Step 11 (finance problem plugin with code grading) and step 14's numeric checks 
 
 ## H1. Progress line on Topic cards
 
-**Status:** Superseded by D6 (#27), which carried over its host API and replaced its line with the card count (root's call, owner to confirm). Owner answer 6 said H1 is to be merged. PR #13 is still open and not merged, so the owner can merge it or close it. DECISIONS lists this under Open.
+**Status:** Superseded by D6 (#27), which carried over its host API and replaced its line with the card count. Owner answer 6 said H1 is to be merged. The owner closed PR #13 unmerged on 2026-11-29, which settles it.
 
 - [ ] Depends on: T1, R1.
 - [ ] Change: a small host API that lets a plugin supply one line per card. The IB plugin fills it from the Practice Record. The wording is still Open in DECISIONS, so the owner picks it at review.
@@ -220,7 +220,7 @@ Step 11 (finance problem plugin with code grading) and step 14's numeric checks 
 
 ## L1. Learn these
 
-**Status:** Done 2026-11-26, PR #11. Learn this (D3a, D3b and D5) reuses its attached-propositions path. Learn these still serves model-posed Practice until the cards plan's R1.
+**Status:** Done 2026-11-26, PR #11. Learn this (D3a, D3b and D5) reuses its attached-propositions path. The cards plan's R1 (#35) deleted Learn these.
 
 - [ ] Depends on: R1, G1.
 - [ ] Change: a small core change so a Learn session can start with attached propositions. The Recap's Learn these button uses it.
@@ -322,7 +322,7 @@ D3b + D4 + D5 ── R1 retire the legacy Practice paths
 | D4 | D2, CG2 | app | `components/home.tsx` (Mixed review, the paste box), `plugins/ib/` matcher tool and own cards, a prototype script, verify feature | done, #29 |
 | D5 | D1, D2, D3a | app | `plugins/ib/` graph view, `components/home.tsx` (canvas off, the link), verify feature | done, #31 |
 | D6 | D1, D2 | app | H1's host API from #13 (`src/core/plugins.ts`, `src/server/plugin-host.ts`), `components/home.tsx`, `plugins/ib/src/progress-line.ts`, the `topics` feature | done, #27 |
-| R1 | D3b, D4, D5 | app | `plugins/ib/` `recap.ts`, `auto-recap.ts`, `learn-these.ts`, model-posed Practice entry points, graph routes the canvas left behind | in flight |
+| R1 | D3b, D4, D5 | app | `plugins/ib/` `recap.ts`, `auto-recap.ts`, `learn-these.ts`, model-posed Practice entry points, graph routes the canvas left behind | done, #35 |
 
 **Review-gated** (they change what a student sees, so they wait for the owner's review before merge): P1b, D2, D3a, D3b, D4, D5, D6.
 
@@ -449,7 +449,7 @@ P1b lands on today's Practitioner first. D2's grading tool calls the same checke
 
 ## D3b. The round summary
 
-**Status:** Done 2026-11-28, PR #28. It kept `write_recap`, the Recap card, the model-called left-open Recap and the `learn-these` feature for Practice sessions without cards, because those sessions end only through the Recap. R1 removes them.
+**Status:** Done 2026-11-28, PR #28. It kept `write_recap`, the Recap card, the model-called left-open Recap and the `learn-these` feature for Practice sessions without cards, because those sessions end only through the Recap. R1 (#35) removed them.
 
 - [ ] Depends on: D2, A2.
 - [ ] Change:
@@ -481,7 +481,7 @@ P1b lands on today's Practitioner first. D2's grading tool calls the same checke
 
 ## D5. The knowledge graph page
 
-**Status:** Done 2026-11-29, PR #31. The page is at `/plugins/ib/graph`. Its fix round made every plugin view reachable by Tab and deleted the canvas code. The layout ledger, `/api/graph/positions` and `/api/graph/render-settings` outlive the canvas, for R1.
+**Status:** Done 2026-11-29, PR #31. The page is at `/plugins/ib/graph`. Its fix round made every plugin view reachable by Tab and deleted the canvas code. R1 (#35) then deleted the layout ledger, `/api/graph/positions` and `/api/graph/render-settings`, which had outlived the canvas.
 
 - [ ] Depends on: D1, D2, D3a.
 - [ ] Change:
@@ -511,7 +511,13 @@ P1b lands on today's Practitioner first. D2's grading tool calls the same checke
 
 ## R1. Retire the legacy Practice paths
 
-**Status:** In flight, 2026-11-29, no PR yet. This is not the first plan's R1 (#8).
+**Status:** Done 2026-11-29, PR #35. This is not the first plan's R1 (#8).
+
+- With a deck loaded, every way into Practice opens the card screen. The sidebar's Practice draft has no **Pick nodes**, so only a typed question starts it, as a Your question card.
+- `write_recap`, the Recap card, the model-called left-open Recap and Learn these are gone. An older session's `write_recap` call shows as a collapsed plain tool row.
+- Version 1 Recaps still turn into answer rows on every read. Nothing writes `practice-record.json` any more.
+- Practice without cards (no bank, the IB plugin off, or a session from before the cards) is core LearnHarness Practice. Its End session runs a closing turn and leaves the session open (DECISIONS, Open).
+- The canvas leftovers are gone: `DELETE /api/graph/nodes/:id`, `/api/graph/positions`, the layout ledger and `/api/graph/render-settings`.
 
 - [ ] Depends on: D3b, D4, D5.
 - [ ] Change: remove model-posed IB Practice and what only it uses: `write_recap`, the Recap card, the model-called left-open Recap, Learn these (whose context card shows Idea names), and the graph routes the canvas left behind.
@@ -522,7 +528,8 @@ P1b lands on today's Practitioner first. D2's grading tool calls the same checke
 - CG2: the app's curriculum parsers don't reject prerequisite cycles. A bad curriculum file turns off the whole IB plugin with no loud log line, while the core loader still writes Ideas.
 - D3b: a card session whose every in-scope card was skipped gets no left-open summary, because the trigger keys on `cardProgress`.
 - D4: the `listChats` cache key leaves out `ctimeNs`.
-- D5: five doc comments still name deleted canvas files.
+- D6: Home shows **Easy**, **Medium** and **Hard** on every Topic card, even for a Level with no cards in that Topic. With no first card, `startCardSession` adds no card marker, so the session falls back to model-posed Practice. The real content has cards at every Level of every Topic, so no student reaches it today (R1's verifier, #35).
+- R1: `app/chat/new/page.tsx:26` awaits `getCardHost()` with no catch. If plugin startup fails, the Practice draft errors instead of falling back to **Pick nodes**. `getTopicLines` and the end route catch a failed startup.
 - verify-acumen: every PR conflicted on the shared feature lists in `SKILL.md` and `drive.mjs`. Each feature should declare its own instance needs.
 
 ---

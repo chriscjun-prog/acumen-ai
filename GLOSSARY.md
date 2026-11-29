@@ -27,7 +27,7 @@ A session in one Topic that probes for gaps and then teaches them, using LearnHa
 _Avoid_: Lesson, teach session
 
 **Practice session**:
-One sitting with the student's deck, in a Topic, a Level, some Subtopics or Mixed review. The student answers cards, and the Practitioner grades and hints. It ends with Done for now. With no Question Bank loaded, or with the IB plugin off, it runs LearnHarness's model-posed problems instead and has End session. With the IB plugin on, the Practitioner's Recap ends it. With the IB plugin off, End session runs a closing turn but leaves the session open (shipped behavior, owner to confirm; see DECISIONS, End session and Done for now).
+One sitting with the student's deck, in a Topic, a Level, some Subtopics or Mixed review. The student answers cards, and the Practitioner grades and hints. It ends with Done for now. With no Question Bank loaded, or with the IB plugin off, it runs LearnHarness's model-posed problems instead and has End session. End session there runs a closing turn but leaves the session open (shipped behavior, owner to confirm; see DECISIONS, End session and Done for now).
 _Avoid_: Drill, quiz
 
 ### Practice
@@ -81,7 +81,7 @@ How well a student holds a Subtopic, shown on the graph page. **Taught**: Learn 
 _Avoid_: Score, mastery, grade
 
 **Recap**:
-Historical. The model-written summary that ended a Practice session before Practice became cards, with Solid, Learn next and Careless sections. The round summary replaced it in card sessions. Model-posed Practice still writes one until BUILD-PLAN R1 retires it.
+Historical. The model-written summary that ended a Practice session before Practice became cards, with Solid, Learn next and Careless sections. The round summary replaced it in card sessions, and BUILD-PLAN R1 (#35) removed it from every session. An older session's Recap shows as a collapsed plain tool row, and the version 1 Practice Record's Recaps still count as answers.
 _Avoid_: Using it for the round summary
 
 **Careless slip**:
