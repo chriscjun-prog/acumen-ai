@@ -63,9 +63,6 @@ async function openOwedSession(strictMode: boolean) {
 	return { document: fixture.document, requests, settle, ack, close };
 }
 
-// The POST is acknowledged only after the mount's effects have settled, as
-// on a real page: under StrictMode the view has been stopped and connected
-// again by then.
 for (const strictMode of [false, true]) test(`a session owing a continuation shows the continuation's result without a reload${strictMode ? " (StrictMode)" : ""}`, async () => {
 	assert.equal(needsContinuation(owed), true, "the seed owes a continuation");
 	const mounted = await openOwedSession(strictMode);

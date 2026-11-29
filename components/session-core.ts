@@ -356,8 +356,7 @@ export class SessionModel {
 	/** Retain the latest request across stop(): an opening POST still owns
 	 * its refusal after view detachment, but never after a newer request. */
 	private latestRequest: AbortController | null = null;
-	/** stop() ran and connect() has not run since: the view is gone. */
-	private detached = false;
+	private stoppedSinceConnect = false;
 	/** Synchronous ready check for the gate (send/read mount logic). */
 	readyRef = true;
 
@@ -1046,14 +1045,12 @@ export class SessionModel {
 			// replay lands on top). One live view connection per page, always —
 			// the browser's 6-per-origin pool is the scarce resource.
 			await res.text().catch(() => {}); // drain the tiny ack; release the socket
-			// A newer send/consume, or a stop() with no connect() since, won
-			// while the ack was in flight: the turn is live server-side either
-			// way — do not attach a stream from a view that is gone or
-			// superseded. StrictMode's simulated remount stops and connects the
-			// view while a mount effect's POST is in flight; that view still
-			// owns the turn it started.
-			const reconnected = this.consumeAbort === null && this.latestRequest === controller && !this.detached;
-			if (this.consumeAbort !== controller && !reconnected) return true;
+			// React StrictMode's simulated remount stops and reconnects the view
+			// while the mount effect's POST is in flight; that view still owns
+			// the turn it started. A newer request, or a stop() with no
+			// connect() since, attaches nothing: the turn runs server-side.
+			const owned = this.consumeAbort === controller || (this.latestRequest === controller && !this.stoppedSinceConnect);
+			if (!owned) return true;
 			await this.resumeStream(true);
 			return true;
 		} catch (err) {
@@ -1226,7 +1223,7 @@ export class SessionModel {
 	/** Local detach: cancel the consume, keep the partial tail. The page's
 	 *  settle watch adopts the record when the server turn finishes. */
 	stop(): void {
-		this.detached = true;
+		this.stoppedSinceConnect = true;
 		this.connectionGeneration++;
 		this.retireImagePreview(this.imagePreview?.owner ?? null);
 		this.releaseImagePost(this.imagePostOwner);
@@ -1239,9 +1236,9 @@ export class SessionModel {
 		this.setStatus("ready");
 	}
 
-	/** The view's mount effect ran (again, after StrictMode's simulated unmount). */
+	/** Re-arm a stopped view: a send still awaiting its POST ack attaches its stream when the ack lands. */
 	connect(): void {
-		this.detached = false;
+		this.stoppedSinceConnect = false;
 	}
 
 	questionDraft(questionKey: string): QuestionDraft | undefined {
