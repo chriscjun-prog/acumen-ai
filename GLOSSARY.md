@@ -7,7 +7,7 @@ Interview prep for investment banking technicals, built on LearnHarness. Student
 ### Study structure
 
 **Topic**:
-One of nine IB interview areas a student studies, such as Accounting, DCF or LBO, listed in `content/topics.json`. Each Topic has a card on the home page with Learn and Practice, and holds a handful of Subtopics.
+One of nine IB interview areas a student studies, such as Accounting, DCF or LBO, listed in `content/topics.json`. Each Topic has a card on the home page with Learn, Practice, the three Levels and a progress line, and holds a handful of Subtopics.
 _Avoid_: Section, track, module
 
 **Subtopic**:
@@ -19,7 +19,7 @@ One of three difficulty levels: Easy (the basic ideas and calculations), Medium 
 _Avoid_: Difficulty, tier, Basic, Advanced
 
 **Mixed review**:
-Practice across every Topic at once, starting with the student's weakest Ideas. It is not a Topic and has no Learn session. It replaced Free for all.
+Practice across every Topic at once, starting with the student's weakest Ideas. It is not a Topic, has no Level and has no Learn session. It replaced Free for all.
 _Avoid_: Free for all, mixed mode, mock interview
 
 **Learn session**:
@@ -27,7 +27,7 @@ A session in one Topic that probes for gaps and then teaches them, using LearnHa
 _Avoid_: Lesson, teach session
 
 **Practice session**:
-One sitting with the student's deck, in a Topic, a Level, some Subtopics or Mixed review. The student answers cards, and the Practitioner grades and hints. It ends with Done for now.
+One sitting with the student's deck, in a Topic, a Level, some Subtopics or Mixed review. The student answers cards, and the Practitioner grades and hints. It ends with Done for now. With no Question Bank loaded, or with the IB plugin off, it runs LearnHarness's model-posed problems instead and ends with End session.
 _Avoid_: Drill, quiz
 
 ### Practice
@@ -40,12 +40,20 @@ _Avoid_: Flashcard, problem, item
 Every card one student can be served in a Practice session: the bank questions in its scope plus the student's own cards. Code orders it, and it never runs out.
 _Avoid_: Queue, playlist, set
 
+**Your question**:
+A card made from a question the student pasted on Home, tagged "Your question". It joins their deck and comes back like any other card. It is never added to the Question Bank.
+_Avoid_: Custom question, pasted card, own card (in student-facing text)
+
+**Progress line**:
+The line under each Topic name on Home, such as "142 / 380 cards · 12 to revisit". It counts the Topic's cards answered at least once, all its cards, and its returning Ideas.
+_Avoid_: Score, stats
+
 **Hint ladder**:
-The three hints a card can give, each more specific than the last: a nudge, the first step, and a worked example with different numbers. A right answer that needed a hint brings its Ideas back.
+The three hints a card can give, each more specific than the last: a nudge, the first step, and a worked example with different numbers. The tutor writes all three with the first-miss grade, and the student opens them one at a time. A right answer that needed a hint brings its Ideas back.
 _Avoid_: Clue, help
 
 **Returning Idea**:
-An Idea that comes back every day after a miss or a right answer that needed a hint, until the student answers it right with no hints on two different days in a row.
+An Idea that comes back every day after a miss or a right answer that needed a hint, until the student answers it right with no hints on two later days, with no miss between.
 _Avoid_: Due item, review item
 
 **Done for now**:
@@ -53,15 +61,27 @@ The button that ends a Practice session at any time and shows the round summary.
 _Avoid_: End session (in Practice), quit
 
 **Round summary**:
-The short summary that ends a Practice session: the Subtopics that improved, and the Subtopics to revisit, each with a Learn this link. Code writes it from the session's answers.
+The short summary that ends a Practice session: the Subtopics that improved, and the Subtopics to revisit, each with a Learn this link. Code writes it from the session's answers. A session left open gets it on the next Home open or session start, and stays open.
 _Avoid_: Recap, report, scorecard
+
+**Learn this**:
+The button that opens a Learn session with Ideas attached, named by their Subtopic. It sits on a flipped card, on each round summary row to revisit, and on a tapped Subtopic on the graph page.
+_Avoid_: Learn these (the Recap's button), study this
+
+**Practice this**:
+The graph-page button that opens a Practice session on one Subtopic, or on several selected together.
+_Avoid_: Pick ideas
+
+**Graph page**:
+The IB plugin page that shows the whole curriculum by Subtopic, grouped by Topic. Untaught Subtopics are faint gray, and the rest show their Subtopic label.
+_Avoid_: Canvas, knowledge map
 
 **Subtopic label**:
 How well a student holds a Subtopic, shown on the graph page. **Taught**: Learn taught it and no card on it has been answered. **Shaky**: one of its Ideas is returning. **Holding**: answered, nothing returning, not yet Solid. **Solid**: every Idea answered right with no hints on two different days, and nothing returning.
 _Avoid_: Score, mastery, grade
 
 **Recap**:
-The summary that ended a Practice session before Practice became cards, with Solid, Learn next and Careless sections. The round summary replaced it on 2026-11-27.
+Historical. The model-written summary that ended a Practice session before Practice became cards, with Solid, Learn next and Careless sections. The round summary replaced it in card sessions. Model-posed Practice still writes one until BUILD-PLAN R1 retires it.
 _Avoid_: Using it for the round summary
 
 **Careless slip**:
@@ -113,7 +133,7 @@ _Avoid_: Covered, learned, known
 ### Statement Flow
 
 **Statement Flow**:
-The in-session visual that shows a Scenario moving through the income statement, cash flow statement and balance sheet, one Accounting Event per step. Only the tutor opens it, inside Learn and Practice sessions.
+The in-session visual that shows a Scenario moving through the income statement, cash flow statement and balance sheet, one Accounting Event per step. Only the tutor opens it, in Learn sessions and model-posed Practice. A card does not show it yet.
 _Avoid_: Three-statement visualizer, statement chart, flow-through chart
 
 **Accounting Event**:

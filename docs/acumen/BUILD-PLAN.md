@@ -6,6 +6,8 @@ Written 2026-11-24. This is a checklist. Each PR below is one change with its ow
 
 Updated 2026-11-27. The owner made Practice a deck of cards ([DECISIONS.md](DECISIONS.md), "Practice", decided 2026-11-27). Each first-plan PR below now has a **Status** line. The new phase, [Practice as cards](#practice-as-cards-planned-2026-11-27), follows S2.
 
+Updated 2026-11-29. Every PR in both plans has landed or been superseded, and each **Status** line says which. Two items are open: R1, which retires the legacy Practice paths, and B7 (#33).
+
 ## What changes
 
 1. **Two foundation PRs come first.**
@@ -35,7 +37,7 @@ F0 CI triage
 └── S1 Accounting Event engine ── S2 Statement Flow renderer   (needs event library content)
 ```
 
-| PR | Depends on | Lane | Files it may touch (expected, confirmed in its plan step) | Status (2026-11-27) |
+| PR | Depends on | Lane | Files it may touch (expected, confirmed in its plan step) | Status (2026-11-29) |
 | --- | --- | --- | --- | --- |
 | F0 | none | foundation | tests only | done |
 | F1 | F0 | foundation | `src/server/`, `src/agent/` engine wiring, `.claude/skills/verify-acumen/` | done |
@@ -46,12 +48,12 @@ F0 CI triage
 | G1 | F0 | Graph core | `src/agent/tools/graph.ts`, `src/core/session-clusters.ts`, graph tests | done, #2 |
 | L1 | R1, G1 | Graph core | session start path (attached propositions), Recap button | done, #11 |
 | R1 | F1, F2, T1 | Practice | `plugins/ib/` record and Recap tool, chat header (End session), verify feature file | done, #8, partly superseded |
-| P1 | R1 | Practice | `plugins/ib/` bank tool and numeric checker | split into P1a (in flight) and P1b |
-| H1 | T1, R1 | Practice | host API for a card line, `plugins/ib/` | superseded by D6, #13 not merged |
-| A1 | R1 | Practice | `plugins/ib/` idle timer, server stop hook | done, #12, replaced by A2 |
-| M1 | G1 + Curriculum Graph | Practice | `plugins/ib/` matcher tool | replaced by D4 |
-| S1 | F0 | Statement Flow | `plugins/ib-charts/` (new, separate from `plugins/ib/`) | in flight, #1 |
-| S2 | S1 | Statement Flow | `plugins/ib-charts/` renderer, verify feature file | in flight, #5 |
+| P1 | R1 | Practice | `plugins/ib/` bank tool and numeric checker | split: P1a #14, P1b #20; #10 open, superseded |
+| H1 | T1, R1 | Practice | host API for a card line, `plugins/ib/` | superseded by D6 (#27); #13 open, not merged |
+| A1 | R1 | Practice | `plugins/ib/` idle timer, server stop hook | done, #12, replaced by A2 (#18) |
+| M1 | G1 + Curriculum Graph | Practice | `plugins/ib/` matcher tool | replaced by D4 (#29) |
+| S1 | F0 | Statement Flow | `plugins/ib-charts/` (new, separate from `plugins/ib/`) | done, #1 |
+| S2 | S1 | Statement Flow | `plugins/ib-charts/` renderer, verify feature file | done, #5 |
 
 **Review-gated** (they change an interaction, so they wait for the owner's review before merge): T1, O1, R1, H1, A1, L1, S2.
 
@@ -104,7 +106,7 @@ Why first: `verify-acumen` cannot prove any Learn or Practice turn today, becaus
 
 ## T1. Topic home (ROADMAP step 9, home part)
 
-**Status:** Done 2026-11-26, PR #6. D4 renames its Free for all entry to Mixed review, and D6 adds the Level buttons that owner answer 7 asked for.
+**Status:** Done 2026-11-26, PR #6. D4 (#29) renamed its Free for all entry to Mixed review, and D6 (#27) added the Level buttons for owner answer 7.
 
 - [ ] Depends on: F1, F2.
 - [ ] Change:
@@ -160,7 +162,7 @@ Why first: `verify-acumen` cannot prove any Learn or Practice turn today, becaus
 
 ## R1. End session, Recap and the Practice Record (steps 9, 10 and 14; ADR 0001)
 
-**Status:** Done 2026-11-26, PR #8. Partly superseded: answer rows replace its Recap entries (D1, ADR 0004), the round summary replaces its Recap (D3b), and Done for now replaces End session in Practice (D2).
+**Status:** Done 2026-11-26, PR #8. Partly superseded: answer rows replace its Recap entries (D1, ADR 0004), and in card sessions the round summary replaces its Recap (D3b) and Done for now replaces End session (D2). Model-posed Practice keeps its Recap until the cards plan's R1.
 
 - [ ] Depends on: F1, F2, T1.
 - [ ] Change:
@@ -177,7 +179,7 @@ Why first: `verify-acumen` cannot prove any Learn or Practice turn today, becaus
 
 ## P1. Bank tool and numeric checks (steps 11 and 14)
 
-**Status:** Split (owner answer 5). P1a, the bank tool without the checker, is in flight. P1b, in Practice as cards below, rebuilds the checker so that the model quotes and code grades. PR #10 stays parked.
+**Status:** Split (owner answer 5). P1a (#14) landed the bank tool without the checker. P1b (#20) rebuilt the checker so that the model quotes and code grades. D2 (#23) then retired both tools into `grade_card`. PR #10 is still open, fully replaced, for the owner to close.
 
 Step 11 (finance problem plugin with code grading) and step 14's numeric checks are the same checker. Build it once here and strike step 11 from the roadmap.
 
@@ -194,7 +196,7 @@ Step 11 (finance problem plugin with code grading) and step 14's numeric checks 
 
 ## H1. Progress line on Topic cards
 
-**Status:** Superseded by D6. PR #13 is not merged. D6 reuses its host API and replaces its line with the card count.
+**Status:** Superseded by D6 (#27), which carried over its host API and replaced its line with the card count. PR #13 is still open and not merged, for the owner to close.
 
 - [ ] Depends on: T1, R1.
 - [ ] Change: a small host API that lets a plugin supply one line per card. The IB plugin fills it from the Practice Record. The wording is still Open in DECISIONS, so the owner picks it at review.
@@ -206,7 +208,7 @@ Step 11 (finance problem plugin with code grading) and step 14's numeric checks 
 
 ## A1. Automatic Recap on idle or abandon
 
-**Status:** Done 2026-11-26, PR #12. Being replaced by A2 (in flight), which removes the idle timer and the server stop hook.
+**Status:** Done 2026-11-26, PR #12. Replaced by A2 (#18), which removed the idle timer and the server stop hook.
 
 - [ ] Depends on: R1.
 - [ ] Change: a Practice session left idle gets a Recap, and the per-student server writes any pending Recap before it stops. The idle timeout is still Open; the owner picks it at review.
@@ -218,7 +220,7 @@ Step 11 (finance problem plugin with code grading) and step 14's numeric checks 
 
 ## L1. Learn these
 
-**Status:** Done 2026-11-26, PR #11. Learn this (D3a and D3b) reuses its attached-propositions path.
+**Status:** Done 2026-11-26, PR #11. Learn this (D3a, D3b and D5) reuses its attached-propositions path. Learn these still serves model-posed Practice until the cards plan's R1.
 
 - [ ] Depends on: R1, G1.
 - [ ] Change: a small core change so a Learn session can start with attached propositions. The Recap's Learn these button uses it.
@@ -230,7 +232,7 @@ Step 11 (finance problem plugin with code grading) and step 14's numeric checks 
 
 ## M1. Pasted-question matching
 
-**Status:** Replaced by D4, which matches a pasted question against the new Curriculum Graph. Never started.
+**Status:** Replaced by D4 (#29), which matches a pasted question against the new Curriculum Graph. Never started.
 
 - [ ] Depends on: G1 and a first Curriculum Graph.
 - [ ] Change: a tool that matches a pasted question to a curriculum Idea, falling back to a written label. The matching method is still Open; settle it with a prototype on 50 real questions before building.
@@ -240,7 +242,7 @@ Step 11 (finance problem plugin with code grading) and step 14's numeric checks 
 
 ## S1. Accounting Event engine (step 12, ADR 0003)
 
-**Status:** Open, PR #1. The owner approved landing it with S2. In flight.
+**Status:** Done 2026-11-27, PR #1, landed with S2.
 
 - [ ] Depends on: F0. Event content comes from the human lane, so start with about 10 events and add the rest as they are reviewed.
 - [ ] Change: in `plugins/ib-charts/`, the event library is data plus code rules. A Scenario is applied to the three statements, and unknown events are refused.
@@ -251,7 +253,7 @@ Step 11 (finance problem plugin with code grading) and step 14's numeric checks 
 
 ## S2. Statement Flow renderer
 
-**Status:** Open, PR #5. It gets the section totals from owner answer 6 and lands with S1. In flight.
+**Status:** Done 2026-11-27, PR #5, with the section totals from owner answer 6.
 
 - [ ] Depends on: S1.
 - [ ] Change: the in-session visual steps one event at a time, hides unchanged lines, and shows side-by-side year columns. Only the tutor opens it.
@@ -267,15 +269,21 @@ Step 11 (finance problem plugin with code grading) and step 14's numeric checks 
 
 Goal: build Practice as the deck of cards in [DECISIONS.md](DECISIONS.md) ("Practice", decided 2026-11-27), on a Curriculum Graph made from the Question Bank. Each PR is one landable change with its own live proof on the scripted model.
 
-### In flight tonight, outside this plan
+### Outside this plan
 
-These run now and are not planned here:
+These ran alongside the plan and are not planned here:
 
-- **A2.** A session left open gets its summary on the next Home open or session start. A2 removes A1's idle timer and server stop hook.
-- **S1 and S2.** S2 gets the section totals from owner answer 6, and the two land together.
-- **P1a.** The first half of the P1 split. `bank_questions` lands without the numeric checker.
-- **B1.** Loading `/chat/<id>` directly logs a server-render 500.
-- **B2.** A click while the client is busy is dropped.
+- **A2.** Done, #18. A session left open gets its summary on the next Home open or session start, and stays open. A2 removed A1's idle timer and server stop hook.
+- **S1 and S2.** Done, #1 and #5, landed together with the section totals from owner answer 6.
+- **P1a.** Done, #14. `bank_questions` landed without the numeric checker. D2 retired it.
+- **B1.** Done, #15. Loading `/chat/<id>` directly no longer logs a server-render 500.
+- **B2.** Done, #17. While the tutor replies, Submit is disabled and the hint row reads "tutor is replying…", so no click is dropped.
+- **B3.** Done, #22. Back to a session shows its saved record, not a stale page.
+- **B4.** Done, #24. A half-typed answer survives leaving the session. D3a extended it to cards.
+- **B5.** Done, #25. The `topics` and `dictation-key-terms` verify features script the left-open Recap that A2 added.
+- **B6.** Done, #32. The `taught-graph` verify feature turns the IB plugin off to reach Practice's graph reads.
+- **D2b.** Done, #30. A number is graded once per answer, and grading stops after 3 refused calls on one answer.
+- **B7.** Open, #33. A turn that runs when a session opens shows on the open page without a reload.
 
 ### How the card screen is built
 
@@ -298,21 +306,23 @@ CG1 Curriculum Graph content (content repo)
             ├── D3b round summary                     (needs A2)
             ├── D4 Mixed review and Your question
             └── D6 progress line and Levels           (reuses H1's host API)
-P1a (in flight) ── P1b numeric answers: the model quotes, code grades
+P1a ── P1b numeric answers: the model quotes, code grades
+D3b + D4 + D5 ── R1 retire the legacy Practice paths
 ```
 
-| PR | Depends on | Repo | Files it may touch (expected, confirmed in its plan step) |
-| --- | --- | --- | --- |
-| CG1 | none | content | `curriculum/` (new), `bank/*.jsonl` (`level`, `ideas`), `scripts/validate_bank.py`, `README.md` |
-| CG2 | CG1 | app | `content/topics.json`, `plugins/ib/src/topics.ts`, `bank.ts`, `curriculum.ts` (new), a curriculum loader in `src/server/` (new), `src/core/session-clusters.ts` (export the constant), verify seed and feature |
-| D1 | CG2 | app | `plugins/ib/src/practice-record.ts` (rewritten), `deck.ts` (new), `backend.ts` (one call op), tests, verify feature |
-| P1b | P1a | app | `plugins/ib/src/numeric.ts`, the grading call's input, tests, the `bank-practice` feature |
-| D2 | D1, P1a | app | `plugins/ib/` card problem type, grading tool, card renderer and card-mode instructions, the Practice layout in `components/chat.tsx` and `components/practice-dock.tsx`, verify feature and model script |
-| D3a | D2, CG2 | app | `plugins/ib/` flipped-card chat and Learn this, `components/new-session.tsx` and `app/api/chats/route.ts` for the return link, verify feature |
-| D3b | D2, A2 | app | `plugins/ib/` round summary, removal of `recap.ts` and of the model call in `auto-recap.ts`, the `recap` and `auto-recap` features |
-| D4 | D2, CG2 | app | `components/home.tsx` (Mixed review, the paste box), `plugins/ib/` matcher tool and own cards, a prototype script, verify feature |
-| D5 | D1, D2, D3a | app | `plugins/ib/` graph view, `components/home.tsx` (canvas off, the link), verify feature |
-| D6 | D1, D2 | app | H1's host API from #13 (`src/core/plugins.ts`, `src/server/plugin-host.ts`), `components/home.tsx`, `plugins/ib/src/progress-line.ts`, the `topics` feature |
+| PR | Depends on | Repo | Files it may touch (expected, confirmed in its plan step) | Status (2026-11-29) |
+| --- | --- | --- | --- | --- |
+| CG1 | none | content | `curriculum/` (new), `bank/*.jsonl` (`level`, `ideas`), `scripts/validate_bank.py`, `README.md` | done, content #1 |
+| CG2 | CG1 | app | `content/topics.json`, `plugins/ib/src/topics.ts`, `bank.ts`, `curriculum.ts` (new), a curriculum loader in `src/server/` (new), `src/core/session-clusters.ts` (export the constant), verify seed and feature | done, #21 |
+| D1 | CG2 | app | `plugins/ib/src/practice-record.ts` (rewritten), `deck.ts` (new), `backend.ts` (one call op), tests, verify feature | done, #19 |
+| P1b | P1a | app | `plugins/ib/src/numeric.ts`, the grading call's input, tests, the `bank-practice` feature | done, #20 |
+| D2 | D1, P1a | app | `plugins/ib/` card problem type, grading tool, card renderer and card-mode instructions, the Practice layout in `components/chat.tsx` and `components/practice-dock.tsx`, verify feature and model script | done, #23 |
+| D3a | D2, CG2 | app | `plugins/ib/` flipped-card chat and Learn this, `components/new-session.tsx` and `app/api/chats/route.ts` for the return link, verify feature | done, #26 |
+| D3b | D2, A2 | app | `plugins/ib/` round summary, removal of `recap.ts` and of the model call in `auto-recap.ts`, the `recap` and `auto-recap` features | done, #28 |
+| D4 | D2, CG2 | app | `components/home.tsx` (Mixed review, the paste box), `plugins/ib/` matcher tool and own cards, a prototype script, verify feature | done, #29 |
+| D5 | D1, D2, D3a | app | `plugins/ib/` graph view, `components/home.tsx` (canvas off, the link), verify feature | done, #31 |
+| D6 | D1, D2 | app | H1's host API from #13 (`src/core/plugins.ts`, `src/server/plugin-host.ts`), `components/home.tsx`, `plugins/ib/src/progress-line.ts`, the `topics` feature | done, #27 |
+| R1 | D3b, D4, D5 | app | `plugins/ib/` `recap.ts`, `auto-recap.ts`, `learn-these.ts`, model-posed Practice entry points, graph routes the canvas left behind | in flight |
 
 **Review-gated** (they change what a student sees, so they wait for the owner's review before merge): P1b, D2, D3a, D3b, D4, D5, D6.
 
@@ -324,7 +334,7 @@ P1a (in flight) ── P1b numeric answers: the model quotes, code grades
 
 ## CG1. Curriculum Graph content (content repo)
 
-**Status:** in progress on branch `claude/cg1-curriculum-graph` of `chriscjun-prog/acumen-content` (local checkout `Acumen AI/content`). Another owner builds it. This section says what the app needs from it, not how to build it.
+**Status:** Done 2026-11-27, `chriscjun-prog/acumen-content#1`, landed with CG2. It built 54 Subtopics, 340 Ideas and 482 prerequisite edges, and gave all 1,877 items their Ideas and a Level. Banker review of the tags and Levels is still needed.
 
 - [ ] Depends on: none.
 - [ ] Change:
@@ -340,9 +350,9 @@ P1a (in flight) ── P1b numeric answers: the model quotes, code grades
   - Live: none in the content repo. CG2 proves it in the app.
   - Human: banker review of the tags and Levels joins the bank review lane.
 
-The content validator reads the app's `content/topics.json` by default, and that file lists `basic` and `advanced` until CG2 lands. Run the validator with `--topics` pointed at an updated copy. Land CG1 and CG2 together, because the app's bank loader rejects every re-leveled item until CG2 is on `main`.
-
 ## CG2. Levels, Ideas and Subtopics in the app, and the dev curriculum loader
+
+**Status:** Done 2026-11-27, PR #21, landed with CG1.
 
 - [ ] Depends on: CG1's file format. Lands with CG1.
 - [ ] Change:
@@ -357,9 +367,11 @@ The content validator reads the app's `content/topics.json` by default, and that
   - Live: the `taught-graph` feature on a data dir loaded from the content checkout, instead of from `seed-curriculum.mjs`.
   - Perf: bank plus curriculum load at server start. Measure the baseline first. Fail above 500 ms, the bound from F2.
 
-Until D5 lands, Home's canvas draws every Idea in development. D5 takes the canvas off Home.
+D5 (#31) took the canvas off Home and deleted it.
 
 ## D1. Answer rows and the deck scheduler (ADR 0004)
+
+**Status:** Done 2026-11-27, PR #19. The rows live in `practice-record.jsonl`. Its working rules are in DECISIONS, marked for the owner to confirm.
 
 - [ ] Depends on: CG2, for the parsed curriculum types. It can start earlier against CG1's contract, with fixtures.
 - [ ] Change: name the data shape first. Write pure functions over plugin storage, with no UI.
@@ -385,6 +397,8 @@ Until D5 lands, Home's canvas draws every Idea in development. D5 takes the canv
 
 ## P1b. Numeric answers: the model quotes, code grades (owner answer 5)
 
+**Status:** Done 2026-11-28, PR #20, after three fix rounds. The model gives a quote and a sign read against the value's label. Code checks the quote and grades each value once per answer, and reads no sign from the student's text.
+
 - [ ] Depends on: P1a.
 - [ ] Change: for each numeric value, the grading call carries a short quote of the student's final answer from their own message. Code checks that the quote is in that message word for word, parses the one number in it, and grades it against `numeric` within tolerance. A missing quote, or a quote with no number or with several numbers, is `unclear`.
 - [ ] Result: a scripted turn that quotes "200" for an answer of 400 is graded wrong. A quote that isn't in the student's message is `unclear`.
@@ -396,6 +410,8 @@ Until D5 lands, Home's canvas draws every Idea in development. D5 takes the canv
 P1b lands on today's Practitioner first. D2's grading tool calls the same checker for numeric cards.
 
 ## D2. The card screen
+
+**Status:** Done 2026-11-28, PR #23. D2b (#30) closed its grading follow-ups. Typed Practice drafts stayed model-posed until D4.
 
 - [ ] Depends on: D1, P1a. Numeric cards use P1b once it lands.
 - [ ] Change:
@@ -418,6 +434,8 @@ P1b lands on today's Practitioner first. D2's grading tool calls the same checke
 
 ## D3a. Chat and Learn this on a flipped card
 
+**Status:** Done 2026-11-28, PR #26. It also keeps a half-typed card answer and its opened hints when the student leaves.
+
 - [ ] Depends on: D2. Also CG2, because Learn can attach only Ideas that are in the graph.
 - [ ] Change:
   - A flipped card opens a chat with the tutor. The chat is about this card. It never concludes the card or poses another.
@@ -430,6 +448,8 @@ P1b lands on today's Practitioner first. D2's grading tool calls the same checke
   - Perf: none.
 
 ## D3b. The round summary
+
+**Status:** Done 2026-11-28, PR #28. It kept `write_recap`, the Recap card, the model-called left-open Recap and the `learn-these` feature for Practice sessions without cards, because those sessions end only through the Recap. R1 removes them.
 
 - [ ] Depends on: D2, A2.
 - [ ] Change:
@@ -445,6 +465,8 @@ P1b lands on today's Practitioner first. D2's grading tool calls the same checke
 
 ## D4. Mixed review and Your question
 
+**Status:** Done 2026-11-29, PR #29. The matcher is lexical (BM25), with no model call. On 50 held-out bank questions, 72% get at least one right Idea, against 52% for the baseline. Pick ideas is gone.
+
 - [ ] Depends on: D2. The matcher also needs CG2.
 - [ ] Change:
   - **Free for all** becomes **Mixed review**: every Topic, weakest Ideas first. Its label and `data-testid` change, and dictation still sends the combined key-term list.
@@ -459,6 +481,8 @@ P1b lands on today's Practitioner first. D2's grading tool calls the same checke
 
 ## D5. The knowledge graph page
 
+**Status:** Done 2026-11-29, PR #31. The page is at `/plugins/ib/graph`. Its fix round made every plugin view reachable by Tab and deleted the canvas code. The layout ledger, `/api/graph/positions` and `/api/graph/render-settings` outlive the canvas, for R1.
+
 - [ ] Depends on: D1, D2, D3a.
 - [ ] Change:
   - An IB plugin view at its own route. It draws the whole curriculum by Subtopic, grouped by Topic, with edges from the Idea prerequisites. Subtopics with nothing taught and nothing answered are faint gray. The rest show their label.
@@ -472,6 +496,8 @@ P1b lands on today's Practitioner first. D2's grading tool calls the same checke
 
 ## D6. The progress line and Levels on Topic cards
 
+**Status:** Done 2026-11-28, PR #27. It also stopped the deck from serving a card again in the session that skipped it.
+
 - [ ] Depends on: D1, D2.
 - [ ] Change:
   - Bring H1's host API (`registerTopicLines`) over from PR #13, then close #13.
@@ -483,6 +509,22 @@ P1b lands on today's Practitioner first. D2's grading tool calls the same checke
   - Live: the `topics` feature checks the line and the **Hard** button.
   - Perf: none.
 
+## R1. Retire the legacy Practice paths
+
+**Status:** In flight, 2026-11-29, no PR yet. This is not the first plan's R1 (#8).
+
+- [ ] Depends on: D3b, D4, D5.
+- [ ] Change: remove model-posed IB Practice and what only it uses: `write_recap`, the Recap card, the model-called left-open Recap, Learn these (whose context card shows Idea names), and the graph routes the canvas left behind.
+- [ ] Why: students must never see Ideas, and D3b and D4 both kept this path alive.
+
+## Follow-ups with no owner yet
+
+- CG2: the app's curriculum parsers don't reject prerequisite cycles. A bad curriculum file turns off the whole IB plugin with no loud log line, while the core loader still writes Ideas.
+- D3b: a card session whose every in-scope card was skipped gets no left-open summary, because the trigger keys on `cardProgress`.
+- D4: the `listChats` cache key leaves out `ctimeNs`.
+- D5: five doc comments still name deleted canvas files.
+- verify-acumen: every PR conflicted on the shared feature lists in `SKILL.md` and `drive.mjs`. Each feature should declare its own instance needs.
+
 ---
 
 ## Human lanes (not PRs)
@@ -490,7 +532,7 @@ P1b lands on today's Practitioner first. D2's grading tool calls the same checke
 | Lane | Feeds | Next action |
 | --- | --- | --- |
 | Banker review of the bank | P1b, the model test (step 8) | Review the 493 CHECK items first, then a 200-item set for the model test. Since 2026-11-27 the review also covers each item's Level and Idea tags from CG1. |
-| Curriculum Graph | CG2 and every D PR | Now CG1, built by an agent in the content repo from the ideas the bank's questions share. The human part is banker review of the Ideas, Subtopics and edges. |
+| Curriculum Graph | CG2 and every D PR | CG1 built it in the content repo (#1) from the ideas the bank's questions share. The human part is banker review of the Ideas, Subtopics and edges. |
 | Accounting Event library (step 7a) | S1 | List the 40–60 events and their rules. The banker checks each one. |
 | Decisions | Phase 4 | Product name (blocks the rebrand, step 3), auth provider, hosting provider. The Phase 4 backend is the longest lead, so decide these early. |
 
