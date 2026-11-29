@@ -493,12 +493,13 @@ export class PluginFrontendManager {
 					if (typeof title !== "string" || !title.trim()) throw new TypeError("openPractice needs a title.");
 					if (!Array.isArray(subtopics) || !subtopics.length || !subtopics.every(id => typeof id === "string" && id)) throw new TypeError("openPractice subtopics must be a nonempty array of IDs.");
 					if (!this.current(life)) throw new Error("Plugin is no longer active");
+					const from = this.host.pathname();
 					const created = await this.json("/api/chats", {
 						method: "POST", headers: { "content-type": "application/json" },
 						body: JSON.stringify({ title, kind: "practice", deck: true, subtopics, ...(typeof topic === "string" && topic ? { topic } : {}) }),
 					}) as { id?: unknown };
 					if (typeof created.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(created.id)) throw new Error("The Practice session could not start.");
-					if (this.current(life)) this.host.navigate(`/chat/${encodeURIComponent(created.id)}`);
+					if (this.current(life) && this.host.pathname() === from) this.host.navigate(`/chat/${encodeURIComponent(created.id)}`);
 				},
 				openView: id => { if (this.current(life)) this.host.navigate(pluginViewPath(info.id, id)); },
 				openSettings: () => { if (this.current(life)) this.host.openSettings?.(info.id); },

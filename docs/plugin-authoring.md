@@ -275,7 +275,8 @@ proposition IDs the session starts with attached, as the first message's graph c
 they ride the URL, and IDs no longer in the graph are dropped. With a `label`, the draft and
 the Learn session show it in place of the attached propositions. `openPractice` opens the
 practice deck narrowed to `subtopics` (see the problem contract's Decks section) and
-rejects without navigating when the session cannot start. It exposes no private React context or graph-selection internals.
+rejects without navigating when the session cannot start. If the learner has moved to
+another page by the time the session is ready, it stays there. It exposes no private React context or graph-selection internals.
 
 ### Actions
 
