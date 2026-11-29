@@ -2659,6 +2659,19 @@ const features = {
 			await page.waitForFunction((title) => document.querySelector('[data-testid="graph-detail"] h3')?.textContent === title, { timeout: 10000 }, nameOf(s));
 			return detail();
 		};
+		// Keyboard only: where focus is, and Tab until it lands on the stop `want` picks.
+		const stop = () => page.evaluate(() => {
+			const el = document.activeElement;
+			return { testid: el?.closest("[data-testid]")?.dataset.testid ?? el?.tagName, subtopic: el?.closest('[data-testid="graph-subtopic"]')?.dataset.subtopic ?? null };
+		});
+		const tabTo = async (want) => {
+			for (let tabs = 1; tabs <= 250; tabs++) {
+				await page.keyboard.press("Tab");
+				const at = await stop();
+				if (want(at)) return { ...at, tabs };
+			}
+			return null;
+		};
 		const opened = async () => {
 			await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
 			await page.waitForSelector('[data-testid="practice-card"][data-phase="front"]', { timeout: 90000 });
@@ -2724,20 +2737,43 @@ const features = {
 		await t.shot("5-shaky-after-a-miss");
 		t.ok(isDeepStrictEqual(shown, { title: nameOf(one), label: "Shaky", history: "0 right, 1 missed · today" }), `after one missed card, ${nameOf(one)} is Shaky with "0 right, 1 missed · today" (${shown?.label}, ${shown?.history})`);
 		t.ok(Object.entries(afterMiss).every(([id, state]) => state === (touched.has(id) ? "shaky" : "new")), `the card's ${touched.size} Subtopic(s) lit up Shaky and every other one stays gray`);
-		await page.click('[data-testid="graph-practice"] button');
+		await openGraph();
+		await page.evaluate(() => document.activeElement?.blur());
+		const firstStop = await tabTo(() => true);
+		const firstOnPage = await page.evaluate(() => document.querySelector('[data-testid="graph-subtopic"]')?.dataset.subtopic);
+		const onOne = await tabTo((at) => at.testid === "graph-open" && at.subtopic === one.id);
+		await page.keyboard.press("Enter");
+		await page.waitForFunction((title) => document.querySelector('[data-testid="graph-detail"] h3')?.textContent === title, { timeout: 10000 }, nameOf(one));
+		await page.waitForFunction(() => document.activeElement?.closest('[data-testid="graph-practice"]'), { timeout: 5000 }).catch(() => {});
+		const landed = await stop();
+		await page.keyboard.press("Tab");
+		const next = await stop();
+		await t.shot("5b-keyboard-learn-this-focused");
+		await page.keyboard.press("Escape");
+		const back = { ...(await stop()), open: !!(await detail()) };
+		t.ok(firstStop?.testid === "graph-select" && firstStop.subtopic === firstOnPage, `keyboard only: the first Tab on the page lands on the first Subtopic's checkbox (${JSON.stringify(firstStop)})`);
+		t.ok(!!onOne && landed.testid === "graph-practice" && next.testid === "graph-learn" && back.testid === "graph-open" && back.subtopic === one.id && !back.open,
+			`keyboard only: Tab reaches ${nameOf(one)} in ${onOne?.tabs} presses, Enter opens it on Practice this, Tab reaches Learn this, and Escape closes it back onto the Subtopic (${landed.testid}, ${next.testid}, ${back.testid})`);
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => document.activeElement?.closest('[data-testid="graph-practice"]'), { timeout: 5000 }).catch(() => {});
+		await page.keyboard.press("Enter");
 		await page.waitForFunction((id) => location.pathname === `/chat/${id}`, { timeout: 90000 }, single.id);
-		t.ok(true, "Practice this on the same Subtopic reopens its open session");
+		t.ok(true, "Practice this, pressed with Enter on the same Subtopic, reopens its open session");
 
 		await openGraph();
 		const pair = [firstIn("valuation", [...touched]), firstIn("dcf", [...touched])];
+		await page.evaluate(() => document.activeElement?.blur());
+		const checked = [];
 		for (const s of pair) {
-			await page.$eval(`[data-subtopic="${s.id}"]`, (node) => node.scrollIntoView({ block: "center" }));
-			await page.click(`[data-subtopic="${s.id}"] [data-testid="graph-select"]`);
+			checked.push(await tabTo((at) => at.testid === "graph-select" && at.subtopic === s.id));
+			await page.keyboard.press("Space");
 		}
 		const bar = await page.evaluate(() => ({ count: document.querySelector(".ib-graph-selection-count")?.textContent, button: document.querySelector('[data-testid="graph-practice-selected"] button')?.textContent }));
+		const toBar = await tabTo((at) => at.testid === "graph-practice-selected");
 		await t.shot("6-two-selected");
-		t.ok(bar.count === "2 Subtopics selected" && bar.button === "Practice these", `checking two Subtopics offers Practice for both (${bar.count}, ${bar.button})`);
-		await page.click('[data-testid="graph-practice-selected"] button');
+		t.ok(bar.count === "2 Subtopics selected" && bar.button === "Practice these", `checking two Subtopics with Space offers Practice for both (${bar.count}, ${bar.button})`);
+		t.ok(checked.every(Boolean) && !!toBar, `keyboard only: Tab reaches each checkbox (${checked.map((c) => c?.tabs).join(" and ")} presses) and then Practice these (${toBar?.tabs} more)`);
+		await page.keyboard.press("Enter");
 		const several = await opened();
 		await t.shot("7-practice-these-card");
 		t.ok(several.id !== single.id && isDeepStrictEqual(several.record.subtopics, pair.map((s) => s.id)) && several.record.topic === undefined, `Practice these opens a new session on both Subtopics, under no single Topic (${JSON.stringify(several.record.subtopics)})`);
@@ -2745,8 +2781,14 @@ const features = {
 
 		await openGraph();
 		const learn = firstIn("accounting", [...touched, one.id]);
-		await tap(learn);
-		await page.click('[data-testid="graph-learn"] button');
+		await page.evaluate(() => document.activeElement?.blur());
+		const onLearn = await tabTo((at) => at.testid === "graph-open" && at.subtopic === learn.id);
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => document.activeElement?.closest('[data-testid="graph-practice"]'), { timeout: 5000 }).catch(() => {});
+		await page.keyboard.press("Tab");
+		const learnStop = await stop();
+		t.ok(!!onLearn && learnStop.testid === "graph-learn", `keyboard only: Tab reaches ${nameOf(learn)} in ${onLearn?.tabs} presses, and Enter then Tab lands on Learn this (${learnStop.testid})`);
+		await page.keyboard.press("Enter");
 		await page.waitForFunction(() => location.pathname === "/chat/new", { timeout: 90000 });
 		await page.waitForSelector('div[aria-label="What do you want to learn?"]', { timeout: 90000 });
 		await W(800);
