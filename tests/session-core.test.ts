@@ -1300,12 +1300,40 @@ describe("resumeStream (the reattach path)", () => {
 		const m = model();
 		const sending = m.send({ type: "text", text: "quiz me" });
 		await new Promise((r) => setTimeout(r, 5)); // the POST is in flight
-		m.stop(); // StrictMode's simulated unmount lands mid-submit
+		m.stop(); // the view unmounts mid-submit, with no connect() after
 		resolvePost(); // the ack completes anyway
 		await sending;
 		assert.equal(postAborted, false, "the submit POST carries no teardown signal at all");
 		assert.ok(fetches.includes("/api/chat"), "the submit reached the server");
 		assert.ok(!fetches.some((u) => u.endsWith("/stream")), "a dead view attaches no stream — the turn is server-side");
+		assert.equal(m.getState().status, "ready");
+	});
+
+	it("a view stopped and connected again while its POST is in flight attaches to the turn it started", async () => {
+		let resolvePost!: () => void;
+		let accepted = false;
+		const fetches: string[] = [];
+		globalThis.fetch = (async (input: RequestInfo | URL) => {
+			const url = String(input);
+			fetches.push(url);
+			if (url === "/api/chat") {
+				await new Promise<void>((r) => { resolvePost = () => r(); });
+				accepted = true;
+				return Response.json({ ok: true });
+			}
+			if (url === "/api/chats/chat_x") return Response.json({ messages: accepted ? [assistantMsg("a1", "the owed reply")] : [] });
+			if (url === "/api/chats/chat_x/stream") return new Response(`data: ${JSON.stringify({ type: "turn-settled" })}\n\n`, { status: 200 });
+			throw new Error(`unexpected fetch: ${url}`);
+		}) as typeof globalThis.fetch;
+		const m = model();
+		const sending = m.send({ type: "continue" });
+		await new Promise((r) => setTimeout(r, 5));
+		m.stop();
+		m.connect();
+		resolvePost();
+		await sending;
+		assert.ok(fetches.includes("/api/chats/chat_x/stream"), "the connected view attaches to its turn");
+		assert.deepEqual(m.getState().canonicalMessages.map((message) => message.id), ["a1"], "and adopts the saved reply");
 		assert.equal(m.getState().status, "ready");
 	});
 

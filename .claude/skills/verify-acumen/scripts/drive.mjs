@@ -378,6 +378,82 @@ const features = {
 		t.ok((await header()) === sidebarTitle && (await savedTitle()) === sidebarTitle, `Back after a sidebar rename made while away shows the new title (header ${JSON.stringify(await header())})`);
 	},
 
+	async "load-continuation"(ctx, t) {
+		const { page, base, dataDir } = ctx;
+		const instance = path.join(dataDir, "..");
+		const scriptFile = path.join(instance, "script.json");
+		const seeded = fs.existsSync(scriptFile) && fs.existsSync(path.join(instance, "content", "bank", "accounting.jsonl"));
+		t.ok(seeded, "instance was launched with --seed cards --script load-continuation.json");
+		if (!seeded) return;
+		const steps = JSON.parse(fs.readFileSync(scriptFile, "utf8")).steps;
+		const [refused, cut, owed] = [0, 1, 2].map((i) => steps[i]?.content.find((b) => b.type === "toolCall" && b.name === "grade_card")?.arguments);
+		const reaction = steps[3]?.content.find((b) => b.type === "text")?.text;
+		t.ok(steps.length === 4 && refused?.verdict === "right" && cut?.verdict === "wrong" && owed?.verdict === "wrong" && reaction, "script has the load-continuation shape (a refused right claim, the grade the drive cuts, the continuation's grade, the Learn reaction)");
+		if (!(refused && cut && owed && reaction)) return;
+		const chatFile = (id) => path.join(dataDir, "chats", `${id}.json`);
+		const settled = async (id) => { for (let i = 0; i < 100 && (await api(base, `/api/chats/${id}`)).turnInFlight; i++) await W(300); await W(600); };
+		// Typing the address or a reload: the events channel connects after the
+		// scripted turn has settled, so only the view's own attach can show it.
+		const openCold = async (id, shows, arg) => {
+			const from = Date.now();
+			await page.goto(`${base}/chat/${id}`, { waitUntil: "domcontentloaded", timeout: 90000 });
+			const ok = await page.waitForFunction(shows, { timeout: 20000, polling: 100 }, arg).then(() => true, () => false);
+			return { ok, ms: Date.now() - from };
+		};
+		const grades = (messages) => messages.filter((m) => m.role === "assistant" && m.content.some((b) => b.type === "toolCall" && b.name === "grade_card"));
+
+		await ctx.goHome();
+		await page.click('[data-testid="topic-practice-accounting"]');
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/chat_"), { timeout: 90000 });
+		const cardChat = new URL(page.url()).pathname.split("/").pop();
+		await page.waitForSelector('[data-testid="practice-card"][data-phase="front"]', { timeout: 90000 });
+		await page.click('[data-testid="card-type"]');
+		await page.waitForSelector('[data-testid="card-answer"]');
+		await page.click('[data-testid="card-answer"]');
+		await page.keyboard.type("net income falls by $10");
+		await page.click('[data-testid="card-submit"]');
+		await page.waitForFunction((line) => document.querySelector('[data-testid="card-flip-line"]')?.innerText.includes(line), { timeout: 60000 }, cut.line);
+		await settled(cardChat);
+		await ctx.goHome();
+		// A server stop between the two grading calls leaves the record on the
+		// refused grade, owing the next one.
+		const record = JSON.parse(fs.readFileSync(chatFile(cardChat), "utf8"));
+		record.messages = record.messages.slice(0, record.messages.indexOf(grades(record.messages).at(-1)));
+		fs.writeFileSync(chatFile(cardChat), JSON.stringify(record, null, "\t"));
+		let served = await api(base, `/api/chats/${cardChat}`);
+		const tail = served.messages.at(-1);
+		t.ok(tail?.role === "toolResult" && tail.toolName === "grade_card" && tail.isError && !served.turnInFlight, `the card's record ends on the refused grade and no turn runs (${tail?.role} ${tail?.toolName})`);
+		const cardBefore = grades(served.messages).length;
+
+		const card = await openCold(cardChat, (line) => {
+			const el = document.querySelector('[data-testid="practice-card"]');
+			return el?.dataset.phase === "retry" && el.querySelector('[data-testid="card-flip-line"]')?.innerText.includes(line) &&
+				el.querySelector('[data-testid="card-skip"]')?.disabled === false && !!el.querySelector('[data-testid="card-type"], [data-testid="card-answer"]') && !el.querySelector('[data-testid="card-checking"]');
+		}, owed.line);
+		await t.shot("1-card-continued-on-open");
+		const shownCard = await page.evaluate(() => { const el = document.querySelector('[data-testid="practice-card"]'); return { phase: el?.dataset.phase, line: el?.querySelector('[data-testid="card-flip-line"]')?.innerText ?? null, checking: !!el?.querySelector('[data-testid="card-checking"]'), skip: el?.querySelector('[data-testid="card-skip"]')?.disabled === false }; });
+		t.ok(card.ok, `opened cold, the card shows the continuation's retry flip with Skip enabled and an answer box, no "Checking your answer…", and no reload (${card.ok ? `${card.ms} ms after open` : `still ${JSON.stringify(shownCard)} after 20 s`})`);
+		await settled(cardChat);
+		served = await api(base, `/api/chats/${cardChat}`);
+		t.ok(grades(served.messages).length === cardBefore + 1 && served.messages.at(-1)?.details?.cardFlip?.line === owed.line, `the record holds exactly one more grade, the continuation's retry (${grades(served.messages).length - cardBefore} more)`);
+
+		const golden = JSON.parse(fs.readFileSync(chatFile("chat_mv27rrra_feff23b6"), "utf8"));
+		const replied = golden.messages.findIndex((m, i) => m.role === "toolResult" && m.toolName === "ask_user_question" && golden.messages[i + 1]?.role === "assistant");
+		const learnChat = "chat_owedreply_0b7c0a01";
+		fs.writeFileSync(chatFile(learnChat), JSON.stringify({ id: learnChat, title: "Owed reply", createdAt: golden.createdAt, updatedAt: golden.updatedAt, messages: golden.messages.slice(0, replied + 1) }, null, "\t"));
+		served = await api(base, `/api/chats/${learnChat}`);
+		t.ok(served.messages.at(-1)?.toolName === "ask_user_question" && !served.turnInFlight, `the Learn record ends on an answered question the tutor has not replied to (${served.messages.length} messages)`);
+		const learnBefore = served.messages.length;
+
+		const learn = await openCold(learnChat, (words) => document.body.innerText.includes(words), reaction);
+		await t.shot("2-learn-continued-on-open");
+		t.ok(learn.ok, `opened cold, the Learn session shows the continuation's reply with no reload (${learn.ok ? `${learn.ms} ms after open` : "not after 20 s"})`);
+		await settled(learnChat);
+		served = await api(base, `/api/chats/${learnChat}`);
+		t.ok(served.messages.length === learnBefore + 1 && JSON.stringify(served.messages.at(-1)?.content).includes(reaction), `the record holds exactly the one reply (${served.messages.length - learnBefore} new message(s))`);
+		t.ok(ctx.consoleErrors.length === 0, `no page errors (${ctx.consoleErrors.join(" | ")})`);
+	},
+
 	async "bank-practice"(ctx, t) {
 		const { page, base, dataDir } = ctx;
 		const instance = path.join(dataDir, "..");
@@ -2963,7 +3039,7 @@ async function main() {
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 	const outRoot = path.resolve(opt("--out", path.join(skill, ".run/evidence", stamp)));
 	let failed = 0;
-	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave", "practice-cards", "ways-in", "progress-line", "learn-this", "round-summary", "graph-page"];
+	const ownInstance = ["hosted", "practice-scripted", "busy-submit", "back-to-session", "load-continuation", "taught-graph", "topics", "recap", "auto-recap", "off-topic-switch", "dictation-key-terms", "bank-practice", "learn-these", "statement-flow", "deck-next", "draft-survives-leave", "practice-cards", "ways-in", "progress-line", "learn-this", "round-summary", "graph-page"];
 	for (const f of name === "all" ? Object.keys(features).filter((f) => !ownInstance.includes(f)) : [name]) {
 		const dir = path.join(outRoot, f);
 		fs.mkdirSync(dir, { recursive: true });
