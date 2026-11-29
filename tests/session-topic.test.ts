@@ -38,8 +38,8 @@ describe("a session's Topic", () => {
 		assert.equal(chatStore.getChat(id)?.topic, "accounting");
 	});
 
-	it("is absent when the request names none, as for Free for all", async () => {
-		const { id } = (await (await create({ title: "Free for all", kind: "practice" })).json()) as { id: string };
+	it("is absent when the request names none, as for Mixed review", async () => {
+		const { id } = (await (await create({ title: "Mixed review", kind: "practice" })).json()) as { id: string };
 		assert.equal("topic" in chatStore.getChat(id)!, false);
 	});
 
@@ -62,9 +62,9 @@ describe("a session's Topic", () => {
 		assert.equal("level" in chatStore.getChat(plain.id)!, false);
 	});
 
-	it("an unknown Level, or a Level with no Topic or on a Learn session, is refused and creates nothing", async () => {
+	it("an unknown Level, or a Level with no Topic, on a Learn session or with a pasted question, is refused and creates nothing", async () => {
 		const before = chatStore.listChats().length;
-		for (const body of [{ kind: "practice", topic: "accounting", level: "advanced" }, { kind: "practice", level: "hard" }, { topic: "accounting", level: "hard" }]) {
+		for (const body of [{ kind: "practice", topic: "accounting", level: "advanced" }, { kind: "practice", level: "hard" }, { topic: "accounting", level: "hard" }, { kind: "practice", deck: true, topic: "accounting", level: "hard", question: "A synthetic pasted question?" }]) {
 			const res = await create({ title: "x", ...body });
 			assert.equal(res.status, 400, JSON.stringify(body));
 		}

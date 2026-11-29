@@ -52,7 +52,7 @@ export * from "./model-catalog.ts";
 export { subscriptionControlsResponse, subscriptionBrowserResponse } from "./web-subscription-http.ts";
 export { sessionCost } from "./pricing.ts";
 export { initializePlugins, getPluginHost, getPluginAgentContributions, getPluginQuestionTypeResolver, getCardHost, cardLearnDraft, getTopicLines, getPracticeDeckHome, pluginTransport } from "./plugins.ts";
-export { CardMoveError, endCardSession, moveCard, openCardSession, roundSummaryOf, startCardSession, type CardHost, type CardMove } from "./practice-cards.ts";
+export { CardMoveError, UNPLACED_QUESTION, endCardSession, moveCard, openCardSession, questionTopic, roundSummaryOf, startCardSession, type CardHost, type CardMove, type QuestionFiling } from "./practice-cards.ts";
 export { createPluginDocumentRoute } from "./plugin-transport.ts";
 export { pluginProblemAvailabilityOf, type ProblemTypeResolver } from "./plugin-problems.ts";
 export { pluginQuestionAvailabilityOf, reconcilePluginQuestionCompatibility, preparePluginQuestionDismissal, type QuestionTypeResolver } from "./plugin-questions.ts";

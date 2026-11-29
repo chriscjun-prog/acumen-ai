@@ -3,7 +3,8 @@ import type { Bank, BankItem, NumericAnswer, RubricPoint, WrongAnswer } from "./
 import type { Curriculum, SubtopicId } from "./curriculum.ts";
 import { GRAPH_VIEW } from "./graph-view.ts";
 import { deckCards, nextCard, progress, taughtIdeas, type DeckCard, type DeckInput, type DeckScope, type NextCard } from "./deck.ts";
-import { localIsoDate, type CardId, type IdeaId, type IsoDate, type OwnCard, type RecordStore } from "./practice-record.ts";
+import { questionMatcher } from "./matcher.ts";
+import { localIsoDate, ownCardId, type CardId, type IdeaId, type IsoDate, type OwnCard, type RecordStore } from "./practice-record.ts";
 import { roundSummaryView, writeRoundSummary } from "./round-summary.ts";
 import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
@@ -153,24 +154,40 @@ export function cardDeck(host: CardDeckHost, content: DeckContent): PracticeDeck
 	const names = new Map<string, string>(content.curriculum.ideas.map(idea => [idea.id, idea.name]));
 	const ideaName = (id: IdeaId) => names.get(id) ?? null;
 	const levels = new Map(TOPICS.levels.map(level => [level.id, level.label]));
+	const match = questionMatcher(content);
 	const summaries = { record: host.record, curriculum: content.curriculum, now: () => host.now?.() ?? new Date() };
+	function serve(chatId: string, pick: (input: DeckInput) => NextCard | null): PracticeDeckCard | null {
+		const session = host.learning.getSession(chatId);
+		if (!session) return null;
+		const scope = sessionScope(session);
+		const input = deckInput(host, content, chatId, scope);
+		const served = pick(input);
+		if (!served) return null;
+		const own = served.card.own ? host.record.read().cards.find(card => card.id === served.card.id) : undefined;
+		const counts = progress(input);
+		const learn = learnOnCard(served.card, content.curriculum);
+		return {
+			input: cardInput(served, items.get(served.card.id), own, ideaName) as unknown as PluginProblemInput,
+			face: { tags: [levels.get(served.card.level)!, cardTag(served, scope, input.today)], progress: { done: counts.answered, total: counts.total }, ...(learn ? { learn } : {}) },
+		};
+	}
+	const saved = (question: string) => { const asked = plain(question); return host.record.read().cards.find(card => plain(card.question) === asked); };
 	return {
 		typeId: CARD_TYPE,
 		graphView: GRAPH_VIEW,
-		next({ chatId }): PracticeDeckCard | null {
-			const session = host.learning.getSession(chatId);
-			if (!session) return null;
-			const scope = sessionScope(session);
-			const input = deckInput(host, content, chatId, scope);
-			const served = nextCard(input);
-			if (!served) return null;
-			const own = served.card.own ? host.record.read().cards.find(card => card.id === served.card.id) : undefined;
-			const counts = progress(input);
-			const learn = learnOnCard(served.card, content.curriculum);
-			return {
-				input: cardInput(served, items.get(served.card.id), own, ideaName) as unknown as PluginProblemInput,
-				face: { tags: [levels.get(served.card.level)!, cardTag(served, scope, input.today)], progress: { done: counts.answered, total: counts.total }, ...(learn ? { learn } : {}) },
-			};
+		next: ({ chatId }) => serve(chatId, nextCard),
+		questionTopic: question => (saved(question) ?? match(question))?.topic ?? null,
+		addQuestion({ chatId, question }) {
+			const text = question.trim();
+			if (!host.learning.getSession(chatId)) return null;
+			let own = saved(text);
+			if (!own) {
+				const placed = match(text);
+				if (!placed) return null;
+				host.record.append({ card: own = { id: ownCardId(chatId), session: chatId, day: localIsoDate(host.now?.() ?? new Date()), question: text, ...placed } });
+			}
+			const card = deckCards([], [own])[0]!;
+			return serve(chatId, () => ({ card, reason: { group: "unseen" } }));
 		},
 		skip({ chatId, problemId, input }) {
 			const payload = input.payload as unknown as CardPayload, id = rowId(chatId, problemId);
@@ -184,3 +201,5 @@ export function cardDeck(host: CardDeckHost, content: DeckContent): PracticeDeck
 }
 
 export const isCardSession = (session: Pick<ChatRecord, "messages">) => session.messages.some(m => m.role === "custom" && m.customType === "practice-cards");
+
+const plain = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();

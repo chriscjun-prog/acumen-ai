@@ -16,7 +16,7 @@ const { POST: create } = await import("../app/api/chats/route.ts");
 const { requirePluginProblemTarget } = await import("../src/server/plugin-problems.ts");
 const { chatStore } = await import("../src/store/chats.ts");
 const { graphStore } = await import("../src/store/graph.ts");
-const { moveCard, openCardSession, startCardSession, CardMoveError } = await import("../src/server/practice-cards.ts");
+const { moveCard, openCardSession, questionTopic, startCardSession, CardMoveError } = await import("../src/server/practice-cards.ts");
 const { activeProblemOf, isCardSession, needsContinuation, newMessageId, practiceCardOf, toLlmMessages, asAgentMessages } = await import("../src/core/native-messages.ts");
 const { preparePluginProblemType } = await import("../src/core/plugin-problems.ts");
 type LhMessage = import("../src/core/native-messages.ts").LhMessage;
@@ -35,10 +35,11 @@ const card = (id: string): PracticeDeckCard => ({
 	face: { tags: ["Easy", "From the bank · Accounting"], progress: { done: 0, total: 3 } },
 });
 
+const filed = (question: string) => (question.includes("photosynthesis") ? null : "dcf");
 const SUMMARY: PracticeRoundSummary = { improved: ["Accounting · Working capital"], revisit: [{ topic: "accounting", propositions: ["dta-origin"], label: "Accounting · Deferred taxes" }] };
 
 function fixture(cards = ["acc-1", "acc-2", "acc-3"], { endThrows = false } = {}) {
-	const served: string[] = [], skipped: string[] = [], ended: string[] = [];
+	const served: string[] = [], skipped: string[] = [], asked: string[] = [], ended: string[] = [];
 	const summaries = new Map<string, PracticeRoundSummary>();
 	let running = false;
 	const host: CardHost = {
@@ -50,6 +51,8 @@ function fixture(cards = ["acc-1", "acc-2", "acc-3"], { endThrows = false } = {}
 				typeId: "card",
 				next: () => { const id = cards[served.length]; if (!id) return null; served.push(id); return card(id); },
 				skip: ({ input }) => { skipped.push((input.payload as { card: string }).card); },
+				questionTopic: filed,
+				addQuestion: ({ question }) => { if (!filed(question)) return null; asked.push(question); return card(`own-${asked.length}`); },
 				end: ({ chatId }) => {
 					ended.push(chatId);
 					if (endThrows) throw new Error("the record is unreadable");
@@ -60,7 +63,7 @@ function fixture(cards = ["acc-1", "acc-2", "acc-3"], { endThrows = false } = {}
 		}),
 	};
 	const chat = chatStore.createChat("Accounting", "practice", "accounting" as never);
-	return { host, chat, served, skipped, ended, running: (value: boolean) => { running = value; } };
+	return { host, chat, served, skipped, asked, ended, running: (value: boolean) => { running = value; } };
 }
 
 const record = (id: string) => chatStore.getChat(id)?.messages ?? [];
@@ -213,6 +216,37 @@ describe("a card session", () => {
 		moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id));
 		assert.equal(activeProblemOf(record(f.chat.id)), null);
 		assert.throws(() => moveCard(f.host, f.chat.id, "skip", onScreen(f.chat.id)), refused(409));
+	});
+});
+
+describe("a question the learner brought", () => {
+	it("opens its session on it as the first card, and Next goes on with the deck", () => {
+		const f = fixture();
+		assert.equal(startCardSession(f.host, f.chat.id, "How do you build a DCF?"), true);
+		assert.deepEqual([f.asked, f.served], [["How do you build a DCF?"], []]);
+		assert.equal(statement(record(f.chat.id)), "Question own-1?");
+		assert.equal(needsContinuation(record(f.chat.id)), false, "posed by code, with no model turn owed");
+	});
+
+	it("is filed under the deck's Topic; one it can't place is unplaced, and with no deck there is nothing to file it in", () => {
+		const f = fixture();
+		assert.deepEqual(questionTopic(f.host, "How do you build a DCF?"), { status: "filed", topic: "dcf" });
+		assert.deepEqual(questionTopic(f.host, "Explain photosynthesis."), { status: "unplaced" });
+		assert.deepEqual(questionTopic({ resolveDeck: () => ({ status: "unavailable" }) }, "How do you build a DCF?"), { status: "no-deck" });
+		const wrong = { resolveDeck: () => ({ ...f.host.resolveDeck(), deck: { ...(f.host.resolveDeck() as { deck: object }).deck, questionTopic: () => "astrology" } }) } as unknown as CardHost;
+		assert.throws(() => questionTopic(wrong, "How do you build a DCF?"), /unknown Topic: astrology/);
+	});
+
+	it("with no deck, opens a Practice session with no card, so the question goes to the Practitioner", async () => {
+		const res = await create(new Request("http://test/api/chats", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "How do you build a DCF?", kind: "practice", deck: true, question: "How do you build a DCF?" }) }));
+		const { id } = (await res.json()) as { id: string };
+		const chat = chatStore.getChat(id)!;
+		assert.deepEqual([chat.kind, chat.title, chat.messages.length, chat.topic], ["practice", "How do you build a DCF?", 0, undefined]);
+	});
+
+	it("refuses a question too long to be a card", async () => {
+		const res = await create(new Request("http://test/api/chats", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Too long", kind: "practice", deck: true, question: "x".repeat(4_001) }) }));
+		assert.equal(res.status, 400);
 	});
 });
 

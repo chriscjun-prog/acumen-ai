@@ -77,6 +77,10 @@ export function labelIdea(text: string): IdeaId {
 	return `label:${text.trim().replace(/\s+/g, " ").toLowerCase()}` as IdeaId;
 }
 
+const OWN = "own:";
+export const ownCardId = (session: string): CardId => `${OWN}${session}` as CardId;
+export const isOwnCard = (id: string): boolean => id.startsWith(OWN);
+
 /** Append-only, one {@link RecordEntry} per line (ADR 0004). */
 export const RECORD_LOG_FILE = "practice-record.jsonl";
 
@@ -132,7 +136,7 @@ interface Parsed {
 export function openRecord(directory: string): RecordStore {
 	const file = path.join(directory, RECORD_LOG_FILE);
 	let parsed: Parsed | null = null;
-	// Until D4 retires write_recap with non-card Practice, Pick ideas sessions and left-open Recaps still write version 1
+	// write_recap stays for Practice without cards, so those sessions and their left-open Recaps still write version 1
 	// Recaps, so every read takes them as rows first, then the log's card answers.
 	let recaps: { readonly key: string; readonly rows: readonly AnswerRow[] } | null = null;
 	let merged: { readonly recaps: object; readonly log: PracticeRecord; readonly record: PracticeRecord } | null = null;

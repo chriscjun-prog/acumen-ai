@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
-	SESSION_ENDED_TEXT, cardConclusionPair, cardPosePair, emit, isCardSession, newCardSessionMessage, practiceCardOf,
+	SESSION_ENDED_TEXT, cardConclusionPair, cardPosePair, emit, findTopic, isCardSession, newCardSessionMessage, practiceCardOf,
 	type CardOutcome, type ChatRecord, type ChatSummary, type LearnThisDraft, type LevelId, type LhMessage, type TopicId,
 } from "../core";
 import { newPluginProblemSnapshot, validatePluginProblemInput } from "../core/plugin-problems.ts";
-import { readPracticeCardFace, readPracticeRoundSummary, type PracticeRoundSummary } from "../core/practice-cards.ts";
+import { readPracticeCardFace, readPracticeRoundSummary, type PracticeDeckCard, type PracticeRoundSummary } from "../core/practice-cards.ts";
 import type { ChatStore } from "../core/ports.ts";
 import type { PracticeDeckResolution } from "./plugin-host.ts";
 
@@ -22,9 +22,11 @@ export interface CardHost {
 
 type Deck = Extract<PracticeDeckResolution, { status: "available" }>;
 
-function poseNext(deck: Deck, chatId: string): LhMessage[] {
+const poseNext = (deck: Deck, chatId: string): LhMessage[] => pose(deck, chatId, () => deck.deck.next({ chatId }));
+
+function pose(deck: Deck, chatId: string, serve: () => PracticeDeckCard | null): LhMessage[] {
 	deck.requireActive();
-	const card = deck.deck.next({ chatId });
+	const card = serve();
 	if (!card) return [];
 	const face = readPracticeCardFace(card.face);
 	if (!face) throw new Error(`Plugin ${deck.pluginId} served a card with an invalid face`);
@@ -33,16 +35,31 @@ function poseNext(deck: Deck, chatId: string): LhMessage[] {
 	return cardPosePair(newPluginProblemSnapshot(deck.pluginId, deck.definition, accepted.value, randomUUID()), deck.definition.tool.toolName, face);
 }
 
-export function startCardSession(host: CardHost, chatId: string): boolean {
+export function startCardSession(host: CardHost, chatId: string, question?: string): boolean {
 	const deck = host.resolveDeck();
 	if (deck.status !== "available") return false;
 	const record = host.chatStore.getChat(chatId);
 	if (!record || record.kind !== "practice" || record.messages.length) return false;
-	const pose = poseNext(deck, chatId);
-	if (!pose.length) return false;
-	host.chatStore.saveMessages(chatId, [newCardSessionMessage(), ...pose]);
+	const first = question === undefined ? poseNext(deck, chatId) : pose(deck, chatId, () => deck.deck.addQuestion({ chatId, question }));
+	if (!first.length) return false;
+	host.chatStore.saveMessages(chatId, [newCardSessionMessage(), ...first]);
 	emit("record-changed", { chatId });
 	return true;
+}
+
+export const UNPLACED_QUESTION = "This question shares no words with the Question Bank, so it can’t be filed under a Topic. Paste a technical interview question.";
+
+export type QuestionFiling = { readonly status: "no-deck" } | { readonly status: "unplaced" } | { readonly status: "filed"; readonly topic: TopicId };
+
+export function questionTopic(host: Pick<CardHost, "resolveDeck">, question: string): QuestionFiling {
+	const deck = host.resolveDeck();
+	if (deck.status !== "available") return { status: "no-deck" };
+	deck.requireActive();
+	const id = deck.deck.questionTopic(question);
+	if (id === null) return { status: "unplaced" };
+	const topic = findTopic(id);
+	if (!topic) throw new Error(`Plugin ${deck.pluginId} filed a question under an unknown Topic: ${id}`);
+	return { status: "filed", topic: topic.id };
 }
 
 const sameSubtopics = (a: readonly string[] = [], b: readonly string[] = []) => a.length === b.length && a.every(id => b.includes(id));

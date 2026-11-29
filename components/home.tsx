@@ -12,25 +12,30 @@ import { ComposerActions } from "@/components/composer-actions";
 import { useModelSetup, startBlocker, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
 import { SidebarToggle } from "@/components/sidebar";
 import { StatsBar } from "@/components/stats-bar";
-import { SessionStarter } from "@/components/start-session";
+import { PasteQuestion } from "@/components/paste-question";
+import { SessionStarter, StartRefused } from "@/components/start-session";
 import { useServerEvent } from "@/components/server-events";
 import { TOPICS, type Level, type Topic, type TurnUsage } from "@/src/core";
 
 const START_FAILURE = "Couldn’t start the session. Try again.";
+const MIXED_REVIEW = "Mixed review";
+type WayIn = { readonly kind: "topic"; readonly topic: Topic; readonly level?: Level } | { readonly kind: "mixed" } | { readonly kind: "question"; readonly question: string };
 
 const ACTION =
 	"flex items-center gap-1 rounded-sm border border-border/60 px-2 py-0.5 text-[11px] uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
 
-export function TopicCards({ busy, onPractice, lines = {}, levels = [], graphPage }: {
+export function TopicCards({ busy, onPractice, onQuestion, questionError = null, lines = {}, levels = [], graphPage }: {
 	busy: boolean;
 	onPractice: (topic?: Topic, level?: Level) => void;
+	onQuestion: (question: string) => void;
+	questionError?: string | null;
 	lines?: Readonly<Record<string, string>>;
 	levels?: readonly Level[];
 	/** The knowledge graph page's path, while a deck's plugin draws one. */
 	graphPage?: string;
 }) {
 	const cycleActions = useCallback(
-		(): readonly HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('[data-testid="topic-cards"] :is(a, button:enabled)')),
+		(): readonly HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('[data-testid="topic-cards"] :is(a, button:enabled, textarea)')),
 		[],
 	);
 	useFieldCycle(cycleActions);
@@ -53,9 +58,6 @@ export function TopicCards({ busy, onPractice, lines = {}, levels = [], graphPag
 								<DumbbellIcon aria-hidden="true" className="size-3" />
 								Practice
 							</button>
-							<Link href={`/chat/new?mode=practice&topic=${topic.id}`} data-testid={`topic-pick-${topic.id}`} aria-label={`Pick ideas to practice in ${topic.label}`} className={ACTION}>
-								Pick ideas
-							</Link>
 						</span>
 						{levels.length > 0 && (
 							<span role="group" aria-label={`Levels in ${topic.label}`} className="flex gap-1">
@@ -69,16 +71,17 @@ export function TopicCards({ busy, onPractice, lines = {}, levels = [], graphPag
 					</li>
 				))}
 			</ul>
-			<div data-testid="free-for-all" className="mt-1.5 flex items-center gap-3 rounded-xl border border-dashed border-border/60 px-3 py-2 @xl:py-2.5">
+			<div data-testid="mixed-review" className="mt-1.5 flex items-center gap-3 rounded-xl border border-dashed border-border/60 px-3 py-2 @xl:py-2.5">
 				<span className="min-w-0 flex-1 truncate">
-					<span className="font-prose text-(length:--lh-prose-size)">Free for all</span>
-					<span className="ml-2 text-xs text-muted-foreground">Every Topic, mixed like a real interview</span>
+					<span className="font-prose text-(length:--lh-prose-size)">{MIXED_REVIEW}</span>
+					<span className="ml-2 text-xs text-muted-foreground">All Topics together, starting with your weakest</span>
 				</span>
-				<button type="button" disabled={busy} onClick={() => onPractice()} data-testid="free-for-all-practice" aria-label="Practice Free for all" className={ACTION}>
+				<button type="button" disabled={busy} onClick={() => onPractice()} data-testid="mixed-review-practice" aria-label={`Practice ${MIXED_REVIEW}`} className={ACTION}>
 					<DumbbellIcon aria-hidden="true" className="size-3" />
 					Practice
 				</button>
 			</div>
+			<PasteQuestion busy={busy} error={questionError} onPractice={onQuestion} actionClassName={ACTION} />
 			{graphPage && (
 				<div data-testid="graph-page-entry" className="mt-1.5 flex items-center gap-3 rounded-xl border border-dashed border-border/60 px-3 py-2 @xl:py-2.5">
 					<span className="min-w-0 flex-1 truncate">
@@ -134,12 +137,13 @@ export function Home({
 	const startingRef = useRef(false);
 	const starterRef = useRef(new SessionStarter());
 	const [startError, setStartError] = useState(false);
+	const [questionError, setQuestionError] = useState<string | null>(null);
 
 	useEffect(() => {
 		void fetch("/api/home/opened", { method: "POST" }).catch(() => {});
 	}, []);
 
-	const practice = async (topic?: Topic, level?: Level) => {
+	const practice = async (way: WayIn) => {
 		if (startingRef.current) return;
 		const blocker = startBlocker({ catalog, configured, zeroKeys });
 		if (blocker === "setup") return setSetupOpen(true);
@@ -147,19 +151,19 @@ export function Home({
 		startingRef.current = true;
 		setBusy(true);
 		setStartError(false);
+		setQuestionError(null);
 		try {
-			const target = await starterRef.current.start({
-				title: topic ? (level ? `${topic.label} · ${level.label}` : topic.label) : "Free for all",
-				kind: "practice",
-				deck: true,
-				...(topic ? { topic: topic.id } : {}),
-				...(level ? { level: level.id } : {}),
-			}, fetch, JSON.stringify(catalog?.slots.strong));
+			const target = await starterRef.current.start(
+				way.kind === "topic" ? { title: way.level ? `${way.topic.label} · ${way.level.label}` : way.topic.label, kind: "practice", deck: true, topic: way.topic.id, ...(way.level ? { level: way.level.id } : {}) }
+					: way.kind === "mixed" ? { title: MIXED_REVIEW, kind: "practice", deck: true }
+					: { title: way.question, kind: "practice", deck: true, question: way.question },
+				fetch, JSON.stringify(catalog?.slots.strong));
 			router.push(target);
-		} catch {
+		} catch (error) {
 			startingRef.current = false;
 			setBusy(false);
-			setStartError(true);
+			if (error instanceof StartRefused) setQuestionError(error.message);
+			else setStartError(true);
 		}
 	};
 
@@ -201,7 +205,15 @@ export function Home({
 						)}
 					/>
 					{startError && <p role="alert" className="mb-2 text-sm text-destructive">{START_FAILURE}</p>}
-					<TopicCards busy={busy} onPractice={(topic, level) => void practice(topic, level)} lines={topicLines} levels={levels} graphPage={graphPage} />
+					<TopicCards
+						busy={busy}
+						onPractice={(topic, level) => void practice(topic ? { kind: "topic", topic, level } : { kind: "mixed" })}
+						onQuestion={(question) => void practice({ kind: "question", question })}
+						questionError={questionError}
+						lines={topicLines}
+						levels={levels}
+						graphPage={graphPage}
+					/>
 					<StatsBar turns={[] as TurnUsage[]} />
 				</div>
 			</div>
