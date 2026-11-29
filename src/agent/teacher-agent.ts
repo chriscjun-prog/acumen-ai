@@ -15,7 +15,7 @@ import {
 	type TeacherToolContext,
 } from "./tools.ts";
 import { practiceTools, createPracticeGate, type PracticeGate, type PracticeToolContext } from "./tools/practice.ts";
-import { pluginProblemTools, isCardFlip, isPluginProblemPoseAcknowledgment, type NativePluginProblemContribution } from "./plugin-problem-tools.ts";
+import { pluginProblemTools, isPluginProblemPoseAcknowledgment, type NativePluginProblemContribution } from "./plugin-problem-tools.ts";
 import { healToolRecord, withArgumentHeal } from "./tools/heal.ts";
 import { sendToUserApplies, sendToUserTool } from "./tools/send-to-user.ts";
 import { makeNarrationGuard, narrationGuardApplies, SEND_TO_USER_DELIVERY_RULE } from "./narration-guard.ts";
@@ -23,7 +23,9 @@ import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import { QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pending.ts";
 import type { PluginToolContext } from "../core/plugins.ts";
 import type { Topic } from "../core/topics.ts";
-import { toLlmMessages, nativeInputCause, PRACTICE_PROBLEM_TOOL } from "../core/native-messages.ts";
+import { endsCardTurn } from "../core/practice-cards.ts";
+import { CARD_GRADING_STOPPED_TEXT } from "../core/contracts/chat.ts";
+import { cardGradingStopped, toLlmMessages, nativeInputCause, PRACTICE_PROBLEM_TOOL, type LhMessage } from "../core/native-messages.ts";
 import type { ChatGPTRequestCycle } from "./chatgpt-request-cycle.ts";
 import { usageWasAdmitted } from "./subscription-request-cycle.ts";
 import { PluginQuestionLedger, type NativePluginQuestionContribution } from "./plugin-question-tools.ts";
@@ -258,9 +260,11 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		...(providerEvents ? { onProviderStreamEvent: providerEvents } : {}),
 		// Both policies share the SDK hook: preserve delivered-prose tracking
 		// and exact plugin occurrence binding rather than overwriting either.
-		...(questionLedger || narrationHooks ? {
+		...(questionLedger || narrationHooks || kind === "practice" ? {
 			...narrationHooks,
 			beforeToolCall: async (context: import("@earendil-works/pi-agent-core").BeforeToolCallContext) => {
+				if (kind === "practice" && cardGradingStopped(context.context.messages as LhMessage[], context.assistantMessage.content.filter(block => block.type === "toolCall").findIndex(call => call.id === context.toolCall.id)))
+					return { block: true, reason: CARD_GRADING_STOPPED_TEXT, terminate: true };
 				const guarded = await narrationHooks?.beforeToolCall?.(context);
 				if (guarded?.block) return guarded;
 				questionLedger?.validatedCall(context);
@@ -272,7 +276,8 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 		// exits BEFORE the steering poll — the parked-marker stranding our
 		// Wave C registerLiveAgent-before-runPiTurn design depends on.
 		// undefined preserves normal scheduling (the old boolean false).
-		finishTurn: (turn) => (turn.toolResults.some(result => questionLedger?.isAcknowledgment(result) || (kind === "practice" && (isPluginProblemPoseAcknowledgment(result) || isCardFlip(result)))) || stopper(turn) ? { action: "end" } : undefined),
+		finishTurn: (turn) => (turn.toolResults.some(result => questionLedger?.isAcknowledgment(result) || (kind === "practice" && (isPluginProblemPoseAcknowledgment(result) || endsCardTurn(result)))) ||
+			(kind === "practice" && cardGradingStopped(turn.context.messages as LhMessage[])) || stopper(turn) ? { action: "end" } : undefined),
 		// Wave C (2026-09-26, owner correction same day): markers handed to a
 		// live run drain from pi's STEERING queue — the lesson loop is one
 		// continuous teach→quiz→teach run, so delivery must inject at turn

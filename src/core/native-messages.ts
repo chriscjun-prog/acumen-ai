@@ -39,7 +39,7 @@ import type { PluginSubmissionImages, PluginSubmissionOccurrence } from "./plugi
 import { ImmutableReadCache } from "./immutable-data.ts";
 import { QUESTION_TOOLS, type PendingQuestion } from "./pending.ts";
 import { pluginProblemForCall, readPluginProblemSubmission, type PluginProblemSnapshot } from "./plugin-problems.ts";
-import { readPracticeCardFace, readPracticeCardFlip, readPracticeCardSubmission, type PracticeCardFace, type PracticeCardFlip, type PracticeCardLearn } from "./practice-cards.ts";
+import { endsCardTurn, readPracticeCardFace, readPracticeCardFlip, readPracticeCardSubmission, type PracticeCardFace, type PracticeCardFlip, type PracticeCardLearn } from "./practice-cards.ts";
 import { CLAUDE_CODE_PROVIDER } from "./contracts/claude-code.ts";
 import {
 	CARD_DONE_TEXT,
@@ -148,11 +148,13 @@ export function isSideQuestionMarker(m: LhMessage | AgentMessage | undefined): b
 	return type === "side-question" || type === "side-question-told";
 }
 
-function tailIgnoringSideQuestions<T>(messages: readonly T[]): readonly T[] {
+function tailIgnoring(messages: readonly LhMessage[], ignore: (m: LhMessage) => boolean = isSideQuestionMarker): readonly LhMessage[] {
 	let end = messages.length;
-	while (end > 0 && isSideQuestionMarker(messages[end - 1] as never)) end--;
+	while (end > 0 && ignore(messages[end - 1]!)) end--;
 	return end === messages.length ? messages : messages.slice(0, end);
 }
+
+const isCompactionMarker = (m: LhMessage) => m.role === "custom" && m.customType === "compaction";
 
 // ─── explicit learner-facing output ─────────────────────────────────────────
 
@@ -542,6 +544,19 @@ export function practiceCardOf(messages: readonly LhMessage[]): PracticeCardView
 	const phase: PracticeCardPhase = waiting ? { kind: "grading" } : !last ? { kind: "front" }
 		: last.state === "retry" ? { kind: "retry", flip: last } : last.state === "right" ? { kind: "right", flip: last } : { kind: "wrong-again", flip: last };
 	return { occurrence, snapshot: active.pluginProblem, face, phase, flips, answers, chat };
+}
+
+const FAILED_CALLS_PER_ANSWER = 3;
+
+export function cardGradingStopped(messages: readonly LhMessage[], callsBefore = 0): boolean {
+	if (practiceCardOf(messages)?.phase.kind !== "grading") return false;
+	let failures = callsBefore;
+	for (let i = messages.length - 1; i >= 0 && failures < FAILED_CALLS_PER_ANSWER; i--) {
+		const m = messages[i]!;
+		if (m.role === "custom" && m.customType === "plugin-problem-submission") break;
+		if (m.role === "toolResult" && m.isError) failures += (m.details as { cardUngraded?: unknown } | null | undefined)?.cardUngraded === true ? FAILED_CALLS_PER_ANSWER : 1;
+	}
+	return failures >= FAILED_CALLS_PER_ANSWER;
 }
 
 export interface LearnThisDraft extends PracticeCardLearn {
@@ -1069,7 +1084,7 @@ function isDismissedResult(m: LhMessage): boolean {
  *  next send. Derived from the tail — no latch to persist or clear; any
  *  user message flips it off by changing the record. */
 export function endsInDismissal(record: readonly LhMessage[]): boolean {
-	const messages = tailIgnoringSideQuestions(record);
+	const messages = tailIgnoring(record);
 	const last = messages[messages.length - 1];
 	return last !== undefined && isDismissedResult(last);
 }
@@ -1078,7 +1093,7 @@ export function endsInDismissal(record: readonly LhMessage[]): boolean {
  * automatic restart if only the write-ahead error results survived. No new
  * stored latch: explicit input or replacement output changes this tail. */
 export function endsInQuestionRecovery(record: readonly LhMessage[]): boolean {
-	const messages = tailIgnoringSideQuestions(record);
+	const messages = tailIgnoring(record);
 	const last = messages[messages.length - 1];
 	return last?.role === "toolResult" && last.isError &&
 		(last.details as { questionRecovery?: unknown } | null)?.questionRecovery === true;
@@ -1144,7 +1159,7 @@ export function reconstructRequestCause(messages: readonly LhMessage[]): Reconst
 }
 
 export function needsContinuation(record: readonly LhMessage[]): boolean {
-	const messages = tailIgnoringSideQuestions(record);
+	const messages = tailIgnoring(record, m => isSideQuestionMarker(m) || isCompactionMarker(m));
 	if (pluginQuestionCallsOf(messages).some(call => call.status === "answerable" || call.status === "unreadable")) return false;
 	const last = messages[messages.length - 1];
 	if (!last || (last as { role?: string }).role !== "toolResult") return false;
@@ -1185,7 +1200,7 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 				!!pluginProblemForCall(messages, { messageId: owner.id, contentIndex, toolCallId: call.id, toolName: call.name }))),
 	);
 	if (posedProblem) return false;
-	if (results.some((m) => !m.isError && readPracticeCardFlip((m.details as { cardFlip?: unknown } | null | undefined)?.cardFlip))) return false;
+	if (results.some((m) => endsCardTurn(m)) || cardGradingStopped(messages)) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(
 		(b) => b.type === "toolCall" && typeof b.id === "string",
