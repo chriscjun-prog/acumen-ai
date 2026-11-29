@@ -5,12 +5,13 @@ With `LH_CONTENT_DIR` set, server start writes every Curriculum Graph Idea from 
 ## Sub-features
 
 - `curriculum-delivered`: the server log shows every Idea in the checkout added at start, the IB plugin loading the bank with no rejects, and the delivery plus the curriculum and bank load under 500 ms. `nodes.jsonl` holds one line per Idea with `src_curriculum` as its only source, and `GET /api/graph` lists every Idea.
-- `taught-graph-reads`: a scripted Practice turn on Accounting calls `list_sessions`, then `list_propositions` for the golden teach session and for `src_curriculum`. Before any lesson, `list_sessions` lists only the golden seed's 9 sessions, both `list_propositions` calls list nothing, and no Idea appears.
+- `taught-graph-reads`: a scripted Practice turn on Accounting, started from a typed goal in the Pick ideas draft with nothing picked, calls `list_sessions`, then `list_propositions` for the golden teach session and for `src_curriculum`. Before any lesson, `list_sessions` lists only the golden seed's 9 sessions, both `list_propositions` calls list nothing, and no Idea appears.
 - `taught-after-lesson`: the drive appends the link lines a teach session's merge would write for the curriculum's first three Ideas, then answers the problem. The second scripted turn repeats the reads: `list_sessions` lists 10 sessions, the teach session with those 3 Ideas; the teach session lists exactly their names; `src_curriculum` still lists nothing; no untaught Idea appears in any result or in the expanded tool cards.
 
 ## How to get to it (user POV)
 
-- The student sees no new control. The agents' map reads happen inside a turn. Open `/` and click **Practice** on the Accounting card, then answer in **Your thinking**.
+- The student sees no new control. The agents' map reads happen inside a turn. Open `/`, click **Pick ideas** on the Accounting card, type a goal in **What do you want to practice?** with nothing picked and press Enter, then answer in **Your thinking**.
+- **Practice** on the card no longer reaches these reads: with a Question Bank loaded it opens a card session, and code poses each card with no model call.
 
 ## Driving it with scripts/drive.mjs
 

@@ -904,12 +904,18 @@ const features = {
 		const shown = new Set((await api(base, "/api/graph")).propositions.map((p) => p.id));
 		t.ok(ideas.every((i) => shown.has(i.id)), `GET /api/graph: the graph view shows all ${ideas.length} Ideas, untaught ones included`);
 
-		await page.click('[data-testid="topic-practice-accounting"]');
-		await page.waitForFunction(() => location.pathname.startsWith("/chat/"), { timeout: 90000 });
+		await page.click('[data-testid="topic-pick-accounting"]');
+		await page.waitForSelector('div[aria-label="What do you want to practice?"]', { timeout: 60000 });
+		await page.click('div[aria-label="What do you want to practice?"]');
+		await page.keyboard.type("what changes when depreciation rises");
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => location.pathname.startsWith("/chat/") && location.pathname !== "/chat/new", { timeout: 90000 });
 		const chatId = new URL(page.url()).pathname.split("/").pop();
 		await page.waitForFunction((s) => document.querySelector('[data-testid="practice-dock"]')?.innerText.includes(s) || document.body.innerText.includes("Scripted model error"), { timeout: 90000 }, pose.statement);
 		await settled(chatId);
 		await t.shot("2-practice-after-map-reads");
+		const session = await api(base, `/api/chats/${chatId}`);
+		t.ok(session.kind === "practice" && session.topic === "accounting" && !session.messages.some((m) => m.customType === "practice-cards"), `the typed goal opens an Accounting Practice session that the model poses, not a card session (${session.kind}, ${session.topic})`);
 		const reads = () => {
 			const record = JSON.parse(fs.readFileSync(path.join(dataDir, "chats", `${chatId}.json`), "utf8"));
 			const results = (name) => record.messages.filter((m) => m.role === "toolResult" && m.toolName === name && !m.isError).map((m) => m.content.map((c) => c.text ?? "").join(""));
