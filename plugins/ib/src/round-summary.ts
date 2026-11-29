@@ -39,11 +39,6 @@ export function roundSummaryView(host: Pick<RoundSummaryHost, "record" | "curric
 	};
 }
 
-/**
- * When the learner opens Home or starts a session, every card session left
- * open gets its round summary (owner follow-up 3) and stays open. There is
- * no timer and no model call.
- */
 export function summarizeLeftOpen(host: RoundSummaryHost & { readonly learning: Pick<PluginLearningData, "listSessions"> }, event: { readonly type: string; readonly chatId?: string }): void {
 	if (event.type !== "home-opened" && event.type !== "chat-created") return;
 	const started = event.type === "chat-created" ? event.chatId : undefined;

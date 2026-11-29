@@ -528,7 +528,6 @@ const features = {
 			return have.includes("end-session") && !have.includes("session-ended") && have.includes("practice-thinking-field");
 		};
 		const homeShown = async () => { await page.waitForFunction(() => location.pathname === "/", { timeout: 30000 }); await page.waitForSelector('[data-testid="topic-cards"]', { timeout: 30000 }); };
-		// The Practice session is the most recently updated row titled Accounting.
 		const backToPractice = async (id) => {
 			await page.evaluate(() => [...document.querySelectorAll('[data-testid^="session-row"]')].find((row) => row.innerText.startsWith("Accounting"))?.click());
 			await page.waitForFunction((id) => location.pathname === `/chat/${id}`, { timeout: 30000 }, id);

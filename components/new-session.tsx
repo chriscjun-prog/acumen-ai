@@ -89,7 +89,7 @@ export function DraftShell({
 	overlay,
 	topic,
 	learnThis,
-	deck = false,
+	pickNodes = true,
 }: {
 	busy: boolean;
 	text: string;
@@ -119,8 +119,7 @@ export function DraftShell({
 	overlay?: ReactNode;
 	topic?: Topic;
 	learnThis?: DraftLearnThis;
-	/** A Practice deck is loaded, so the Practice draft starts a card session from a pasted question and offers no Pick nodes. */
-	deck?: boolean;
+	pickNodes?: boolean;
 }) {
 	const controller = useOptionalInteractionLayers();
 	const pathname = usePathname();
@@ -193,7 +192,7 @@ export function DraftShell({
 									title={mode === "practice" ? "New practice session" : topic ? `Learn ${topic.label}` : "New session"}
 									description={
 										mode === "practice"
-											? deck ? "Paste your own question." : "Paste your own question, or pick nodes from your knowledge graph."
+											? pickNodes ? "Paste your own question, or pick nodes from your knowledge graph." : "Paste your own question."
 											: topic
 												? learnThis
 													? `Type a goal, or press Enter to start on ${learnThis.label}.`
@@ -209,7 +208,7 @@ export function DraftShell({
 						<div className="bg-background pb-4">
 							<div className={DOCK}>
 								<ComposerActions
-									picker={!learnThis && !deck && (picks.length > 0 || mode === "practice") && (
+									picker={!learnThis && pickNodes && (picks.length > 0 || mode === "practice") && (
 										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} />
 									)}
 									setup={setupCta}
@@ -257,10 +256,10 @@ export function DraftShell({
 	);
 }
 
-export function NewSession({ initialConfigured, mode = "teach", deck = false, topic, draft, attached = [], learnThis }: {
+export function NewSession({ initialConfigured, mode = "teach", pickNodes = true, topic, draft, attached = [], learnThis }: {
 	initialConfigured: boolean;
 	mode?: "teach" | "practice";
-	deck?: boolean;
+	pickNodes?: boolean;
 	topic?: Topic;
 	draft?: string;
 	attached?: DraftPick[];
@@ -353,7 +352,7 @@ export function NewSession({ initialConfigured, mode = "teach", deck = false, to
 				onChange={applyText}
 				onSend={send}
 				mode={mode}
-				deck={deck}
+				pickNodes={pickNodes}
 				topic={topic}
 				learnThis={learnThis}
 				picks={picks}

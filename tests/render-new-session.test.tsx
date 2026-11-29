@@ -212,7 +212,7 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 
 	it("with a deck loaded, the practice draft takes a pasted question and offers no Pick nodes", () => {
 		const html = renderToStaticMarkup(
-			<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} mode="practice" deck />,
+			<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} mode="practice" pickNodes={false} />,
 		);
 		assert.ok(html.includes("Paste your own question.") && !html.includes("pick nodes"));
 		assert.ok(!html.includes('data-testid="practice-props-chip"') && !html.includes("Pick nodes"));

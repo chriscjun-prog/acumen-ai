@@ -136,11 +136,10 @@ interface Parsed {
 export function openRecord(directory: string): RecordStore {
 	const file = path.join(directory, RECORD_LOG_FILE);
 	let parsed: Parsed | null = null;
-	// Students who practiced before the cards have version 1 Recaps, so every read takes them as rows first, then the log's card answers.
 	let recaps: { readonly key: string; readonly rows: readonly AnswerRow[] } | null = null;
 	let merged: { readonly recaps: object; readonly log: PracticeRecord; readonly record: PracticeRecord } | null = null;
 
-	function recapRows(): { readonly key: string; readonly rows: readonly AnswerRow[] } {
+	function v1Rows(): { readonly key: string; readonly rows: readonly AnswerRow[] } {
 		let key = "none";
 		try { const stat = fs.statSync(path.join(directory, RECORD_FILE)); key = `${stat.ino}:${stat.size}:${stat.mtimeMs}`; }
 		catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
@@ -172,7 +171,7 @@ export function openRecord(directory: string): RecordStore {
 	}
 
 	function read(): PracticeRecord {
-		const v1 = recapRows(), log = readLog();
+		const v1 = v1Rows(), log = readLog();
 		if (merged?.recaps !== v1 || merged.log !== log) merged = { recaps: v1, log, record: { ...log, answers: [...v1.rows, ...log.answers].sort(byDay) } };
 		return merged.record;
 	}
@@ -229,7 +228,7 @@ export const readRecord = (directory: string): PracticeRecord => openRecord(dire
 export const appendRecord = (directory: string, entry: RecordEntry): void => openRecord(directory).append(entry);
 
 /** Version 1 Recaps as rows (ADR 0004): solid is right, missed and careless are missed, on the Recap's day, with no card. */
-export function answersFromRecaps(recaps: readonly Recap[]): AnswerRow[] {
+export function answersFromRecaps(recaps: readonly V1Recap[]): AnswerRow[] {
 	return recaps.flatMap(recap => recap.entries.map((entry, index): AnswerRow => {
 		const fields = {
 			id: `${V1_ROW}${recap.session}:${index}`, session: recap.session, card: null, topic: entry.topic, day: entry.at,
@@ -245,8 +244,7 @@ type RecapIdeaRef =
 	| { readonly kind: "proposition"; readonly id: string }
 	| { readonly kind: "label"; readonly text: string };
 
-/** How one Idea went in one version 1 Recap, which `write_recap` wrote before the cards (ADR 0001). */
-export interface RecapEntry {
+export interface V1RecapEntry {
 	readonly idea: RecapIdeaRef;
 	readonly name: string;
 	readonly topic: TopicId;
@@ -256,10 +254,10 @@ export interface RecapEntry {
 	readonly learnNext?: true;
 }
 
-export interface Recap {
+export interface V1Recap {
 	readonly session: string;
 	readonly at: IsoDate;
-	readonly entries: readonly RecapEntry[];
+	readonly entries: readonly V1RecapEntry[];
 	readonly leftOpenThrough?: string;
 }
 
@@ -289,11 +287,11 @@ const fileSchema = z.strictObject({
 	version: z.literal(1),
 	recaps: z.array(z.strictObject({ session: z.string().min(1), at: isoDateSchema, entries: z.array(recapEntrySchema), leftOpenThrough: z.string().min(1).optional() })),
 });
-type RecordFile = { version: 1; recaps: Recap[] };
+type RecordFile = { version: 1; recaps: V1Recap[] };
 
 export const RECORD_FILE = "practice-record.json";
 
-export function readRecaps(directory: string): readonly Recap[] {
+export function readRecaps(directory: string): readonly V1Recap[] {
 	return readFile(path.join(directory, RECORD_FILE)).recaps;
 }
 
