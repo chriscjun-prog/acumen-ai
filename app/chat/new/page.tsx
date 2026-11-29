@@ -18,20 +18,22 @@ export const dynamic = "force-dynamic";
 export default async function NewSessionPage({
 	searchParams,
 }: {
-	searchParams: Promise<{ mode?: string; topic?: string; draft?: string; attach?: string | string[]; cardSession?: string; revisit?: string }>;
+	searchParams: Promise<{ mode?: string; topic?: string; draft?: string; attach?: string | string[]; cardSession?: string; revisit?: string; label?: string }>;
 }) {
-	const { mode, topic, draft, attach, cardSession, revisit } = await searchParams;
+	const { mode, topic, draft, attach, cardSession, revisit, label } = await searchParams;
 	const fromCard = await cardLearnDraft(cardSession, revisit);
+	const practice = mode === "practice" && !fromCard;
 	const attached = propositionPicks(fromCard ? fromCard.propositions : [attach ?? []].flat());
+	const named = typeof label === "string" && label.trim() && !practice && attached.length ? label.trim() : undefined;
 	return (
 		<NewSession
-			key={JSON.stringify([mode, topic, draft, attach, cardSession, revisit])}
+			key={JSON.stringify([mode, topic, draft, attach, cardSession, revisit, label])}
 			initialConfigured={slotsConfigured(readSettingsRecord()?.models)}
-			mode={mode === "practice" && !fromCard ? "practice" : "teach"}
+			mode={practice ? "practice" : "teach"}
 			topic={findTopic(fromCard ? fromCard.topic : topic)}
 			draft={typeof draft === "string" ? draft : undefined}
 			attached={attached}
-			fromCard={fromCard && { session: fromCard.session, label: fromCard.label, ...(typeof revisit === "string" ? { revisit } : {}) }}
+			learnThis={fromCard ? { session: fromCard.session, label: fromCard.label, ...(typeof revisit === "string" ? { revisit } : {}) } : named ? { label: named } : undefined}
 		/>
 	);
 }

@@ -755,7 +755,13 @@ export interface PluginFrontendContext {
             topic?: string;
             goal?: string;
             propositions?: readonly string[];
+            label?: string;
         }): void;
+        openPractice(options: {
+            title: string;
+            subtopics: readonly string[];
+            topic?: string;
+        }): Promise<void>;
         openHome(): void;
         openView(id: string): void;
         openSettings(): void;
@@ -792,6 +798,7 @@ export interface PluginFrontendContext {
 - [app.pathname](#pluginfrontendcontext-apppathname)
 - [app.openSession](#pluginfrontendcontext-appopensession)
 - [app.openNewSession](#pluginfrontendcontext-appopennewsession)
+- [app.openPractice](#pluginfrontendcontext-appopenpractice)
 - [app.openHome](#pluginfrontendcontext-appopenhome)
 - [app.openView](#pluginfrontendcontext-appopenview)
 - [app.openSettings](#pluginfrontendcontext-appopensettings)
@@ -1139,7 +1146,13 @@ app: {
         topic?: string;
         goal?: string;
         propositions?: readonly string[];
+        label?: string;
     }): void;
+    openPractice(options: {
+        title: string;
+        subtopics: readonly string[];
+        topic?: string;
+    }): Promise<void>;
     openHome(): void;
     openView(id: string): void;
     openSettings(): void;
@@ -1178,21 +1191,46 @@ this does not create or run a session. An unknown Topic opens an unscoped draft.
 The goal travels in this tab's session storage, never the URL; when storage
 refuses it, this throws and does not navigate. `propositions` are Knowledge
 Graph proposition IDs the session starts with attached, so the Prober starts
-at them; they ride the URL, and IDs not in the graph are dropped.
+at them; they ride the URL, and IDs not in the graph are dropped. With a
+`label`, such as "Accounting · Working capital", the draft and the session
+show the label in place of the attached propositions.
 
 ```ts
 openNewSession(options?: {
     topic?: string;
     goal?: string;
     propositions?: readonly string[];
+    label?: string;
 }): void;
 ```
 
 | Parameter | Type |
 | --- | --- |
-| `options?` | `{             topic?: string;             goal?: string;             propositions?: readonly string[];         }` |
+| `options?` | `{             topic?: string;             goal?: string;             propositions?: readonly string[];             label?: string;         }` |
 
 **Returns:** `void`.
+
+### PluginFrontendContext app.openPractice
+
+Open Practice on the registered practice deck, narrowed to `subtopics`
+(IDs the deck's plugin defines), and navigate to it: the open session on
+the same Subtopics when one exists, otherwise a new session on its first
+card, titled `title` and filed under `topic`. Resolves once it navigates;
+rejects, without navigating, when the session cannot start.
+
+```ts
+openPractice(options: {
+    title: string;
+    subtopics: readonly string[];
+    topic?: string;
+}): Promise<void>;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `options` | `{             title: string;             subtopics: readonly string[];             topic?: string;         }` |
+
+**Returns:** `Promise<void>`.
 
 ### PluginFrontendContext app.openHome
 

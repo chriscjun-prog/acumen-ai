@@ -10,6 +10,7 @@ import type { PluginActionContext, PluginFrontendContext } from "../src/core/plu
 import type { PluginSurfaceTarget } from "../src/core/plugin-ui.ts";
 import { createPluginSessionActionContext } from "../src/core/plugin-view-context.ts";
 import { mountPluginChrome, pluginInfo } from "./helpers/plugin-chrome.tsx";
+import { MinimalHome } from "../components/minimal-home.tsx";
 
 const sidebar = { placement: "sidebar", surface: "sidebar" } as const;
 // Chrome forwards the opaque target; this fixture never mounts a surface.
@@ -72,6 +73,20 @@ describe("explicit plugin chrome", () => {
 		assert.ok(html.indexOf("Teaching") < html.indexOf("Practice"));
 		assert.equal(renderToStaticMarkup(<PluginGraphActions />), "");
 		assert.equal(renderToStaticMarkup(<PluginTopBarActions context={session} />), "");
+	});
+
+	it("Home shows the actions plugins place on the graph", async () => {
+		const runs: PluginActionContext[] = [];
+		const f = await mountPluginChrome({ activate(ctx) {
+			ctx.registerAction({ id: "run", name: "Graph action", run(value) { runs.push(value); } });
+			ctx.placeAction({ id: "graph", actionId: "run", location: "graph" });
+		} }, <MinimalHome />, { pathname: "/" });
+		try {
+			const button = f.document.querySelector<HTMLButtonElement>('[data-testid="plugin-graph-actions"] [data-plugin-action="fixture/graph"]');
+			assert.ok(button, "the graph placement renders on Home's rail");
+			await f.click(button);
+			assert.deepEqual(runs, [{ placement: "graph", surface: "graph" }]);
+		} finally { await f.close(); }
 	});
 
 	it("real provider renders only placements, counts core doors, shares busy state and overflows adaptively", async () => {

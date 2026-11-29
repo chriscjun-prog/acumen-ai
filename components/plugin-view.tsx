@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary } from "./plugin-surfaces";
 import { PluginMountPoint, usePlugins } from "@/components/plugins";
@@ -12,12 +12,17 @@ import { usePluginShortcutPage } from "@/components/plugin-shortcuts";
 import { Hint } from "@/components/ui/hint";
 import { useSettingsDialog } from "@/components/settings/settings-dialog";
 import { Button } from "@/components/ui/button";
+import { useFieldCycle } from "@/components/field-cycle";
+
+const TAB_STOPS = ':is(a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]):not([tabindex^="-"], [contenteditable="false"])';
 
 export function PluginViewScreen({ pluginId, viewId }: { pluginId: string; viewId: string }) {
 	const { snapshot } = usePlugins();
 	const { open } = useSettingsDialog();
 	const pathname = usePathname();
 	const bodyRef = useRef<HTMLDivElement>(null);
+	const scrollRef = useRef<HTMLDivElement>(null);
+	useFieldCycle(useCallback(() => [...(scrollRef.current?.querySelectorAll<HTMLElement>(TAB_STOPS) ?? [])], []));
 	const viewPath = `/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(viewId)}`;
 	const surfaceTarget = usePageSurfaceBoundary({ active: pathname === viewPath, viewKey: viewPath, bodyRef });
 	const plugin = snapshot.plugins.find(item => item.info.id === pluginId);
@@ -36,7 +41,7 @@ export function PluginViewScreen({ pluginId, viewId }: { pluginId: string; viewI
 			</Hint>
 		</TopBar>
 		<div ref={bodyRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-			<div data-plugin-view-scroll="" className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+			<div ref={scrollRef} data-plugin-view-scroll="" className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
 				{snapshot.error && <p role="alert" className="px-5 py-3 text-xs text-destructive">{snapshot.error}</p>}
 				{plugin?.error && <p role="alert" className="px-5 py-3 text-xs text-destructive">{plugin.error}</p>}
 				{loading ? <p role="status" className="px-5 py-4 text-xs text-muted-foreground">Loading plugin…</p>

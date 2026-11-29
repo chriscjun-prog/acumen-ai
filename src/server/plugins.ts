@@ -132,9 +132,14 @@ export async function getTopicLines(topicIds: readonly string[]): Promise<Record
 	try { return (await getPluginHost()).topicLines(topicIds); }
 	catch (error) { console.error("[plugins] Topic card lines are unavailable:", error); return {}; }
 }
-export async function hasPracticeDeck(): Promise<boolean> {
-	try { return (await getPluginHost()).resolvePracticeDeck().status === "available"; }
-	catch (error) { console.error("[plugins] The practice deck is unavailable:", error); return false; }
+/** What Home offers for the practice deck: null with no deck, otherwise the path of its knowledge graph page when it draws one. */
+export async function getPracticeDeckHome(): Promise<{ graphPage?: string } | null> {
+	try {
+		const deck = (await getPluginHost()).resolvePracticeDeck();
+		if (deck.status !== "available") return null;
+		const view = deck.deck.graphView;
+		return view ? { graphPage: `/plugins/${encodeURIComponent(deck.pluginId)}/${encodeURIComponent(view)}` } : {};
+	} catch (error) { console.error("[plugins] The practice deck is unavailable:", error); return null; }
 }
 /** Await startup before reading canonical truth; the returned resolver itself is synchronous. */
 export async function getPluginQuestionTypeResolver(): Promise<Host["resolveQuestionType"]> {

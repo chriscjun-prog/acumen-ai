@@ -152,7 +152,7 @@ it("practice folder picking omits practice-born groups and retains caller-owned 
 	assert.equal(document.querySelector('[data-testid="chain-delete"]'), null);
 });
 
-it("minimal home refreshes its snapshot and summary immediately after source deletion, without a reload", async () => {
+it("the minimal home's chain table drops a deleted source at once, without a reload", async () => {
 	let current = directory(); current.sources = current.sources.slice(0, 1);
 	globalThis.fetch = async (url, init) => {
 		if (init?.method === "DELETE") { current = { ...current, sources: [] }; return Response.json({ ...current, graphRevision: 1 }); }
@@ -162,8 +162,8 @@ it("minimal home refreshes its snapshot and summary immediately after source del
 		throw new Error("No synthetic cost response");
 	};
 	await mount(<MinimalHome />);
-	assert.match(document.querySelector('[data-testid="knowledge-summary"]')!.textContent!, /1 imported note/);
-	await click("open-chain-table"); await click("cluster-checkbox-a"); await click("chain-delete"); await click("source-delete-confirm");
-	assert.match(document.querySelector('[data-testid="knowledge-summary"]')!.textContent!, /0 imported notes/);
+	await click("open-chain-table");
+	assert.ok(document.querySelector('[data-testid="cluster-checkbox-a"]'));
+	await click("cluster-checkbox-a"); await click("chain-delete"); await click("source-delete-confirm");
 	assert.equal(document.querySelector('[data-testid="cluster-checkbox-a"]'), null);
 });

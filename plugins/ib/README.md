@@ -93,7 +93,22 @@ has something to show and the last one no longer holds.
 
 A session started from a Level on a Topic card carries `level` next to its `topic`,
 and its deck is that Level's cards in the Topic (`sessionScope`). Its progress counts
-only them.
+only them. A session started from **Practice this** on the graph page carries
+`subtopics` instead, and its deck is the cards that carry one of their Ideas.
+
+## The knowledge graph page
+
+The plugin's `graph` view (`src/graph-view.ts`, BUILD-PLAN D5) draws the whole
+curriculum by Subtopic, grouped by Topic in Home's order, with an edge wherever an Idea
+in one Subtopic is a prerequisite of an Idea in another. It reads the `graph-page` call
+(`src/graph-page.ts`), which derives each Subtopic's label from the Practice Record and
+the Ideas Learn taught (`subtopicLabels`), and its history from the answered cards on
+it: "3 right, 1 with a hint, 1 missed · 2 days ago", with the hint count left off at
+zero. A Subtopic with no label is gray. Tapping one shows its label, its history,
+**Practice this** (`ctx.app.openPractice`) and **Learn this**, which opens the Learn
+draft in its Topic with all its Ideas attached and named by the Subtopic. Checking
+several offers Practice for all of them. The deck names the view (`graphView`), so
+Home links to it while the deck is loaded. Students never see an Idea on the page.
 
 Each Topic card on Home shows the deck's progress through the host's
 `registerTopicLines` (`src/progress-line.ts`): "142 / 380 cards · 12 to revisit". The

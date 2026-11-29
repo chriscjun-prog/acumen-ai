@@ -9,7 +9,6 @@ import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { confidenceRailStyle } from "../components/confidence-rail.tsx";
 import { mermaidConfig } from "../components/mermaid-render.ts";
-import { CLUSTER_LIGHTNESS } from "../components/graph-canvas.ts";
 import { LhMark } from "../components/lh-mark.tsx";
 
 describe("confidence rail", () => {
@@ -27,14 +26,6 @@ describe("mermaid", () => {
 		assert.equal(mermaidConfig("dark").theme, "dark");
 		assert.equal(mermaidConfig("light").theme, "default");
 		assert.equal(mermaidConfig("light").securityLevel, "strict");
-	});
-});
-
-describe("graph clusters", () => {
-	it("dark keeps today's lightness; light darkens rings and labels", () => {
-		assert.deepEqual(CLUSTER_LIGHTNESS.dark, { ring: 60, label: 78 });
-		assert.ok(CLUSTER_LIGHTNESS.light.ring < CLUSTER_LIGHTNESS.dark.ring);
-		assert.ok(CLUSTER_LIGHTNESS.light.label < CLUSTER_LIGHTNESS.dark.label);
 	});
 });
 
