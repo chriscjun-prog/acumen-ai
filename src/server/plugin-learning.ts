@@ -8,7 +8,7 @@ export interface PluginLearningDeps {
 	graphStore: GraphStore;
 	isBusy(id: string): boolean;
 	isCompacting(id: string): boolean;
-	readMetadata(name: "render-settings.json" | "format.json"): unknown;
+	readFormat(): unknown;
 }
 
 /** A deliberately thin, read-only facade. Every read is fresh; this is not a
@@ -21,9 +21,7 @@ export function createPluginLearningData(deps: PluginLearningDeps): PluginLearni
 		"sessions.jsonl": () => deps.graphStore.readCheckpoints(),
 		"coverage.jsonl": () => deps.graphStore.readCoverage(),
 		"sources.json": () => deps.graphStore.readSources(),
-		"positions.json": () => deps.graphStore.readPositions(),
-		"render-settings.json": () => deps.readMetadata("render-settings.json"),
-		"format.json": () => deps.readMetadata("format.json"),
+		"format.json": () => deps.readFormat(),
 	};
 	return {
 		directory: deps.directory,

@@ -136,12 +136,10 @@ interface Parsed {
 export function openRecord(directory: string): RecordStore {
 	const file = path.join(directory, RECORD_LOG_FILE);
 	let parsed: Parsed | null = null;
-	// write_recap stays for Practice without cards, so those sessions and their left-open Recaps still write version 1
-	// Recaps, so every read takes them as rows first, then the log's card answers.
 	let recaps: { readonly key: string; readonly rows: readonly AnswerRow[] } | null = null;
 	let merged: { readonly recaps: object; readonly log: PracticeRecord; readonly record: PracticeRecord } | null = null;
 
-	function recapRows(): { readonly key: string; readonly rows: readonly AnswerRow[] } {
+	function v1Rows(): { readonly key: string; readonly rows: readonly AnswerRow[] } {
 		let key = "none";
 		try { const stat = fs.statSync(path.join(directory, RECORD_FILE)); key = `${stat.ino}:${stat.size}:${stat.mtimeMs}`; }
 		catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
@@ -173,7 +171,7 @@ export function openRecord(directory: string): RecordStore {
 	}
 
 	function read(): PracticeRecord {
-		const v1 = recapRows(), log = readLog();
+		const v1 = v1Rows(), log = readLog();
 		if (merged?.recaps !== v1 || merged.log !== log) merged = { recaps: v1, log, record: { ...log, answers: [...v1.rows, ...log.answers].sort(byDay) } };
 		return merged.record;
 	}
@@ -230,7 +228,7 @@ export const readRecord = (directory: string): PracticeRecord => openRecord(dire
 export const appendRecord = (directory: string, entry: RecordEntry): void => openRecord(directory).append(entry);
 
 /** Version 1 Recaps as rows (ADR 0004): solid is right, missed and careless are missed, on the Recap's day, with no card. */
-export function answersFromRecaps(recaps: readonly Recap[]): AnswerRow[] {
+export function answersFromRecaps(recaps: readonly V1Recap[]): AnswerRow[] {
 	return recaps.flatMap(recap => recap.entries.map((entry, index): AnswerRow => {
 		const fields = {
 			id: `${V1_ROW}${recap.session}:${index}`, session: recap.session, card: null, topic: entry.topic, day: entry.at,
@@ -242,59 +240,25 @@ export function answersFromRecaps(recaps: readonly Recap[]): AnswerRow[] {
 	}));
 }
 
-export type RecapIdeaRef =
+type RecapIdeaRef =
 	| { readonly kind: "proposition"; readonly id: string }
 	| { readonly kind: "label"; readonly text: string };
 
-export type PracticeOutcome = "solid" | "missed" | "careless";
-
-/** How one Idea went in one Practice session. The Recap tool is its only writer (ADR 0001). */
-export interface PracticeRecordEntry {
-	readonly idea: RecapIdeaRef;
-	readonly topic: TopicId;
-	readonly outcome: PracticeOutcome;
-	readonly at: IsoDate;
-	/** When the Idea comes back in Practice; null once it is retired. */
-	readonly nextReturn: IsoDate | null;
-}
-
-export type RecapEntry = PracticeRecordEntry & { readonly name: string } & (
-	| { readonly outcome: "missed"; readonly learnNext?: true }
-	| { readonly outcome: "solid" | "careless"; readonly learnNext?: never }
-);
-
-export interface Recap {
-	readonly session: string;
-	readonly at: IsoDate;
-	readonly entries: readonly RecapEntry[];
-	readonly leftOpenThrough?: string;
-}
-
-export interface RecapIdea {
+export interface V1RecapEntry {
 	readonly idea: RecapIdeaRef;
 	readonly name: string;
 	readonly topic: TopicId;
-	readonly misses: readonly MissClass[];
+	readonly outcome: "solid" | "missed" | "careless";
+	readonly at: IsoDate;
+	readonly nextReturn: IsoDate | null;
+	readonly learnNext?: true;
 }
 
-const RETURN_DAYS_BY_SESSIONS_HELD = [1, 3, 7, 21] as const;
-
-export function routeMisses(misses: readonly MissClass[]): { outcome: "missed"; learnNext: boolean } | { outcome: "solid" | "careless"; learnNext: false } {
-	const count = (miss: MissClass) => misses.filter(m => m === miss).length;
-	if (count("structural") || count("discrimination") || count("cue") > 1) return { outcome: "missed", learnNext: true };
-	if (count("execution") || count("cue") || count("careless") > 1) return { outcome: "missed", learnNext: false };
-	return { outcome: count("careless") ? "careless" : "solid", learnNext: false };
-}
-
-function sessionsHeldSinceLastMiss(outcomes: readonly PracticeOutcome[]): number {
-	const lastMiss = outcomes.lastIndexOf("missed");
-	return outcomes.length - 1 - lastMiss;
-}
-
-export function nextReturn(history: readonly PracticeOutcome[], outcome: PracticeOutcome, at: IsoDate): IsoDate | null {
-	if (outcome === "solid" && history.at(-1) === "solid") return null;
-	const held = sessionsHeldSinceLastMiss([...history, outcome]);
-	return addDays(at, RETURN_DAYS_BY_SESSIONS_HELD[Math.min(held, RETURN_DAYS_BY_SESSIONS_HELD.length - 1)]!);
+export interface V1Recap {
+	readonly session: string;
+	readonly at: IsoDate;
+	readonly entries: readonly V1RecapEntry[];
+	readonly leftOpenThrough?: string;
 }
 
 export function localIsoDate(time: Date): IsoDate {
@@ -304,10 +268,6 @@ export function localIsoDate(time: Date): IsoDate {
 
 export function addDays(date: IsoDate, days: number): IsoDate {
 	return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10) as IsoDate;
-}
-
-export function ideaKey(idea: RecapIdeaRef): string {
-	return idea.kind === "proposition" ? `p:${idea.id}` : `l:${idea.text.trim().replace(/\s+/g, " ").toLowerCase()}`;
 }
 
 const recapIdeaSchema = z.discriminatedUnion("kind", [
@@ -327,11 +287,11 @@ const fileSchema = z.strictObject({
 	version: z.literal(1),
 	recaps: z.array(z.strictObject({ session: z.string().min(1), at: isoDateSchema, entries: z.array(recapEntrySchema), leftOpenThrough: z.string().min(1).optional() })),
 });
-type RecordFile = { version: 1; recaps: Recap[] };
+type RecordFile = { version: 1; recaps: V1Recap[] };
 
 export const RECORD_FILE = "practice-record.json";
 
-export function readRecaps(directory: string): readonly Recap[] {
+export function readRecaps(directory: string): readonly V1Recap[] {
 	return readFile(path.join(directory, RECORD_FILE)).recaps;
 }
 
@@ -340,34 +300,4 @@ function readFile(file: string): RecordFile {
 	try { raw = fs.readFileSync(file, "utf8"); }
 	catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: 1, recaps: [] }; throw error; }
 	return fileSchema.parse(JSON.parse(raw)) as RecordFile;
-}
-
-export function writeRecap(directory: string, session: string, ideas: readonly RecapIdea[], today: IsoDate): { recap: Recap; written: boolean } {
-	return write(directory, session, ideas, today, undefined);
-}
-
-export function writeLeftOpenRecap(directory: string, session: string, ideas: readonly RecapIdea[], today: IsoDate, through: string): { recap: Recap; written: boolean } {
-	return write(directory, session, ideas, today, through);
-}
-
-function write(directory: string, session: string, ideas: readonly RecapIdea[], today: IsoDate, leftOpenThrough: string | undefined): { recap: Recap; written: boolean } {
-	const file = path.join(directory, RECORD_FILE);
-	const record = readFile(file);
-	const existing = record.recaps.find(r => r.session === session);
-	if (existing && (existing.leftOpenThrough === undefined || existing.leftOpenThrough === leftOpenThrough)) return { recap: existing, written: false };
-	const others = record.recaps.filter(r => r.session !== session);
-	const earlier = others.flatMap(r => r.entries);
-	const entries = ideas.map((item): RecapEntry => {
-		const key = ideaKey(item.idea);
-		const history = earlier.filter(e => ideaKey(e.idea) === key).map(e => e.outcome);
-		const route = routeMisses(item.misses);
-		const entry = { idea: item.idea, name: item.name, topic: item.topic, at: today, nextReturn: nextReturn(history, route.outcome, today) };
-		return route.outcome === "missed" && route.learnNext ? { ...entry, outcome: "missed", learnNext: true } : { ...entry, outcome: route.outcome };
-	});
-	const recap: Recap = leftOpenThrough === undefined ? { session, at: today, entries } : { session, at: today, entries, leftOpenThrough };
-	fs.mkdirSync(directory, { recursive: true });
-	const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
-	fs.writeFileSync(temp, JSON.stringify({ version: 1, recaps: [...others, recap] }, null, "\t"));
-	fs.renameSync(temp, file);
-	return { recap, written: true };
 }

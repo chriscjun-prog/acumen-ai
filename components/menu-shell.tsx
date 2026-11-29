@@ -15,18 +15,17 @@ import { InteractionLayerOwner, useInteractionLayer, useInteractionLayers, type 
  *  - Side: each site declares its preferred side — the composer opens UP
  *    (its control sits at screen bottom), the settings rows open DOWN;
  *    the shell flips when the preferred side cannot show the menu's
- *    content and the other side is roomier (the graph popovers'
- *    honest-fitting behavior, generalized).
+ *    content and the other side is roomier.
  *  - Cap: max-height = min(60vh, the chosen side's available room); the
  *    menu scrolls internally instead of stretching the page or escaping
- *    the viewport (graph-view's max-h-[60vh] pattern).
+ *    the viewport.
  *  - Re-placement: capture-phase scroll + window resize — the settings
  *    menus' discipline (the settings dialog's inner content scroll
  *    included).
  *
- * Sites (model menus first, owner 2026-09-22; the graph popovers and the
- * stats-bar summary popover stay bespoke — seams stay open for later
- * adoption): the settings Agent section's slot + search-engine menus, the
+ * Sites (model menus first, owner 2026-09-22; the stats-bar summary
+ * popover stays bespoke — its seam stays open for later adoption): the
+ * settings Agent section's slot + search-engine menus, the
  * Keys section's Add-provider menu, the composer's model/thinking menus
  * (model-picker.tsx), and the SetupDialog's slot pickers — portaling THOSE
  * out of the dialog's overflow-hidden frame so they extend beyond the

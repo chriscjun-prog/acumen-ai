@@ -1,4 +1,4 @@
-import type { PracticeRoundSummary } from "learnharness-plugin-api";
+import type { PluginLearningData, PracticeRoundSummary } from "learnharness-plugin-api";
 import type { Curriculum, Subtopic } from "./curriculum.ts";
 import { roundSummary } from "./deck.ts";
 import { localIsoDate, type RecordStore } from "./practice-record.ts";
@@ -37,4 +37,14 @@ export function roundSummaryView(host: Pick<RoundSummaryHost, "record" | "curric
 			return subtopic && ideas ? [{ topic: subtopic.topic, propositions: [...ideas], label: label(subtopic) }] : [];
 		}),
 	};
+}
+
+export function summarizeLeftOpen(host: RoundSummaryHost & { readonly learning: Pick<PluginLearningData, "listSessions"> }, event: { readonly type: string; readonly chatId?: string }): void {
+	if (event.type !== "home-opened" && event.type !== "chat-created") return;
+	const started = event.type === "chat-created" ? event.chatId : undefined;
+	for (const session of host.learning.listSessions()) {
+		if (session.kind !== "practice" || session.cardProgress === undefined || session.endedAt || session.busy || session.id === started) continue;
+		try { writeRoundSummary(host, session.id); }
+		catch (error) { console.warn(`[ib] The round summary for ${session.id} could not be written:`, error); }
+	}
 }

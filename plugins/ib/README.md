@@ -65,9 +65,8 @@ and the Ideas the miss was on. Code turns the verdict and the try into the flip
 (`FLIPS`), writes the answer's row to the Practice Record, and returns the flip for
 the card screen. One row per served card: a first miss is written as missed at once,
 and the retry's grade replaces it, keeping the Ideas either try missed. **Skip** writes a skipped row, unless the card
-already has one. Those are a card session's only writers: it gets neither
-`write_recap` nor the Recap rules, and a Practice session without cards never gets the
-card rules (`when` on each instruction block).
+already has one. Those are the record's only writers. A Practice session without cards
+never gets the card rules or `grade_card` (`when` on the instruction block).
 
 On a numeric card, `grade_card` also takes `numeric`: for each value the learner
 answered, its label, a quote of their final answer and a sign against the label, as
@@ -122,35 +121,15 @@ per line (ADR 0004). The plugin keeps one open store (`openRecord`): after the f
 read it parses only the lines appended since, and an append after a torn line starts
 a new line.
 
-## Recap and the Practice Record
+## Version 1 Recaps
 
-The Practitioner's `write_recap` tool is the only writer of the Practice Record,
-`<learning data>/core-plugin-data/ib/practice-record.json`. It routes each Idea's
-misses into Solid, Learn next and Careless, schedules its next return (1, 3, 7, then
-21 days; a miss resets to 1; solid twice in a row retires it), and ends the session.
-A session's Recap is written once: a second call returns the stored Recap. The
-frontend renders the Recap card in the transcript.
+Before the cards, a `write_recap` tool ended each Practice session with a Recap in
+`practice-record.json`, version 1. Nothing writes that file now. Every read of the
+record takes its Recaps as rows first (`answersFromRecaps`, ADR 0004): solid is right,
+missed and careless are missed, on the Recap's day, with no card. So the Ideas a
+student practiced before the cards still come back in the deck.
 
-Under Learn next, **Learn these** (`src/learn-these.ts`) opens a Learn draft in the
-session's Topic with the Learn next Ideas: each proposition is attached to the session,
-and a written label, which has no proposition, goes into the goal. Free for all has no
-session Topic, so its Learn next is grouped by Topic with one button each.
-
-Practice sessions without cards (a Practice draft with picked nodes) keep `write_recap`.
-A Practice session without cards left without End session still
-gets a Recap (`src/auto-recap.ts`).
-When the learner opens Home (`home-opened`, which Home posts each time it shows, browser
-Back included) or starts a session (`chat-created`), the plugin finds every Practice
-session left open: a completed reply (not one that errored or was aborted), not ended,
-no turn running, and not the session just started. One at a time, least recently used
-first, so the record's order follows the practice, a background call to the model of
-the session's last completed reply lists the Ideas in its completed replies with no
-retests, and the Recap is written with the ID of the last completed reply it covers
-(`writeLeftOpenRecap`). The session
-stays open, so a learner who only glanced at Home goes back and keeps working. The next
-time they leave it, the Recap is rewritten once if they answered more, and not at all if
-they did not. End session writes the final Recap over it and ends the session; only End
-session ends a Practice session. A turn that starts in the session cancels a Recap still
-being written, and a failed call is tried again on the next Home open or session start.
-There is no idle timer and no server stop hook. Learn sessions are never Recapped this
-way.
+With a bank loaded, every new Practice session is a card session. A Practice session
+without cards (no bank, or one started before the cards) is the core's alone: the
+plugin adds no tool and no rules to it, End session asks the tutor to wrap up as
+LearnHarness does, and nothing is written for it.

@@ -244,7 +244,7 @@ kind?: ChatKind;
 ### ChatRecord topic
 
 The Topic the session was started in. Set at creation and never
-changed. Absent on Free for all sessions and on older sessions.
+changed. Absent on Mixed review sessions and on older sessions.
 
 ```ts
 topic?: TopicId;
@@ -271,7 +271,7 @@ subtopics?: string[];
 
 ### ChatRecord endedAt
 
-When the session ended (End session, or the Recap that ends a Practice
+When the session ended (End session, or Done for now in a card
 session). Set once; an ended session accepts no learner input.
 
 ```ts

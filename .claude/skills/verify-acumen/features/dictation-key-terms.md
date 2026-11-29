@@ -27,6 +27,6 @@ Screenshots: `1-learn-lbo-goal-box.png`, `2-learn-lbo-dictated.png`, `3-dcf-prac
 
 ## Gotchas
 
-- The feature uses up the script's three steps, one of them the automatic Recap of the DCF session that opening Home asks for. Relaunch before you run it again.
+- The feature uses up the script's two steps. Relaunch before you run it again.
 - Chrome's own fake microphone (`--use-fake-device-for-media-stream`) does not work here: on macOS, headless Chrome's `getUserMedia` never settles, so dictation stays on **Stop** with no socket.
 - Every socket fails by design, so each **Dictate** ends on "Deepgram connection lost (1006)". That proves what the request carries, not that Deepgram accepts it or transcribes the terms better. Both need a Deepgram key and real speech.

@@ -12,9 +12,9 @@ import { useBackdropDismiss } from "@/components/backdrop-dismiss";
  * abort handler ignores events while this dialog is open: two window
  * listeners fire per Esc and stopPropagation alone cannot order them.
  *
- * MINIMAL, the delete-node dialog's tone: title, one line, Cancel +
- * action. No busy state — both actions are local (a fetch that fires
- * and forgets, an answer submit whose own machinery shows progress).
+ * MINIMAL: title, one line, Cancel + action. No busy state — both
+ * actions are local (a fetch that fires and forgets, an answer submit
+ * whose own machinery shows progress).
  *
  * What "abort" means is mode-dependent: from a running turn it kills
  * the turn (partial stays); from a pending question there is no turn to
@@ -45,8 +45,8 @@ const COPY: Record<AbortMode, { title: string; line: string; action: string }> =
 	},
 };
 
-/** The dialog's pure body — exported for SSR pins (the delete-node
- * pattern). The wrapper owns effects + the portal. */
+/** The dialog's pure body — exported for SSR pins. The wrapper owns
+ * effects + the portal. */
 export function AbortTurnBody({
 	mode,
 	onClose,

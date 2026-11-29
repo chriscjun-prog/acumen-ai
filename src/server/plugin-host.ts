@@ -58,7 +58,6 @@ export interface PluginHostDependencies {
 	onChange?: () => void;
 	onNotification?: (notification: PluginNotification) => void;
 	subscribeEvents?: (listener: (event: ServerEvent) => void) => () => void;
-	endSession?: (chatId: string) => void;
 	/** Startup installation/recovery failures, including failures before a package directory exists. */
 	installationErrors?: Record<string, string>;
 }
@@ -268,11 +267,6 @@ export function createPluginHost(deps: PluginHostDependencies) {
 				cleanup(() => services.workers.dispose());
 				const ctx: PluginBackendContext = {
 					manifest, directory: pkg.directory, dataDirectory, signal: activation.controller.signal, cleanup, ...services,
-					endSession(chatId: string) {
-						requireLive();
-						if (!deps.endSession) throw new Error("This host cannot end sessions");
-						deps.endSession(chatId);
-					},
 					createBackgroundTool(context, definition) { requireLive(); return services.createBackgroundTool(context, definition); },
 					registerInstructions(contribution: PluginInstructions) {
 						requireLive();

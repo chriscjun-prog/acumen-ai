@@ -527,7 +527,6 @@ describe("the merger (mergeFindings)", () => {
 			...graphStore,
 			readNodes: () => nodes,
 			readChains: () => [],
-			readPositions: () => ({}),
 			readSources: () => {
 				reads++;
 				return [
@@ -549,7 +548,7 @@ describe("the merger (mergeFindings)", () => {
 				createdAt: "fixture", provenance: [{ chatId: chat1.id, messageId: "m1" }],
 			}] : [];
 			const snap = graphSnapshot({ chatStore, graphStore: {
-				...graphStore, readNodes: () => nodes, readChains: () => [], readPositions: () => ({}), readSources: () => [],
+				...graphStore, readNodes: () => nodes, readChains: () => [], readSources: () => [],
 			} });
 			assert.deepEqual(snap.fileSources, {});
 			assert.deepEqual(snap.sessions, chatOnly ? { [chat1.id]: "Graph fixture" } : {});
@@ -759,11 +758,6 @@ import { deleteChatSession, sessionCoverage } from "../src/server/chats.ts";
 import { rememberTurnFailure, settledTurnResponse } from "../src/server/turn-runs.ts";
 import { beginTurn, endTurn } from "../src/server/turn-liveness.ts";
 import { jobStore } from "../src/store/jobs.ts";
-import {
-	deleteNodeTraces,
-	type NodeDeletionStats,
-} from "../src/core/graph-deletion.ts";
-import { deleteGraphNode, graphRevision } from "../src/server/graph.ts";
 
 describe("session deletion (deleteChatTraces + deleteChatSession, wave 6)", () => {
 	/** Two-session scenario: dA creates the shared node X + the orphan Y and
@@ -817,14 +811,12 @@ describe("session deletion (deleteChatTraces + deleteChatSession, wave 6)", () =
 		mergeFindings(dB.id, findingsB, { links: [{ id: "q1", linkTo: xId }] }, graphDeps, sessionSource(dB.id));
 		const zId = bornOf(dB.id, "B extra statement");
 
-		// Coverage rows (both chats) + positions garnish — the deletion
-		// prunes both ledgers.
+		// Coverage rows (both chats) — the deletion prunes them.
 		for (const chat of [dA, dB]) {
 			for (let i = 0; i < 2; i++) {
 				graphStore.appendCoverage({ chatId: chat.id, fp: `${chat.id}-${i}`, tokens: 10, foldedAt: "2026-09-23T00:02:00.000Z" });
 			}
 		}
-		graphStore.writePositions({ ...graphStore.readPositions(), [xId]: { x: 1, y: 1 }, [yId]: { x: 2, y: 2 }, [zId]: { x: 3, y: 3 } });
 		return { dA, dB, xId, yId, zId };
 	}
 
@@ -860,10 +852,6 @@ describe("session deletion (deleteChatTraces + deleteChatSession, wave 6)", () =
 		assert.deepEqual(scoped.chains[0]!.premises, [xId]);
 		assert.equal(scoped.chains[0]!.conclusion, zId);
 		assert.deepEqual(scoped.chains[0]!.provenance, [{ chatId: dB.id, messageId: "" }]);
-		// Positions: the orphan pruned.
-		const positions = graphStore.readPositions();
-		assert.equal(positions[yId], undefined);
-		assert.deepEqual(positions[xId], { x: 1, y: 1 });
 		// The snapshot resolves X to dB only — the deleted chat left no ghost.
 		const snapshot = graphSnapshot(graphDeps);
 		assert.deepEqual(snapshot.nodeSessions[xId], [dB.id]);
@@ -884,7 +872,6 @@ describe("session deletion (deleteChatTraces + deleteChatSession, wave 6)", () =
 		const before = {
 			nodes: graphStore.readNodes(),
 			chains: graphStore.readChains(),
-			positions: graphStore.readPositions(),
 		};
 		const stats = deleteChatTraces(graphStore, dA.id, "preserve-graph");
 		assert.deepEqual(stats, {
@@ -895,7 +882,6 @@ describe("session deletion (deleteChatTraces + deleteChatSession, wave 6)", () =
 		} satisfies ChatDeletionStats);
 		assert.deepEqual(graphStore.readNodes(), before.nodes);
 		assert.deepEqual(graphStore.readChains(), before.chains);
-		assert.deepEqual(graphStore.readPositions(), before.positions);
 		assert.equal(graphStore.readCoverage().some((row) => row.chatId === dA.id), false);
 		assert.equal(graphStore.readCoverage().some((row) => row.chatId === dB.id), true);
 		void xId; void yId; void zId;
@@ -936,155 +922,6 @@ describe("session deletion (deleteChatTraces + deleteChatSession, wave 6)", () =
 		assert.equal(jobStore.getJob(doneJob.id), null, "the chat's job records are gone");
 		// And a second call is an honest 404.
 		assert.deepEqual(await deleteChatSession(dA.id, "delete-nodes"), { ok: false, status: 404, code: "not_found", error: "No such session" });
-	});
-});
-
-// ─── single-node deletion (node interlude, full death) ───────────────────────
-
-describe("single-node deletion (deleteNodeTraces + deleteGraphNode, node interlude)", () => {
-	/** The full-death scenario: node X is born in a notes file (EMPTY
-	 *  provenance — a legacy line; the mappings anchor is gone, owner
-	 *  2026-09-29), re-encountered by a chat (link line: alias +
-	 *  provenance), and asserted in chains by two sessions. */
-	function buildNodeScenario() {
-		// Clean slate per test: each test in this describe builds its own
-		// scenario from empty ledgers (the suite's isolation covers the
-		// whole file; this covers describe-internal stacking).
-		graphStore.rewriteLedgers({ nodes: [], chains: [] });
-		graphStore.writePositions({});
-		graphStore.appendNode({
-			id: "n_dead",
-			name: "Doomed",
-			statement: "Doomed statement",
-			aliases: [],
-			createdAt: "2026-09-23T00:00:00.000Z",
-			provenance: [],
-		});
-		// The chat's re-encounter: a link line (alias + its own provenance).
-		graphStore.appendNode({
-			id: "n_dead",
-			name: "Doomed",
-			statement: "Doomed statement",
-			aliases: ["doomed, rephrased"],
-			createdAt: "2026-09-23T00:00:00.000Z",
-			provenance: [{ chatId: "chat_node_a", messageId: "m1" }],
-		});
-		// A neighbor + two edges: only the one touching X dies.
-		graphStore.appendNode({
-			id: "n_keep",
-			name: "Keeper",
-			statement: "Keeper statement",
-			aliases: [],
-			createdAt: "2026-09-23T00:00:00.000Z",
-			provenance: [{ chatId: "chat_node_a", messageId: "m2" }],
-		});
-		graphStore.appendChain({ id: "arg_dead_keep", premises: ["n_dead"], conclusion: "n_keep", createdAt: "2026-09-23T00:00:00.000Z", provenance: [{ chatId: "chat_node_a", messageId: "m1" }] });
-		graphStore.appendChain({ id: "arg_keep_dead", premises: ["n_keep"], conclusion: "n_dead", createdAt: "2026-09-23T00:00:00.000Z", provenance: [{ chatId: "chat_node_b", messageId: "m3" }] });
-		// A FOREIGN chain the deletion must not touch (destructive rewriting
-		// may not exceed the blast radius — foreign data rides untouched).
-		graphStore.appendChain({ id: "arg_keep_other", premises: ["n_keep"], conclusion: "n_other", createdAt: "2026-09-23T00:00:00.000Z", provenance: [{ chatId: "chat_node_b", messageId: "m3" }] });
-		// Resting positions for both nodes and both dying chains' imp nodes.
-		graphStore.writePositions({ n_dead: { x: 1, y: 1 }, n_keep: { x: 2, y: 2 }, arg_dead_keep: { x: 1.5, y: 1.5 }, arg_keep_dead: { x: 2.5, y: 2.5 } });
-	}
-
-	it("deleteNodeTraces: FULL DEATH — the node, its edges, its evidence, its anchors, its position", () => {
-		buildNodeScenario();
-		const keepLineBefore = JSON.stringify(graphStore.readNodes().find((n) => n.id === "n_keep"));
-		const stats = deleteNodeTraces(graphStore, "n_dead");
-		assert.deepEqual(stats, { chainsRemoved: 2 } satisfies NodeDeletionStats);
-
-		// The node's EVERY line is gone; the neighbor is byte-identical
-		// (full death is node-scoped — other nodes' sessions keep their
-		// aliases and provenance).
-		assert.equal(graphStore.readNodes().some((n) => n.id === "n_dead"), false);
-		assert.equal(
-			JSON.stringify(graphStore.readNodes().find((n) => n.id === "n_keep")),
-			keepLineBefore,
-			"the untouched node is byte-identical",
-		);
-		// Only the chains referencing X died; the foreign chain stays.
-		assert.deepEqual(
-			graphStore.readChains().map((c) => [c.premises, c.conclusion]),
-			[[["n_keep"], "n_other"]],
-		);
-		// The resting position died with the node.
-		const positions = graphStore.readPositions();
-		assert.equal(positions["n_dead"], undefined);
-		assert.deepEqual(positions["n_keep"], { x: 2, y: 2 });
-		assert.equal(positions["arg_dead_keep"], undefined, "the dying chains' imp-node positions die too");
-		assert.equal(positions["arg_keep_dead"], undefined);
-		// Atomic rewrites left no temp files.
-		assert.equal(fs.readdirSync(PATHS.graph).filter((f) => f.includes(".tmp-")).length, 0);
-		// Idempotent: a second run finds no node — null.
-		assert.equal(deleteNodeTraces(graphStore, "n_dead"), null);
-	});
-
-	it("deleteNodeTraces: a node nothing references still dies, and only its file moves", () => {
-		graphStore.appendNode({
-			id: "n_solo",
-			name: "Solo",
-			statement: "Solo statement",
-			aliases: [],
-			createdAt: "2026-09-23T00:00:00.000Z",
-			provenance: [{ chatId: "chat_node_solo", messageId: "m1" }],
-		});
-		const stats = deleteNodeTraces(graphStore, "n_solo");
-		assert.deepEqual(stats, { chainsRemoved: 0 } satisfies NodeDeletionStats);
-		assert.equal(graphStore.readNodes().some((n) => n.id === "n_solo"), false);
-	});
-
-	it("deleteGraphNode: the orchestration — extraction gate, 404, success", () => {
-		// 404 — unknown node.
-		assert.deepEqual(deleteGraphNode("n_missing_node"), {
-			ok: false,
-			status: 404,
-			code: "not_found",
-			error: "No such node",
-		});
-
-		// 409 — ANY registered extraction run: a mid-flight run could
-		// re-reference the dying node; the run is never aborted (its spend
-		// belongs to another session), the caller retries. The registry is
-		// the pipeline's globalThis store — a fake entry is the honest way
-		// to pin the gate without staging a real run.
-		const g = globalThis as { __lhExtractionRuns?: unknown };
-		const realRuns = g.__lhExtractionRuns;
-		g.__lhExtractionRuns = {
-			running: new Map([
-				["chat_busy", { chatId: "chat_busy", kind: "chat", phase: "extracting", startedAt: 1, usage: {}, controller: new AbortController() }],
-			]),
-			inFlight: new Set(),
-			lastStartedAt: 0,
-		};
-		try {
-			assert.deepEqual(deleteGraphNode("n_gate_probe"), {
-				ok: false,
-				status: 409,
-				code: "extraction_running",
-				error: "An extraction is running — try again when it finishes",
-			});
-		} finally {
-			g.__lhExtractionRuns = realRuns;
-		}
-
-		// Success — the node dies, the version stamp moves.
-		graphStore.appendNode({
-			id: "n_orch",
-			name: "Orchestrated",
-			statement: "Orchestrated statement",
-			aliases: [],
-			createdAt: "2026-09-23T00:00:00.000Z",
-			provenance: [{ chatId: "chat_node_c", messageId: "m1" }],
-		});
-		const revisionBefore = graphRevision();
-		const outcome = deleteGraphNode("n_orch");
-		assert.ok(outcome.ok);
-		assert.deepEqual(outcome.stats, { chainsRemoved: 0 });
-		assert.ok(outcome.graphRevision > 0);
-		assert.ok(outcome.graphRevision >= revisionBefore, "the version stamp moved");
-		assert.equal(graphStore.readNodes().some((n) => n.id === "n_orch"), false);
-		// And a second call is an honest 404.
-		assert.deepEqual(deleteGraphNode("n_orch"), { ok: false, status: 404, code: "not_found", error: "No such node" });
 	});
 });
 

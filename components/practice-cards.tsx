@@ -158,11 +158,11 @@ export function ConcludeCard({ part }: ArtifactPartProps) {
 
 /* THE METADATA POPOVER (owner round 17 refinement, 2026-10-06 — full
  * transparency): a quiet METADATA trigger at the very bottom of the
- * conclude card (no divider — it just sits there); click opens the
- * info-box register of the graph-view node cards (rounded-xl border
- * bg-card p-4 shadow-lg, opening BELOW the trigger — always); any scroll or
- * click outside closes it (plus Esc, claimed from the layered chain
- * per the popover law). Shows every field the agent filled in both the
+ * conclude card (no divider — it just sits there); click opens an
+ * info box (rounded-xl border bg-card p-4 shadow-lg, opening BELOW the
+ * trigger — always); any scroll or click outside closes it (plus Esc,
+ * claimed from the layered chain per the popover law). Shows every
+ * field the agent filled in both the
  * problem call (mode, targets — names resolved lazily) and the
  * conclude call (outcome, rung, miss class, retest). Statement and
  * modelSolution stay out — they are the visible card. The data keeps

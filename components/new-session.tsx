@@ -89,6 +89,7 @@ export function DraftShell({
 	overlay,
 	topic,
 	learnThis,
+	pickNodes = true,
 }: {
 	busy: boolean;
 	text: string;
@@ -118,6 +119,7 @@ export function DraftShell({
 	overlay?: ReactNode;
 	topic?: Topic;
 	learnThis?: DraftLearnThis;
+	pickNodes?: boolean;
 }) {
 	const controller = useOptionalInteractionLayers();
 	const pathname = usePathname();
@@ -190,7 +192,7 @@ export function DraftShell({
 									title={mode === "practice" ? "New practice session" : topic ? `Learn ${topic.label}` : "New session"}
 									description={
 										mode === "practice"
-											? "Paste your own question, or pick nodes from your knowledge graph."
+											? pickNodes ? "Paste your own question, or pick nodes from your knowledge graph." : "Paste your own question."
 											: topic
 												? learnThis
 													? `Type a goal, or press Enter to start on ${learnThis.label}.`
@@ -206,7 +208,7 @@ export function DraftShell({
 						<div className="bg-background pb-4">
 							<div className={DOCK}>
 								<ComposerActions
-									picker={!learnThis && (picks.length > 0 || mode === "practice") && (
+									picker={!learnThis && pickNodes && (picks.length > 0 || mode === "practice") && (
 										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} />
 									)}
 									setup={setupCta}
@@ -254,9 +256,10 @@ export function DraftShell({
 	);
 }
 
-export function NewSession({ initialConfigured, mode = "teach", topic, draft, attached = [], learnThis }: {
+export function NewSession({ initialConfigured, mode = "teach", pickNodes = true, topic, draft, attached = [], learnThis }: {
 	initialConfigured: boolean;
 	mode?: "teach" | "practice";
+	pickNodes?: boolean;
 	topic?: Topic;
 	draft?: string;
 	attached?: DraftPick[];
@@ -349,6 +352,7 @@ export function NewSession({ initialConfigured, mode = "teach", topic, draft, at
 				onChange={applyText}
 				onSend={send}
 				mode={mode}
+				pickNodes={pickNodes}
 				topic={topic}
 				learnThis={learnThis}
 				picks={picks}

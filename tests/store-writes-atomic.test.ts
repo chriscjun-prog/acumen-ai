@@ -23,7 +23,6 @@ const { chatStore } = await import("../src/store/chats.ts");
 const { jobStore } = await import("../src/store/jobs.ts");
 const { writeSettings } = await import("../src/store/settings.ts");
 const { graphStore } = await import("../src/store/graph.ts");
-const { writeRenderSettings } = await import("../src/store/render-settings.ts");
 const { ensureGraphFormat } = await import("../src/store/graph-format.ts");
 const { promptOverrides } = await import("../src/store/prompt-overrides.ts");
 const { authStore } = await import("../src/store/auth.ts");
@@ -79,17 +78,12 @@ describe("failed saves leave the old file whole", () => {
 		assertAllOrNothing(t, config.SOURCES_FILE, () => {}, () => graphStore.deleteSources(new Set(["src_a"])));
 	});
 
-	it("graph render settings", (t) => {
-		assertAllOrNothing(t, config.RENDER_SETTINGS_FILE, () => writeRenderSettings({}), () => writeRenderSettings({ linkDistance: 80 }));
-	});
-
 	it("graph format stamp", (t) => {
 		fs.rmSync(config.GRAPH_FORMAT_FILE, { force: true });
 		assertAllOrNothing(t, config.GRAPH_FORMAT_FILE, () => {}, () => ensureGraphFormat());
 	});
 
-	it("graph positions and ledgers", (t) => {
-		assertAllOrNothing(t, config.POSITIONS_FILE, () => graphStore.writePositions({ a: { x: 1, y: 1 } }), () => graphStore.writePositions({ a: { x: 2, y: 2 } }));
+	it("graph ledgers", (t) => {
 		assertAllOrNothing(t, config.LEDGER_FILES.chains, () => graphStore.rewriteLedgers({ chains: [] }), () => graphStore.rewriteLedgers({ chains: [] }));
 	});
 
@@ -127,7 +121,6 @@ describe("Windows sharing violations: per-writer compatibility policy (modeled)"
 			return { file: path.join(config.THEMES_DIR, "held-theme.json"), save: () => themeStore.writeTheme("held-theme", { ...DEFAULT_THEME, name: "New" }) };
 		} },
 		{ name: "source update", fallback: true, prepare: () => ({ file: config.SOURCES_FILE, save: () => graphStore.upsertSource({ id: "src_policy", filePath: "/synthetic.md", importedAt: "2026-11-01T00:00:00Z" }) }) },
-		{ name: "render settings", fallback: true, prepare: () => ({ file: config.RENDER_SETTINGS_FILE, save: () => writeRenderSettings({ linkDistance: 90 }) }) },
 		{ name: "graph format", fallback: true, prepare: () => {
 			fs.unlinkSync(config.GRAPH_FORMAT_FILE);
 			return { file: config.GRAPH_FORMAT_FILE, save: ensureGraphFormat };
@@ -136,7 +129,6 @@ describe("Windows sharing violations: per-writer compatibility policy (modeled)"
 		{ name: "auth", fallback: false, prepare: () => ({ file: config.AUTH_FILE, save: () => authStore.setAuthVar("KEEP", "must not land") }) },
 		{ name: "source deletion", fallback: false, prepare: () => ({ file: config.SOURCES_FILE, save: () => graphStore.deleteSources(new Set(["src_policy"])) }) },
 		{ name: "ledger rewrite", fallback: false, prepare: () => ({ file: config.LEDGER_FILES.chains, save: () => graphStore.rewriteLedgers({ chains: [] }) }) },
-		{ name: "positions", fallback: false, prepare: () => ({ file: config.POSITIONS_FILE, save: () => graphStore.writePositions({ policy: { x: 3, y: 4 } }) }) },
 		{ name: "source organization", fallback: false, prepare: () => ({ file: config.SOURCE_ORGANIZATION_FILE, save: () => sourceOrganizationStore.write({ version: 1, folders: [], placements: {} }) }) },
 	];
 	for (const { name, fallback, prepare } of cases) {

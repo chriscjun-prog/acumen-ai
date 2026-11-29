@@ -440,9 +440,9 @@ describe("plugin host APIs", () => {
 		assert.equal(ctx.app.pathname(), "/chat/existing");
 		ctx.app.openSession("a/b"); ctx.app.openView("a/b"); ctx.app.openHome(); ctx.app.openNewSession({ topic: "lbo" });
 		assert.deepEqual(f.navigations, ["/chat/a%2Fb", "/plugins/fixture/a%2Fb", "/", "/chat/new?topic=lbo"]);
-		ctx.app.openNewSession({ topic: "accounting", propositions: ["n_1", "n/2"] });
-		assert.equal(f.navigations.at(-1), "/chat/new?topic=accounting&attach=n_1&attach=n%2F2", "attached proposition IDs ride the URL");
-		assert.throws(() => ctx.app.openNewSession({ topic: "accounting", propositions: [1] as never }), /proposition IDs/);
+		ctx.app.openNewSession({ topic: "accounting", propositions: ["n_1", "n/2"], label: "Accounting · Taxes" });
+		assert.equal(f.navigations.at(-1), "/chat/new?topic=accounting&attach=n_1&attach=n%2F2&label=Accounting+%C2%B7+Taxes", "attached proposition IDs ride the URL");
+		assert.throws(() => ctx.app.openNewSession({ topic: "accounting", propositions: [1] as never, label: "Accounting · Taxes" }), /proposition IDs/);
 		assert.equal(f.navigations.length, 5, "a malformed attachment does not navigate");
 		assert.equal(pluginViewPath("fixture", "overview"), "/plugins/fixture/overview");
 		assert.equal(pluginAssetUrl(info(), "main.js"), "/api/plugins/fixture/assets/main.js?revision=restart-1");
@@ -456,6 +456,7 @@ describe("plugin host APIs", () => {
 		ctx.app.openNewSession({ topic: "accounting", propositions: ["n_1"], label: " Accounting · Taxes " });
 		assert.equal(f.navigations.at(-1), "/chat/new?topic=accounting&attach=n_1&label=Accounting+%C2%B7+Taxes");
 		assert.throws(() => ctx.app.openNewSession({ topic: "accounting", propositions: ["n_1"], label: " " }), /label/);
+		assert.throws(() => ctx.app.openNewSession({ topic: "accounting", propositions: ["n_1"] } as never), /label/, "attached propositions always come named, so the learner never sees them listed");
 		assert.equal(f.navigations.length, 1);
 		f.manager.dispose();
 	});

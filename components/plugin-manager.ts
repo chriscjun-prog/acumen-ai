@@ -93,8 +93,8 @@ function newSessionPath(options: { topic?: unknown; goal?: unknown; propositions
 		}
 		for (const id of options.propositions) query.append("attach", id);
 	}
-	if (options.label !== undefined) {
-		if (typeof options.label !== "string" || !options.label.trim()) throw new TypeError("openNewSession label must be nonblank text.");
+	if (options.label !== undefined || options.propositions !== undefined) {
+		if (typeof options.label !== "string" || !options.label.trim()) throw new TypeError("openNewSession propositions need a label, as nonblank text.");
 		query.set("label", options.label.trim());
 	}
 	if (typeof options.goal === "string" && options.goal.trim()) {

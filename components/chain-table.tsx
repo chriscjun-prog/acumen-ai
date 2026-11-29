@@ -43,10 +43,9 @@
  * singleton it becomes) + Clear. DELETE (owner,
  * 2026-09-29 night: "this is really the view deletion should be done
  * in") rides the same bar FENCED at the right end — divider + the
- * destructive red pair — and opens the SAME full-death confirm dialog
- * the canvas uses (multi-selections list their names + the unioned
- * impact); this ends the overlay's read-only stance: it is the graph's
- * MANAGEMENT surface now. The fuzzy
+ * destructive red pair — and opens the source-deletion confirm dialog
+ * for the selected sources and folders; this ends the overlay's
+ * read-only stance: it is the graph's MANAGEMENT surface now. The fuzzy
  * search (names, aliases, statements) filters chains grouped +
  * auto-expanded under their clusters (non-matching clusters hide; the
  * collapsed view returns on clear).
@@ -157,7 +156,7 @@ export function ChainTableBody({
 	 *  proposition checks all reduce to this. */
 	onToggleNodes: (ids: string[], next: boolean) => void;
 	onClear: () => void;
-	/** Opens the full-death confirm dialog (owner, 2026-09-29 night). */
+	/** Opens the source-deletion confirm dialog (owner, 2026-09-29 night). */
 	onDelete: () => void;
 	onClose: () => void;
 	/** PRACTICE SELECT (2026-10-04): the floating bar's confirm becomes
@@ -610,7 +609,7 @@ export function ChainTableBody({
 							{/* The danger fence (owner ruling): a divider quarantines
 								    the destructive action at the bar's right end — the
 								    safe actions and the kill switch never blend. The
-								    full-death confirm dialog catches the misclick. */}
+								    confirm dialog catches the misclick. */}
 							<span data-testid="chain-danger-divider" aria-hidden="true" className="h-4 w-px bg-border/70" />
 							<button
 								type="button"

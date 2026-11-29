@@ -18,8 +18,6 @@ graph/sources.json        Imported-note source metadata, keyed by source ID
 graph/format.json         Graph-family format stamp: {"version": 1}
 graph/sessions.jsonl       Extraction checkpoints, NOT the session index
 graph/coverage.jsonl       Extraction fingerprints, NOT learner assessment
-graph/positions.json      Canvas layout, not semantic relationships
-graph/render-settings.json  Presentation preferences, not learning evidence
 jobs/<job-id>.json        Background work records; delivered artifacts also appear in sessions
 ```
 

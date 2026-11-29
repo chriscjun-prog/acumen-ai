@@ -23,7 +23,6 @@ export * from "./chains.ts";
 export * from "./source-organization.ts";
 export * from "./source-selection.ts";
 export * from "./source-label.ts";
-export * from "./render-settings.ts";
 
 export * from "./question-core.ts";
 // The event bus (push architecture, 2026-10-02): vocabulary + emit/subscribe
@@ -34,8 +33,7 @@ export * from "./events.ts";
 // shell runs community detection — the snapshot carries the partition
 // from the server. Keeping it out keeps the heavy clustering deps out of the
 // client bundle (verified 2026-09-13: chunks contained it while this
-// line existed). Same logic as layout-settle.ts below.
-export * from "./layout.ts";
+// line existed).
 export * from "./plan-tree.ts";
 export * from "./phases.ts";
 export * from "./pending.ts";

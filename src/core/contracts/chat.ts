@@ -38,7 +38,7 @@ export interface ChatRecord {
 	/** The session's kind; an absent field reads as teach. */
 	kind?: ChatKind;
 	/** The Topic the session was started in. Set at creation and never
-	 * changed. Absent on Free for all sessions and on older sessions. */
+	 * changed. Absent on Mixed review sessions and on older sessions. */
 	topic?: TopicId;
 	/** The Level a Topic's Practice deck was narrowed to, set at creation with
 	 * the topic and never changed. Absent on a full deck and every other session. */
@@ -47,7 +47,7 @@ export interface ChatRecord {
 	 * knowledge graph page), set at creation and never changed. The deck's
 	 * plugin defines the IDs. Absent on every other session. */
 	subtopics?: string[];
-	/** When the session ended (End session, or the Recap that ends a Practice
+	/** When the session ended (End session, or Done for now in a card
 	 * session). Set once; an ended session accepts no learner input. */
 	endedAt?: string;
 	/** The session's plan tree, written by the native plan tools. */

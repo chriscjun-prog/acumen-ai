@@ -7,11 +7,6 @@
 		},
 		{
 			"content": [
-				{ "type": "toolCall", "name": "write_recap", "arguments": { "ideas": [] } }
-			]
-		},
-		{
-			"content": [
 				{ "type": "text", "text": "Scripted Practitioner: one question from any Topic, answered out loud." }
 			]
 		}

@@ -6,10 +6,10 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { TSchema } from "typebox";
 import type { ChatRecord, ChatListItem } from "./contracts/chat.ts";
 import type { ModelCatalogResponse } from "./contracts/models.ts";
-import type { GraphSnapshot, GraphNode, GraphChain, SessionCheckpoint, CoverageEntry, NotesSource, Position } from "./contracts.ts";
+import type { GraphSnapshot, GraphNode, GraphChain, SessionCheckpoint, CoverageEntry, NotesSource } from "./contracts.ts";
 export type { ChatRecord, ChatListItem } from "./contracts/chat.ts";
 export type { ModelCatalogResponse } from "./contracts/models.ts";
-export type { GraphSnapshot, GraphNode, GraphChain, SessionCheckpoint, CoverageEntry, NotesSource, Position } from "./contracts.ts";
+export type { GraphSnapshot, GraphNode, GraphChain, SessionCheckpoint, CoverageEntry, NotesSource } from "./contracts.ts";
 import type { ServerEvent } from "./events.ts";
 import type { PluginAgentService, PluginCallPurpose, PluginModelSpec } from "./plugin-agents.ts";
 import type { PluginBackgroundMeta, PluginBackgroundTool, PluginWorkerService } from "./plugin-workers.ts";
@@ -63,9 +63,7 @@ export interface PluginGraphFileData {
 	"sessions.jsonl": SessionCheckpoint[];
 	"coverage.jsonl": CoverageEntry[];
 	"sources.json": NotesSource[];
-	"positions.json": Record<string, Position>;
 	/** Raw versioned metadata rather than a second plugin-specific schema. */
-	"render-settings.json": unknown;
 	"format.json": unknown;
 }
 /** Fresh read-only access to saved native learning records. Multiple reads are not
@@ -162,9 +160,6 @@ export interface PluginBackendContext {
 	cleanup(dispose: PluginCleanup): void;
 	/** Read-only native learning records; not a programmable core-data write API. */
 	learning: PluginLearningData;
-	/** End a native session: from now on it refuses learner input and shows that it
-	 * ended. A turn already running finishes. Idempotent; an unknown ID throws. */
-	endSession(chatId: string): void;
 	/** Host-authenticated raw model requests, scoped to activation; can incur cost. */
 	inference: PluginInference;
 	/** Persistent plugin conversations, not native data/chats sessions. */
@@ -392,10 +387,10 @@ export interface PluginFrontendContext {
 		 * The goal travels in this tab's session storage, never the URL; when storage
 		 * refuses it, this throws and does not navigate. `propositions` are Knowledge
 		 * Graph proposition IDs the session starts with attached, so the Prober starts
-		 * at them; they ride the URL, and IDs not in the graph are dropped. With a
-		 * `label`, such as "Accounting · Working capital", the draft and the session
-		 * show the label in place of the attached propositions. */
-		openNewSession(options?: { topic?: string; goal?: string; propositions?: readonly string[]; label?: string }): void;
+		 * at them; they ride the URL, and IDs not in the graph are dropped. Their
+		 * `label`, such as "Accounting · Working capital", is what the draft and the
+		 * session show in place of the attached propositions. */
+		openNewSession(options?: { topic?: string; goal?: string } & ({ propositions?: undefined; label?: undefined } | { propositions: readonly string[]; label: string })): void;
 		/** Open Practice on the registered practice deck, narrowed to `subtopics`
 		 * (IDs the deck's plugin defines), and navigate to it: the open session on
 		 * the same Subtopics when one exists, otherwise a new session on its first

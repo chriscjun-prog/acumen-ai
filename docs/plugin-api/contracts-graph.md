@@ -12,7 +12,6 @@
 - [GraphNode](#graphnode)
 - [GraphSnapshot](#graphsnapshot)
 - [NotesSource](#notessource)
-- [Position](#position)
 - [ProvenancePoint](#provenancepoint) — supporting declaration
 - [SessionCheckpoint](#sessioncheckpoint)
 
@@ -372,11 +371,10 @@ export interface GraphSnapshot {
     fileSources: Record<string, string>;
     nodeSessions: Record<string, string[]>;
     clusters: Cluster[];
-    positions?: Record<string, Position>;
 }
 ```
 
-**Related types:** [Cluster](contracts-graph.md#cluster), [GraphChain](contracts-graph.md#graphchain), [GraphEdge](contracts-graph.md#graphedge), [GraphNode](contracts-graph.md#graphnode), [Position](contracts-graph.md#position).
+**Related types:** [Cluster](contracts-graph.md#cluster), [GraphChain](contracts-graph.md#graphchain), [GraphEdge](contracts-graph.md#graphedge), [GraphNode](contracts-graph.md#graphnode).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -390,7 +388,6 @@ export interface GraphSnapshot {
 - [fileSources](#graphsnapshot-filesources)
 - [nodeSessions](#graphsnapshot-nodesessions)
 - [clusters](#graphsnapshot-clusters)
-- [positions](#graphsnapshot-positions)
 
 ### GraphSnapshot nodes
 
@@ -492,16 +489,6 @@ depends on layout.
 clusters: Cluster[];
 ```
 
-### GraphSnapshot positions
-
-Resting layout positions per node id, when a positions ledger
-exists (core/layout.ts settle writes it). Absent on a fresh graph —
-the view then falls back to its own one-shot forceAtlas2 pass.
-
-```ts
-positions?: Record<string, Position>;
-```
-
 ## NotesSource
 
 Public SDK type, exported as `NotesSource`. Import with `import type`; the SDK has no runtime exports.
@@ -568,36 +555,6 @@ ChatRecord.extractions, idempotent per startedAt.
 
 ```ts
 extractions?: ExtractionRunUsage[];
-```
-
-## Position
-
-Public SDK type, exported as `Position`. Import with `import type`; the SDK has no runtime exports.
-
-A node's resting position in layout space (the positions ledger).
-
-```ts
-export interface Position {
-    x: number;
-    y: number;
-}
-```
-
-**Member index** (including nested object members; inherited members are defined in the linked base types):
-
-- [x](#position-x)
-- [y](#position-y)
-
-### Position x
-
-```ts
-x: number;
-```
-
-### Position y
-
-```ts
-y: number;
 ```
 
 ## ProvenancePoint

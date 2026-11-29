@@ -1,7 +1,6 @@
 import type { PluginBackendModule, PluginToolContext } from "learnharness-plugin-api";
 import * as z from "zod";
 import "./zod-messages.ts";
-import { createLeftOpenTrigger } from "./auto-recap.ts";
 import { EMPTY_BANK, loadBank } from "./bank.ts";
 import { cardDeck, cardProblemType, deckInput, isCardSession, taughtCache, type CardDeckHost, type DeckContent, type DeckReader } from "./cards.ts";
 import { EMPTY_CURRICULUM, loadCurriculum, type SubtopicId } from "./curriculum.ts";
@@ -12,8 +11,7 @@ import { GRAPH_PAGE } from "./graph-view.ts";
 import { OFF_TOPIC_INSTRUCTIONS, topicSwitchTool } from "./off-topic.ts";
 import { openRecord } from "./practice-record.ts";
 import { progressLines } from "./progress-line.ts";
-import { RECAP_INSTRUCTIONS, recapTool } from "./recap.ts";
-import { writeRoundSummary } from "./round-summary.ts";
+import { summarizeLeftOpen } from "./round-summary.ts";
 import { TOPICS, type LevelId, type TopicId } from "./topics.ts";
 
 export const DECK_NEXT = "deck-next";
@@ -24,12 +22,10 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	const taught = taughtCache(ctx.learning);
 	ctx.events.on(event => taught.observe(event));
 	const deck: CardDeckHost = { record, learning: ctx.learning, taught: taught.read };
-	const cardTurn = ({ chatId }: PluginToolContext) => { const session = ctx.learning.getSession(chatId); return !!session && isCardSession(session); };
 	ctx.registerInstructions({ agents: ["prober"], text: OFF_TOPIC_INSTRUCTIONS });
 	ctx.registerTools({ agents: ["prober"], create: ({ chatId }) => [topicSwitchTool(ctx.learning, chatId)] });
-	ctx.registerInstructions({ agents: ["practice"], text: RECAP_INSTRUCTIONS, when: context => !cardTurn(context) });
-	ctx.registerTools({ agents: ["practice"], create: context => cardTurn(context) ? [] : [recapTool(ctx, context)] });
 	if (content.bank.items.length) {
+		const cardTurn = ({ chatId }: PluginToolContext) => { const session = ctx.learning.getSession(chatId); return !!session && isCardSession(session); };
 		ctx.registerProblemType(cardProblemType);
 		ctx.registerPracticeDeck(cardDeck(deck, content));
 		ctx.registerTopicLines({ lines: topicIds => progressLines(record.read(), content, topicIds) });
@@ -42,9 +38,8 @@ export const activate: PluginBackendModule["activate"] = ctx => {
 	}
 	ctx.handle(DECK_NEXT, raw => deckNext(deck, content, raw));
 	ctx.handle(GRAPH_PAGE, () => readGraphPage(deck, content));
-	const autoRecap = createLeftOpenTrigger(ctx, chatId => writeRoundSummary({ record, curriculum: content.curriculum }, chatId));
-	ctx.events.on(event => autoRecap.observe(event));
-	ctx.cleanup(() => autoRecap.dispose());
+	const summaries = { record, curriculum: content.curriculum, learning: ctx.learning };
+	ctx.events.on(event => summarizeLeftOpen(summaries, event));
 };
 
 export type Content = DeckContent;

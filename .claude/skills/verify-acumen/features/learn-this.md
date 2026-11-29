@@ -30,4 +30,4 @@ Screenshots: `1-card-front.png`, `2-retry-learn-this-and-chat.png`, `3-wrong-aga
 ## Gotchas
 
 - The feature uses up the script's four steps. Relaunch before you run it again.
-- The script writes the grades, the chat reply and the Prober's reply itself, so the feature proves the wiring: the chat leaves the card where it was, the Learn draft and session carry the card's Ideas and its Practice session, and the link back. It does not prove how a real Practitioner chats or how a real Prober uses the attachment. `tests/learn-these.test.ts` covers the attachment reaching the Prober's first model call.
+- The script writes the grades, the chat reply and the Prober's reply itself, so the feature proves the wiring: the chat leaves the card where it was, the Learn draft and session carry the card's Ideas and its Practice session, and the link back. It does not prove how a real Practitioner chats or how a real Prober uses the attachment. `tests/learn-attached.test.ts` covers the attachment reaching the Prober's first model call.

@@ -6,7 +6,7 @@ import { after, describe, it } from "node:test";
 import { cardDeck } from "../plugins/ib/src/cards.ts";
 import type { Curriculum, SubtopicId } from "../plugins/ib/src/curriculum.ts";
 import { RECORD_LOG_FILE, openRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate, type RecordStore } from "../plugins/ib/src/practice-record.ts";
-import { roundSummaryView, writeRoundSummary } from "../plugins/ib/src/round-summary.ts";
+import { roundSummaryView, summarizeLeftOpen, writeRoundSummary } from "../plugins/ib/src/round-summary.ts";
 import type { TopicId } from "../plugins/ib/src/topics.ts";
 
 const scratchDirs: string[] = [];
@@ -121,5 +121,52 @@ describe("the round summary", () => {
 		deck.end({ chatId: "chat_a" });
 		assert.deepEqual(deck.summary({ chatId: "chat_a" }), { improved: ["Accounting · Working capital"], revisit: [] });
 		assert.equal(bytes().split("\n").filter(line => line.startsWith('{"summary"')).length, 1, "a second Done for now writes nothing");
+	});
+});
+
+describe("a card session left open", () => {
+	type Listed = { id: string; kind?: "practice"; cardProgress?: { done: number; total: number } | null; endedAt?: string; busy?: boolean };
+	function leftOpen(sessions: Listed[]) {
+		const { record, bytes } = scratchRecord();
+		for (const s of sessions) record.append({ answer: row(s.id, ["dt-origin"], "missed") });
+		const host = { record, curriculum, now, learning: { listSessions: () => sessions.map(s => ({ kind: "teach", busy: false, ...s })) } } as unknown as Parameters<typeof summarizeLeftOpen>[0];
+		const summarized = () => record.read().currentSummaries.map(s => s.session);
+		return { host, summarized, bytes };
+	}
+	const card = (id: string, fields: Partial<Listed> = {}): Listed => ({ id, kind: "practice", cardProgress: { done: 1, total: 3 }, ...fields });
+
+	it("gets its round summary when the learner opens Home, with no model call, and stays open", () => {
+		const { host, summarized } = leftOpen([card("chat_cards")]);
+		summarizeLeftOpen(host, { type: "home-opened" });
+		assert.deepEqual(summarized(), ["chat_cards"]);
+	});
+
+	it("gets it when the learner starts another session, and the new session does not", () => {
+		const { host, summarized } = leftOpen([card("chat_cards"), card("chat_new", { cardProgress: { done: 0, total: 3 } })]);
+		summarizeLeftOpen(host, { type: "chat-created", chatId: "chat_new" });
+		assert.deepEqual(summarized(), ["chat_cards"]);
+	});
+
+	it("writes once when Home opens again with nothing more answered", () => {
+		const { host, bytes } = leftOpen([card("chat_cards")]);
+		summarizeLeftOpen(host, { type: "home-opened" });
+		const once = bytes();
+		summarizeLeftOpen(host, { type: "home-opened" });
+		assert.equal(bytes(), once);
+	});
+
+	it("leaves a Learn session, a Practice session without cards, an ended session and one still grading", () => {
+		const { host, summarized } = leftOpen([
+			{ id: "chat_learn" }, { id: "chat_model_posed", kind: "practice" },
+			card("chat_ended", { endedAt: "2026-11-27T08:00:00.000Z" }), card("chat_grading", { busy: true }),
+		]);
+		summarizeLeftOpen(host, { type: "home-opened" });
+		assert.deepEqual(summarized(), []);
+	});
+
+	it("needs no timer: no other event writes it", () => {
+		const { host, summarized } = leftOpen([card("chat_cards")]);
+		for (const type of ["turn-started", "turn-settled", "chats-changed", "record-changed"]) summarizeLeftOpen(host, { type, chatId: "chat_cards" });
+		assert.deepEqual(summarized(), []);
 	});
 });

@@ -14,7 +14,6 @@ const { inputAppends, parseChatInput } = await import("../src/core/input-events.
 const { newProblemDismissedMarker, newUserMessage, toLlmMessages, asAgentMessages, PRACTICE_PROBLEM_TOOL } = await import("../src/core/native-messages.ts");
 const { projectView } = await import("../src/core/index.ts");
 const { END_SESSION_TEXT, SESSION_ENDED_TEXT } = await import("../src/core/contracts/chat.ts");
-const { createPluginHost } = await import("../src/server/plugin-host.ts");
 type LhMessage = import("../src/core/native-messages.ts").LhMessage;
 
 after(() => fs.rmSync(TMP_DATA, { recursive: true, force: true }));
@@ -37,7 +36,7 @@ describe("End session in Learn", () => {
 		assert.equal(chatStore.getChat(chat.id)!.endedAt, endedAt, "a later message save keeps the mark");
 	});
 
-	it("refuses a Practice session, which ends with its Recap", async () => {
+	it("refuses a Practice session without cards, which its tutor wraps up instead", async () => {
 		const chat = chatStore.createChat("Accounting", "practice");
 		assert.equal((await endRoute(chat.id)).status, 400);
 		assert.equal(chatStore.getChat(chat.id)!.endedAt, undefined);
@@ -89,30 +88,5 @@ describe("End session in Practice", () => {
 
 	it("is refused outside Practice", () => {
 		assert.throws(() => inputAppends({ messages: [] }, { type: "end" }), /practice-session/);
-	});
-});
-
-describe("PluginBackendContext.endSession", () => {
-	it("reaches the host while the plugin is live and refuses once it is disabled", async t => {
-		const root = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-end-"));
-		t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-		const dir = path.join(root, "plugins", "example", "dist");
-		fs.mkdirSync(dir, { recursive: true });
-		fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ apiVersion: 1, id: "example", name: "example", version: "1.0.0", minAppVersion: "0.3.0", backend: "backend.cjs" }));
-		fs.writeFileSync(path.join(dir, "backend.cjs"), "exports.activate = ctx => { ctx.handle('end', id => { ctx.endSession(id); return true; }); ctx.handle('context', () => ctx); };");
-		const ended: string[] = [];
-		const host = createPluginHost({
-			directory: path.join(root, "plugins"), appVersion: "0.3.7", endSession: id => { ended.push(id); },
-			createServices: () => ({ learning: {}, inference: {}, agents: { dispose: async () => {} }, workers: { dispose: async () => {} }, createBackgroundTool() { throw new Error("unused"); } }) as never,
-		});
-		t.after(() => host.dispose());
-		await host.initialize();
-		await host.setEnabled("example", true);
-		const ctx = await host.call("example", "context") as { endSession(id: string): void };
-		assert.equal(await host.call("example", "end", "chat_a"), true);
-		assert.deepEqual(ended, ["chat_a"]);
-		await host.setEnabled("example", false);
-		assert.throws(() => ctx.endSession("chat_b"), /no longer active/);
-		assert.deepEqual(ended, ["chat_a"]);
 	});
 });

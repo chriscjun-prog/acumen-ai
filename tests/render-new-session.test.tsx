@@ -210,6 +210,14 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 		assert.ok(!teach.includes('data-testid="practice-props-chip"'));
 	});
 
+	it("with a deck loaded, the practice draft takes a pasted question and offers no Pick nodes", () => {
+		const html = renderToStaticMarkup(
+			<DraftShell busy={false} text="" onChange={() => {}} onSend={() => {}} mode="practice" pickNodes={false} />,
+		);
+		assert.ok(html.includes("Paste your own question.") && !html.includes("pick nodes"));
+		assert.ok(!html.includes('data-testid="practice-props-chip"') && !html.includes("Pick nodes"));
+	});
+
 	it("startDraftSession carries the picks as graphContext (the home practice contract)", async () => {
 		let body: Record<string, unknown> | null = null;
 		const f = (async (_url: string, init?: RequestInit) => {
