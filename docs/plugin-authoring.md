@@ -260,6 +260,11 @@ the document, top bar or sidebar. Plugins may still provide their own bounded
 scrollers; content that fits does not create a second host scrollbar. Page-body
 surfaces are separate overlay siblings, not children of the background scroll viewport.
 
+Tab moves focus forward through the view's own controls in page order and wraps:
+links, buttons, fields, `summary` and anything with a `tabindex` of 0 or more. Hidden,
+disabled and `tabindex="-1"` controls are skipped. Shift+Tab stays the thinking-level
+shortcut. A control that handles Tab itself stops the keydown's propagation.
+
 `ctx.app` exposes `pathname()`, `openSession(id)`, `openNewSession({topic, goal, propositions, label})`,
 `openPractice({title, subtopics, topic})`, `openHome()`, `openView(id)` and `openSettings()`;
 the latter two target this plugin.
