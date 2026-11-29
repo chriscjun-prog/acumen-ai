@@ -9,7 +9,7 @@ This reference describes the [repository source](README.md#about-these-docs). Se
 | Area | Responsibility / starting points |
 | --- | --- |
 | `app/` | Pages and HTTP transport; `api/chat/route.ts`, `api/chats/` |
-| `components/` | Browser state and presentation; `session-core.ts`, `chat.tsx`, `graph-view.tsx` |
+| `components/` | Browser state and presentation; `session-core.ts`, `chat.tsx`, `home.tsx` |
 | `src/server/` | Composition, admission, liveness, HTTP-facing services; `chat-handler.ts`, `jobs.ts`, `stores.ts` |
 | `src/agent/` | Agent construction, tools, provider streams, workers; `teacher-agent.ts`, `models.ts`, `tools.ts`, `subagents/` |
 | `src/core/` | Contracts, record/view projections, domain algorithms; `input-events.ts`, `native-messages.ts`, `view.ts`, `graph.ts` |

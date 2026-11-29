@@ -142,16 +142,6 @@ describe("effectiveColors — overrides over the theme", () => {
 	});
 });
 
-describe("graph edges", () => {
-	it("draw in each theme's muted text, never the highlight accent", () => {
-		for (const t of BUILTIN_THEMES) {
-			assert.equal(themeVars(t.colors, t.mode)["--muted-foreground"], t.colors.textMuted, t.id);
-		}
-		const view = fs.readFileSync(new URL("../components/graph-view.tsx", import.meta.url), "utf8");
-		assert.match(view, /edge: tokenHex\("--muted-foreground"\)/);
-	});
-});
-
 describe("exportThemeFile", () => {
 	it("is the theme with every override applied, all 12 keys", () => {
 		const out = exportThemeFile(mocha, { colors: { warning: "#fab387" } });

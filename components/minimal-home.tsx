@@ -4,15 +4,14 @@
  * THE MINIMAL HOME (owner, 2026-10-06 — the no-graph home, take two):
  * Home's background behind the Topic cards.
  *
- * The CHAIN TABLE stays behind its button exactly as on the graph view:
- * the standard overlay, unchanged — this component owns only the button.
- * The practice pick flow mirrors GraphView's contract verbatim (home
- * lifts the pick set; the chip opens the overlay in select mode).
+ * The CHAIN TABLE stays behind its button: the standard overlay — this
+ * component owns only the button. Home lifts the practice pick set; the
+ * chip opens the overlay in select mode.
  */
 import { useCallback, useEffect, useState } from "react";
 import { ListTreeIcon } from "lucide-react";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
-import { GraphCostControl } from "@/components/graph-view.tsx";
+import { GraphCostControl } from "@/components/graph-costs.tsx";
 import { Hint } from "@/components/ui/hint";
 import type { GraphCostSummary, GraphSnapshot } from "@/src/core";
 
@@ -49,8 +48,8 @@ export function MinimalHome({
 		return () => window.removeEventListener("lh:graph-revision", readState);
 	}, [readState]);
 
-	// The practice chip opens the table in select mode (GraphView's law):
-	// the pick intent raises the overlay; Done/close reports back down.
+	// The practice chip opens the table in select mode: the pick intent
+	// raises the overlay; Done/close reports back down.
 	useEffect(() => {
 		if (chainSelectOpen) setChainsOpen(true);
 	}, [chainSelectOpen]);
