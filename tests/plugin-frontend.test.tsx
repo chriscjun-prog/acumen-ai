@@ -482,6 +482,24 @@ describe("plugin host APIs", () => {
 		f.manager.dispose();
 	});
 
+	it("Practice that answers after the learner has moved on leaves them where they went", async () => {
+		let ctx!: PluginFrontendContext, page = "/plugins/fixture/graph", answer!: () => void;
+		const f = fixture({ activate(context) { ctx = context; } }, {
+			pathname: () => page,
+			fetch: async url => String(url) === "/api/chats"
+				? new Promise<Response>(resolve => { answer = () => resolve(Response.json({ id: "chat_late" })); })
+				: Response.json({ plugins: [], directory: "/fixture/plugins" }),
+		});
+		f.manager.reconcile([info()]); await tick();
+		const opening = ctx.app.openPractice({ title: "DCF · WACC", subtopics: ["dcf.wacc"] });
+		await tick();
+		page = "/chat/new";
+		answer();
+		await opening;
+		assert.deepEqual(f.navigations, [], "the late session does not pull the learner off the Learn draft");
+		f.manager.dispose();
+	});
+
 	it("a new draft's goal travels in session storage, never in the URL, and a failed handover stays put", async () => {
 		const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
 		const stored = new Map<string, string>();
