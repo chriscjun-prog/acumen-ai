@@ -5,7 +5,6 @@ import { createPluginProblemParameters, newPluginProblemSnapshot, validatePlugin
 import { resolveTargetId } from "../core/chains.ts";
 import { admitPracticeProblem, type PracticeGate, type PracticeToolContext } from "./tools/practice.ts";
 import { healEncodedArguments } from "./tools/heal.ts";
-import { readPracticeCardFlip } from "../core/practice-cards.ts";
 import { invalidInputResult, problemResult } from "./tool-execute.ts";
 
 export interface NativePluginProblemContribution {
@@ -46,8 +45,4 @@ export function pluginProblemTools(contributions: readonly NativePluginProblemCo
 export function isPluginProblemPoseAcknowledgment(value: unknown): boolean {
   const result = value as { isError?: boolean; details?: { pluginProblem?: unknown } } | undefined;
   return !!result && !result.isError && !!readPluginProblemSnapshot(result.details?.pluginProblem);
-}
-export function isCardFlip(value: unknown): boolean {
-  const result = value as { isError?: boolean; details?: { cardFlip?: unknown } } | undefined;
-  return !!result && !result.isError && !!readPracticeCardFlip(result.details?.cardFlip);
 }

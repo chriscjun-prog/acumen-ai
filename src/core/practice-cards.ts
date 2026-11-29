@@ -137,6 +137,11 @@ export function readPracticeCardFlip(value: unknown): PracticeCardFlip | null {
 	}
 }
 
+export function endsCardTurn(result: { readonly isError?: boolean; readonly details?: unknown }): boolean {
+	const details = result.details as { cardFlip?: unknown; cardUngraded?: unknown } | null | undefined;
+	return result.isError ? details?.cardUngraded === true : !!readPracticeCardFlip(details?.cardFlip);
+}
+
 const MAX_SUMMARY_ITEMS = 50;
 export function readPracticeRoundSummary(value: unknown): PracticeRoundSummary | null {
 	if (!value || typeof value !== "object") return null;
