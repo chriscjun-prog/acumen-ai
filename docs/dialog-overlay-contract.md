@@ -93,7 +93,7 @@ cover its parent's paint.
 
 ### Busy operations and close guards
 
-Source/folder/session/node deletion confirmations consume Escape without closing while
+Source/folder/session deletion confirmations consume Escape without closing while
 deletion is in progress, matching their disabled Cancel/backdrop dismissal paths.
 A generic `busy` flag does not imply a dismissal lock: abort confirmations, setup and
 provider connection/cancellation flows retain their domain-specific behavior.

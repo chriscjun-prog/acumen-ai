@@ -142,7 +142,7 @@ Deleting sources removes their graph contributions while preserving knowledge su
 
 Prober/practice graph tools require both graph and graph-tool switches; the teacher has no graph-reader registry. Explicit graph selections at session creation are a separate context path, not automatic semantic top-K injection.
 
-Extraction is the construction writer, not the only mutation: source/session/node deletion, simplification, and position commits also write graph files. Deleting a proposition removes chains using it; preserving graph on session deletion retains provenance while removing extraction bookkeeping.
+Extraction is the construction writer, not the only mutation: source/session deletion, simplification, and position commits also write graph files. Preserving graph on session deletion retains provenance while removing extraction bookkeeping.
 
 ## Storage and notifications
 
