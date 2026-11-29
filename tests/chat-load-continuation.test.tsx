@@ -15,7 +15,7 @@ const owed: LhMessage[] = [
 ];
 const answered: LhMessage[] = [...owed, { ...fauxAssistantMessage([fauxText(reply)]), id: "reaction" } as LhMessage];
 
-async function openOwedSession(strictMode: boolean) {
+async function openOwedSession(strictMode: boolean, ackLost = false) {
 	const requests: string[] = [];
 	let continued = false;
 	let ack!: () => void;
@@ -47,6 +47,7 @@ async function openOwedSession(strictMode: boolean) {
 			if (url === "/api/chat" && method === "POST") {
 				await acknowledged;
 				continued = true;
+				if (ackLost) throw new TypeError("Failed to fetch");
 				return new Response("accepted");
 			}
 			if (url === "/api/chats/one/stream") return new Response(`data: ${JSON.stringify({ type: "turn-settled" })}\n\n`);
@@ -74,6 +75,20 @@ for (const strictMode of [false, true]) test(`a session owing a continuation sho
 		assert.equal(mounted.requests.filter(r => r === "POST /api/chat").length, 1, "one continuation runs");
 		assert.ok(mounted.requests.includes("GET /api/chats/one/stream"), "the view attaches to the continuation it started");
 		assert.ok(shows(), "the view shows the saved reaction with no reload");
+	} finally {
+		await mounted.close();
+	}
+});
+
+for (const strictMode of [false, true]) test(`a continuation saved behind a lost acknowledgement still shows on the open page${strictMode ? " (StrictMode)" : ""}`, async () => {
+	const mounted = await openOwedSession(strictMode, true);
+	try {
+		await mounted.settle(() => mounted.requests.includes("POST /api/chat"));
+		mounted.ack();
+		const shows = () => mounted.document.body.textContent?.includes(reply) === true;
+		await mounted.settle(shows);
+		assert.equal(mounted.requests.filter(r => r === "POST /api/chat").length, 1, "the continuation is not sent again");
+		assert.ok(shows(), "the view reads the saved reply with no reload");
 	} finally {
 		await mounted.close();
 	}
