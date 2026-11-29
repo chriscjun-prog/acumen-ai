@@ -321,9 +321,12 @@ export interface GraphContextPick {
 	statement: string;
 }
 
+/** What the learner sees for a Learn session's attached propositions, in
+ * place of the propositions, and the Practice session to go back to when
+ * Learn this on a card started it. */
 export interface GraphContextCardReturn {
-	session: string;
 	label: string;
+	session?: string;
 }
 
 /** The session's map context (owner, 2026-10-04): a SEPARATE custom

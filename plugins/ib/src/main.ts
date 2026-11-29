@@ -1,6 +1,7 @@
 import type { PluginFrontendContext, PluginFrontendModule, PluginToolRenderProps } from "learnharness-plugin-api";
 import type { Recap, RecapEntry } from "./practice-record.ts";
 import type { RecapDetails } from "./recap.ts";
+import { GRAPH_VIEW, mountGraphPage } from "./graph-view.ts";
 import { learnTheseDraft, type LearnThese } from "./learn-these.ts";
 import { SWITCH_TOOL, readSwitchOffer } from "./switch-offer.ts";
 
@@ -120,6 +121,14 @@ function renderSwitch(ctx: PluginFrontendContext, stayed: Set<string>, container
 export const activate: PluginFrontendModule["activate"] = ctx => {
 	// Host re-renders remount the card, so Stay is remembered for this window, not only in its DOM.
 	const stayed = new Set<string>();
+	ctx.registerView({
+		id: GRAPH_VIEW,
+		name: "Knowledge graph",
+		mount(container, signal) {
+			mountGraphPage(ctx, container, signal);
+			return () => container.replaceChildren();
+		},
+	});
 	ctx.registerToolRenderer({
 		toolName: WRITE_RECAP,
 		mount(container, tool) {

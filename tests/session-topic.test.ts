@@ -71,6 +71,36 @@ describe("a session's Topic", () => {
 		assert.equal(chatStore.listChats().length, before);
 	});
 
+	it("Subtopics round-trip on a Practice deck session, with or without a Topic", async () => {
+		const res = await create({ title: "Accounting · Taxes and DCF · WACC", kind: "practice", deck: true, subtopics: ["accounting.taxes", "dcf.wacc", "accounting.taxes"] });
+		assert.equal(res.status, 200);
+		const { id } = (await res.json()) as { id: string };
+		assert.deepEqual(chatStore.getChat(id)?.subtopics, ["accounting.taxes", "dcf.wacc"], "in the order given, once each");
+		assert.deepEqual(chatStore.listChats().find((c) => c.id === id)?.subtopics, ["accounting.taxes", "dcf.wacc"]);
+		assert.equal("topic" in chatStore.getChat(id)!, false);
+		const filed = (await (await create({ title: "Accounting · Taxes", kind: "practice", deck: true, topic: "accounting", subtopics: ["accounting.taxes"] })).json()) as { id: string };
+		assert.equal(chatStore.getChat(filed.id)?.topic, "accounting");
+		const plain = (await (await create({ title: "Accounting", kind: "practice", deck: true, topic: "accounting" })).json()) as { id: string };
+		assert.equal("subtopics" in chatStore.getChat(plain.id)!, false);
+	});
+
+	it("Subtopics anywhere but a Practice deck session, with a Level, or malformed, are refused and create nothing", async () => {
+		const before = chatStore.listChats().length;
+		for (const body of [
+			{ subtopics: ["accounting.taxes"] },
+			{ kind: "practice", subtopics: ["accounting.taxes"] },
+			{ kind: "practice", deck: true, topic: "accounting", level: "hard", subtopics: ["accounting.taxes"] },
+			{ kind: "practice", deck: true, subtopics: [] },
+			{ kind: "practice", deck: true, subtopics: "accounting.taxes" },
+			{ kind: "practice", deck: true, subtopics: ["accounting taxes"] },
+			{ kind: "practice", deck: true, subtopics: Array.from({ length: 65 }, (_, i) => `s.${i}`) },
+		]) {
+			const res = await create({ title: "x", ...body });
+			assert.equal(res.status, 400, JSON.stringify(body).slice(0, 80));
+		}
+		assert.equal(chatStore.listChats().length, before);
+	});
+
 	it("an old session with no Topic lists without one and shows under the ungrouped heading", () => {
 		fs.writeFileSync(path.join(TMP_DATA, "chats", "chat_old.json"), JSON.stringify({
 			id: "chat_old", title: "an old session", createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z", messages: [],

@@ -837,11 +837,8 @@ await runPackagedProof(async ({ page, api, base, fixture, evidence, screenshot }
     (evidence.nativeDraftPickerPointers ??= []).push({ label, pointerRoot, searchPointer, disclosurePointer, closePointer, trustedClicks: true });
   };
 
-  const matrixSettingsBefore = (await api('/api/settings')).payload;
-  assert.deepEqual(matrixSettingsBefore.settings.graph, { rendering: true }, 'Approved explicit rendering seed is reversible without dropping any other settings');
   const matrix = [
-    { id: 'home-graph', route: '/', rendering: true, ready: 'main canvas', floating: true },
-    { id: 'home-minimal', route: '/', rendering: false, ready: '[data-testid="knowledge-summary"]', floating: true },
+    { id: 'home', route: '/', ready: '[data-testid="topic-cards"]', floating: true },
     { id: 'draft', route: '/chat/new', ready: 'main [data-testid="composer"] [contenteditable="true"]', floating: true },
     { id: 'draft-practice', route: '/chat/new?mode=practice', ready: 'main [data-testid="composer"] [contenteditable="true"]', floating: true, draftPicker: true },
     { id: 'native-teach', route: `/chat/${fixture.chatId}`, ready: 'main [data-testid="composer"] [contenteditable="true"]' },
@@ -849,10 +846,9 @@ await runPackagedProof(async ({ page, api, base, fixture, evidence, screenshot }
     { id: 'plugin-route', route: '/plugins/ui-showcase/gallery', ready: gallery },
   ];
   evidence.publicSurfaceMatrix = [];
-  try {
+  {
     for (const entry of matrix) {
       evidence.stage = `public Surface matrix: ${entry.id}`;
-      if (entry.rendering !== undefined) await api('/api/settings/graph', 'PUT', { ...matrixSettingsBefore.settings.graph, rendering: entry.rendering });
       assert.equal((await page.goto(base + entry.route, { waitUntil: 'domcontentloaded' })).status(), 200);
       await page.waitForSelector(entry.ready, { visible: true }); await page.waitForSelector('[data-session-surface-region]'); await settleSurface();
       if (await page.$eval('aside', node => node.getAttribute('aria-hidden') === 'true')) {
@@ -861,13 +857,13 @@ await runPackagedProof(async ({ page, api, base, fixture, evidence, screenshot }
       }
       await page.waitForFunction(() => document.querySelector('aside').getBoundingClientRect().width > 250);
       await settleSurface();
-      const composer = entry.route === '/' ? '[role="textbox"][contenteditable="true"][aria-label="What do you want to learn?"]'
+      const composer = entry.route === '/' ? '[data-testid="paste-question-input"]'
         : entry.id === 'plugin-route' ? `${example('composer')} [contenteditable="true"]` : 'main [data-testid="composer"] [contenteditable="true"]';
-      const priorDraft = await page.$eval(composer, node => node.textContent);
+      const priorDraft = await page.$eval(composer, node => 'value' in node ? node.value : node.textContent);
       await fill(composer, `Retained ${entry.id} body draft`);
       const underlyingDraft = await page.$(composer);
       if (entry.id === 'plugin-route') await page.$eval('[data-family="surfaces"]', node => node.scrollIntoView({ block: 'center' }));
-      const controls = entry.route === '/' ? ['[data-testid="open-chain-table"]', composer, ...(entry.rendering ? ['[aria-label="Search nodes"]'] : [])] : [entry.id === 'plugin-route' ? button('open-surface') : composer];
+      const controls = entry.route === '/' ? ['[data-testid="open-chain-table"]', composer] : [entry.id === 'plugin-route' ? button('open-surface') : composer];
       const bodyRegion = await page.$('[data-session-surface-region]');
       const heldGraphResponses = [];
       if (entry.draftPicker) {
@@ -908,7 +904,7 @@ await runPackagedProof(async ({ page, api, base, fixture, evidence, screenshot }
       });
       for (const dimension of ['x', 'y', 'right', 'bottom', 'width', 'height']) assert.ok(Math.abs(geometry.frame[dimension] - geometry.region[dimension]) <= 1, `${entry.id}: captured Surface fills exact body ${dimension}`);
       assert.equal(await bodyRegion.evaluate(node => node.isConnected && node === document.querySelector('[data-session-surface-region]')), true, 'Opening never replaces or migrates the captured body');
-      assert.equal(await underlyingDraft.evaluate((node, value) => node.isConnected && node.textContent === value && !!node.closest('[inert]'), `Retained ${entry.id} body draft`), true);
+      assert.equal(await underlyingDraft.evaluate((node, value) => node.isConnected && ('value' in node ? node.value : node.textContent) === value && !!node.closest('[inert]'), `Retained ${entry.id} body draft`), true);
       const coveredControls = [];
       for (const selector of controls) {
         const covered = await page.$eval(selector, node => {
@@ -933,7 +929,7 @@ await runPackagedProof(async ({ page, api, base, fixture, evidence, screenshot }
       await page.locator(reopen).click(); await page.waitForFunction(() => document.querySelector('aside').getBoundingClientRect().width > 250); await settleSurface();
       assert.equal(await currentSurface.evaluate(node => node.isConnected && node === document.querySelector('[data-surface-proof="surface"]')), true, 'Sidebar remains usable without replacing content');
       await closeProof();
-      assert.equal(await underlyingDraft.evaluate((node, value) => node.isConnected && node.textContent === value && !node.closest('[inert]'), `Retained ${entry.id} body draft`), true);
+      assert.equal(await underlyingDraft.evaluate((node, value) => node.isConnected && ('value' in node ? node.value : node.textContent) === value && !node.closest('[inert]'), `Retained ${entry.id} body draft`), true);
       await fill(composer, priorDraft);
       if (entry.draftPicker) { await page.locator('[data-testid="practice-props-chip"]').click(); await exerciseDraftPicker('no-plugin-surface'); assert.equal(await page.$(proofSurface), null); }
       await openProof('pending'); await page.waitForSelector(proofSurface, { visible: true });
@@ -955,9 +951,8 @@ await runPackagedProof(async ({ page, api, base, fixture, evidence, screenshot }
       evidence.publicSurfaceMatrix.push({ id: entry.id, route: entry.route, geometry, chrome, coveredControls, heldGraphResponses, expiredState, finalState });
       for (const handle of [underlyingDraft, bodyRegion, currentSurface, expiredCount]) await handle.dispose();
     }
-  } finally { await api('/api/settings/graph', 'PUT', matrixSettingsBefore.settings.graph); }
-  assert.deepEqual((await api('/api/settings')).payload, matrixSettingsBefore, 'Whole original settings record is restored exactly, not merely effective rendering');
-  evidence.assertions.push('Public direct Surface works on Home graph/minimal, teaching/practice Drafts, settled Native Teach/Practice and plugin route. Exact body bounds, covered retained native controls/composer, real sidebar/floating or native top-bar toggle clicks, fresh entry and navigation aborts pass. Late cleanup promises resolve once; detached host-button callbacks and expired handle updates stay inert. Native Draft picker search/disclosure/X use trusted physical clicks and hit tests with pointer-events:auto both alone and as a genuinely later async view above a Surface.');
+  }
+  evidence.assertions.push('Public direct Surface works on Home, teaching/practice Drafts, settled Native Teach/Practice and plugin route. Exact body bounds, covered retained native controls/composer, real sidebar/floating or native top-bar toggle clicks, fresh entry and navigation aborts pass. Late cleanup promises resolve once; detached host-button callbacks and expired handle updates stay inert. Native Draft picker search/disclosure/X use trusted physical clicks and hit tests with pointer-events:auto both alone and as a genuinely later async view above a Surface.');
 
   evidence.stage = 'public Surface modal ordering';
   evidence.publicSurfaceModalOrdering = [];

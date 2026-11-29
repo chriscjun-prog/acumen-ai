@@ -81,12 +81,22 @@ export interface PracticeDeck {
 	end(context: PracticeDeckContext): void;
 	/** The round summary last written for the session, or null when none is. Synchronous. */
 	summary(context: PracticeDeckContext): PracticeRoundSummary | null;
+	/** The ID of this plugin's view that draws the learner's knowledge graph. Home links to it. */
+	readonly graphView?: string;
 }
 
 export const MAX_OWN_QUESTION = 4_000;
 const MAX_TAGS = 4, MAX_TAG = 80, MAX_LINE = 2_000, MAX_HINTS = 3, MAX_ANSWER = 8_000, MAX_PROPOSITIONS = 32, MAX_ID = 128, MAX_LABEL = 200;
 const text = (value: unknown, max: number): value is string => typeof value === "string" && !!value.trim() && value.length <= max;
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+
+const MAX_SUBTOPICS = 64;
+
+/** The Subtopic IDs a request narrows a Practice deck to: one to 64 distinct IDs, in the order given, or null. */
+export function readDeckSubtopics(value: unknown): string[] | null {
+	if (!Array.isArray(value) || !value.length || value.length > MAX_SUBTOPICS || !value.every(id => text(id, MAX_ID) && !/\s/.test(id))) return null;
+	return [...new Set(value as string[])];
+}
 
 function readLearn(value: unknown): PracticeCardLearn | null {
 	if (!value || typeof value !== "object") return null;

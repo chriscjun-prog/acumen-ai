@@ -3,7 +3,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderWithInteractionLayers as renderToStaticMarkup } from "./interaction-layer-render.tsx";
-import { GraphCostControl } from "../components/graph-view.tsx";
+import { GraphCostControl } from "../components/graph-costs.tsx";
 import { graphCostSummary } from "../src/core/cost-summary.ts";
 import { callCost } from "../src/server/pricing.ts";
 import type { CallUsage, ExtractionRunUsage } from "../src/core/contracts.ts";

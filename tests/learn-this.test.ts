@@ -130,6 +130,30 @@ describe("a card's Learn this", () => {
 	});
 });
 
+describe("a Subtopic's Learn this on the graph page", () => {
+	it("starts a Learn session with the Subtopic's Ideas that shows its label in their place and has no card to go back to", async () => {
+		const { status, body } = await create({ title: learn.label, topic: "accounting", graphContext: { propositions: learn.propositions.map(pick) }, label: ` ${learn.label} ` });
+		assert.equal(status, 200);
+		const created = chatStore.getChat(body.id!)!;
+		assert.equal(created.kind, undefined, "a Learn session");
+		const marker = created.messages[0]!;
+		assert.ok(marker.role === "custom" && marker.customType === "graph-context");
+		assert.deepEqual((marker.details as { propositions: { id: string }[] }).propositions.map(p => p.id), learn.propositions);
+		assert.deepEqual((marker.details as { card?: unknown }).card, { label: learn.label });
+		assert.equal(cardReturnOf(created.messages), null);
+	});
+
+	it("refuses a label on Practice, beside a card's Learn this, or blank, and creates nothing", async () => {
+		const practice = cardSession();
+		const before = chatStore.listChats().length;
+		for (const extra of [{ kind: "practice", label: learn.label }, { cardSession: practice.id, label: learn.label }, { label: " " }, { label: 7 }]) {
+			const { status } = await create({ title: "x", topic: "accounting", graphContext: { propositions: [pick("wc-cash-direction")] }, ...extra });
+			assert.equal(status, 400, JSON.stringify(extra));
+		}
+		assert.equal(chatStore.listChats().length, before);
+	});
+});
+
 describe("chat on a flipped card", () => {
 	it("lists the learner's messages and the tutor's replies after the pose, and keeps the card where it was", () => {
 		const messages = [newCardSessionMessage(), ...pose("p1"), submission("p1", "It rises"), ...graded("g1", retry, "Not chat: text beside a grade."),

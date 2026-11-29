@@ -1,6 +1,6 @@
 import { Home } from "@/components/home";
-import { getTopicLines, hasPracticeDeck, readSettingsRecord } from "@/src/server";
-import { LEVELS, TOPICS, resolveSettings, slotsConfigured } from "@/src/core";
+import { getPracticeDeckHome, getTopicLines, readSettingsRecord } from "@/src/server";
+import { LEVELS, TOPICS, slotsConfigured } from "@/src/core";
 
 // Dynamic: the configured state is server-rendered into the page (the
 // setup CTA's truth on the first frame), and every navigation re-reads
@@ -12,12 +12,8 @@ export default async function HomePage() {
 	// has picked all three slots — the dock shows the CTA while the raw
 	// record's models section lacks any slot pin.
 	const record = readSettingsRecord();
-	// GRAPH RENDERING (owner, 2026-10-06): off = the home's main view is
-	// the chains view. Resolved through the one core resolver (missing
-	// section / absent key → factory default on); re-read per navigation.
-	const rendering = resolveSettings(record ?? null).graph.rendering;
-	const [topicLines, deck] = await Promise.all([getTopicLines(TOPICS.map((t) => t.id)), hasPracticeDeck()]);
+	const [topicLines, deck] = await Promise.all([getTopicLines(TOPICS.map((t) => t.id)), getPracticeDeckHome()]);
 	return (
-		<Home initialConfigured={slotsConfigured(record?.models)} rendering={rendering} topicLines={topicLines} levels={deck ? LEVELS : []} />
+		<Home initialConfigured={slotsConfigured(record?.models)} topicLines={topicLines} levels={deck ? LEVELS : []} graphPage={deck?.graphPage} />
 	);
 }

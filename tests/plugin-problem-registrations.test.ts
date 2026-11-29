@@ -92,4 +92,8 @@ test("a practice deck owns a registered card type, is never offered to the model
   off();
   assert.equal(host.resolvePracticeDeck().status, "unavailable");
   assert.deepEqual(host.agentContributions({ chatId: "chat", agent: "practice" }, ["problem", "conclude"]).problemTypes?.map(p => p.definition.id), ["code", "card"]);
+  assert.throws(() => ctx.registerPracticeDeck({ ...deck, graphView: "a/b" }), /graphView/);
+  ctx.registerPracticeDeck({ ...deck, graphView: "graph" });
+  const named = host.resolvePracticeDeck();
+  assert.equal(named.status === "available" && named.deck.graphView, "graph", "the deck names the view Home links to");
 });

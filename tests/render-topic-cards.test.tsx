@@ -41,6 +41,13 @@ it("Paste your own question has a box and Practice, which waits for a question, 
 	assert.equal(page(false, "Can't file this.").querySelector('[data-testid="paste-question-error"]')?.textContent, "Can't file this.");
 });
 
+it("links to the knowledge graph page only while a deck's plugin draws one", () => {
+	const linked = parseHTML(`<body>${renderToStaticMarkup(<TopicCards busy={false} onPractice={() => {}} onQuestion={() => {}} graphPage="/plugins/ib/graph" />)}</body>`).document;
+	assert.equal(linked.querySelector('[data-testid="graph-page-link"]')?.getAttribute("href"), "/plugins/ib/graph");
+	assert.ok(linked.querySelector('[data-testid="graph-page-entry"]')?.textContent?.includes("Knowledge graph"));
+	assert.equal(page().querySelector('[data-testid="graph-page-link"]'), null);
+});
+
 it("a start in progress disables every Practice button", () => {
 	const buttons = [...page(true).querySelectorAll("button")];
 	assert.equal(buttons.length, 11);

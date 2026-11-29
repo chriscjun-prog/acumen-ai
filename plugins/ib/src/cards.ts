@@ -1,6 +1,7 @@
 import type { ChatRecord, PluginLearningData, PluginProblemInput, PracticeCardLearn, PracticeCardSubmission, PracticeDeck, PracticeDeckCard } from "learnharness-plugin-api";
 import type { Bank, BankItem, NumericAnswer, RubricPoint, WrongAnswer } from "./bank.ts";
-import type { Curriculum } from "./curriculum.ts";
+import type { Curriculum, SubtopicId } from "./curriculum.ts";
+import { GRAPH_VIEW } from "./graph-view.ts";
 import { deckCards, nextCard, progress, taughtIdeas, type DeckCard, type DeckInput, type DeckScope, type NextCard } from "./deck.ts";
 import { questionMatcher } from "./matcher.ts";
 import { localIsoDate, ownCardId, type CardId, type IdeaId, type IsoDate, type OwnCard, type RecordStore } from "./practice-record.ts";
@@ -112,7 +113,8 @@ export function taughtCache(learning: Learning) {
 	};
 }
 
-export function sessionScope({ topic, level }: Pick<ChatRecord, "topic" | "level">): DeckScope {
+export function sessionScope({ topic, level, subtopics }: Pick<ChatRecord, "topic" | "level" | "subtopics">): DeckScope {
+	if (subtopics?.length) return { kind: "subtopics", subtopics: subtopics as SubtopicId[] };
 	if (!TOPICS.isTopicId(topic)) return { kind: "mixed" };
 	return TOPICS.isLevelId(level) ? { kind: "level", topic, level } : { kind: "topic", topic };
 }
@@ -172,6 +174,7 @@ export function cardDeck(host: CardDeckHost, content: DeckContent): PracticeDeck
 	const saved = (question: string) => { const asked = plain(question); return host.record.read().cards.find(card => plain(card.question) === asked); };
 	return {
 		typeId: CARD_TYPE,
+		graphView: GRAPH_VIEW,
 		next: ({ chatId }) => serve(chatId, nextCard),
 		questionTopic: question => (saved(question) ?? match(question))?.topic ?? null,
 		addQuestion({ chatId, question }) {

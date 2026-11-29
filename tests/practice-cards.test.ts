@@ -293,6 +293,17 @@ describe("Practice on a Topic card", () => {
 		chatStore.endChat(hard.id);
 		chatStore.endChat(f.chat.id);
 	});
+
+	it("Practice this reopens only the open session on the same Subtopics, and a Topic's Practice never reopens it", () => {
+		const f = fixture();
+		const chosen = chatStore.createChat("Accounting · Taxes and Accounting · Leases", "practice", "accounting" as never, undefined, ["accounting.taxes", "accounting.leases"]);
+		startCardSession(f.host, chosen.id);
+		assert.equal(openCardSession(f.host, "accounting" as never, undefined, ["accounting.leases", "accounting.taxes"])?.id, chosen.id, "the same Subtopics in any order");
+		assert.equal(openCardSession(f.host, "accounting" as never, undefined, ["accounting.taxes"]), undefined, "fewer Subtopics are another deck");
+		assert.notEqual(openCardSession(f.host, "accounting" as never)?.id, chosen.id, "the Topic's full deck is not the Subtopics' deck");
+		chatStore.endChat(chosen.id);
+		chatStore.endChat(f.chat.id);
+	});
 });
 
 describe("the Practitioner in a card session", () => {

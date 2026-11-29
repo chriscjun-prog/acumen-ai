@@ -1,0 +1,44 @@
+{
+	"steps": [
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "grade_card",
+					"arguments": {
+						"verdict": "wrong",
+						"line": "Scripted line: the first step is missing.",
+						"missClass": "execution",
+						"hints": [
+							"Scripted hint 1: start from what the question gives you.",
+							"Scripted hint 2: write down the first step before any number.",
+							"Scripted hint 3: a worked example with different numbers."
+						]
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "toolCall",
+					"name": "grade_card",
+					"arguments": {
+						"verdict": "wrong",
+						"line": "Scripted line: still missing the first step.",
+						"missClass": "structural",
+						"misconception": "Scripted misconception: skipping the first step."
+					}
+				}
+			]
+		},
+		{
+			"content": [
+				{
+					"type": "text",
+					"text": "Scripted Prober: we start where this Subtopic begins."
+				}
+			]
+		}
+	]
+}

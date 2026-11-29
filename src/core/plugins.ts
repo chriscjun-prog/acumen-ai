@@ -392,8 +392,16 @@ export interface PluginFrontendContext {
 		 * The goal travels in this tab's session storage, never the URL; when storage
 		 * refuses it, this throws and does not navigate. `propositions` are Knowledge
 		 * Graph proposition IDs the session starts with attached, so the Prober starts
-		 * at them; they ride the URL, and IDs not in the graph are dropped. */
-		openNewSession(options?: { topic?: string; goal?: string; propositions?: readonly string[] }): void;
+		 * at them; they ride the URL, and IDs not in the graph are dropped. With a
+		 * `label`, such as "Accounting · Working capital", the draft and the session
+		 * show the label in place of the attached propositions. */
+		openNewSession(options?: { topic?: string; goal?: string; propositions?: readonly string[]; label?: string }): void;
+		/** Open Practice on the registered practice deck, narrowed to `subtopics`
+		 * (IDs the deck's plugin defines), and navigate to it: the open session on
+		 * the same Subtopics when one exists, otherwise a new session on its first
+		 * card, titled `title` and filed under `topic`. Resolves once it navigates;
+		 * rejects, without navigating, when the session cannot start. */
+		openPractice(options: { title: string; subtopics: readonly string[]; topic?: string }): Promise<void>;
 		/** Navigate to the host home page. */
 		openHome(): void;
 		/** Navigate to this plugin's registered view ID, not another plugin's view. */

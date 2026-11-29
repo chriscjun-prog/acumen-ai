@@ -388,6 +388,15 @@ describe("the deck the host poses from", () => {
 		assert.deepEqual(card.face, { tags: ["Hard", "From the bank · Accounting"], progress: { done: 0, total: 1 } });
 	});
 
+	it("a session narrowed to Subtopics poses only their cards, and its progress counts only them", () => {
+		const chat = { ...session([]), subtopics: ["accounting.tax"] } as ChatRecord;
+		const deck = cardDeck({ record: openRecord(scratch()), now, learning: { getSession: () => chat }, taught: () => new Map() }, { curriculum, bank });
+		const card = deck.next({ chatId: chat.id })!;
+		assert.equal((card.input.payload as { card: string }).card, "acc-0001");
+		assert.deepEqual(card.face.progress, { done: 0, total: 1 });
+		assert.equal(deck.graphView, "graph", "Home links to the deck's knowledge graph page");
+	});
+
 	const card = (own = false): DeckCard => ({ id: "acc-0001" as CardId, topic: "accounting" as TopicId, level: "easy" as LevelId, ideas: ["n_tax" as IdeaId], own });
 	const tags: Array<[string, NextCard, "topic" | "mixed", string]> = [
 		["a new bank card", { card: card(), reason: { group: "unseen" } }, "topic", "From the bank · Accounting"],
@@ -582,7 +591,7 @@ describe("a Mixed review card", () => {
 
 describe("plugin activation", () => {
 	function activateWith(contentDir: string | undefined, chat: ChatRecord | null) {
-		const registered = { instructions: [] as string[], tools: [] as string[], types: [] as string[], decks: [] as string[], lines: [] as Record<string, string>[] };
+		const registered = { instructions: [] as string[], tools: [] as string[], types: [] as string[], decks: [] as string[], lines: [] as Record<string, string>[], calls: [] as string[] };
 		const previous = process.env.LH_CONTENT_DIR;
 		if (contentDir) process.env.LH_CONTENT_DIR = contentDir; else delete process.env.LH_CONTENT_DIR;
 		const info = console.info, warn = console.warn;
@@ -603,7 +612,7 @@ describe("plugin activation", () => {
 				registerProblemType(d: { id: string }) { registered.types.push(d.id); return () => {}; },
 				registerPracticeDeck(d: { typeId: string }) { registered.decks.push(d.typeId); return () => {}; },
 				registerTopicLines(p: { lines: (ids: string[]) => Record<string, string> }) { registered.lines.push(p.lines(["accounting", "dcf"])); return () => {}; },
-				handle: () => () => {},
+				handle: (name: string) => { registered.calls.push(name); return () => {}; },
 				events: { on: () => () => {} },
 				beforeStop() {},
 				cleanup() {},
@@ -642,6 +651,7 @@ describe("plugin activation", () => {
 	it("without a bank, there is no deck, and no bank_questions tool either way", () => {
 		const none = activateWith(undefined, session([]));
 		assert.deepEqual([none.types, none.decks, none.tools, none.lines], [[], [], ["write_recap"], []]);
+		assert.deepEqual(none.calls, ["deck-next", "graph-page"], "the graph page still answers, with nothing to draw");
 		assert.ok(!none.instructions.includes(CARD_INSTRUCTIONS));
 	});
 });
