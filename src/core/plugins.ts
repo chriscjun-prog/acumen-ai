@@ -65,7 +65,6 @@ export interface PluginGraphFileData {
 	"sources.json": NotesSource[];
 	"positions.json": Record<string, Position>;
 	/** Raw versioned metadata rather than a second plugin-specific schema. */
-	"render-settings.json": unknown;
 	"format.json": unknown;
 }
 /** Fresh read-only access to saved native learning records. Multiple reads are not

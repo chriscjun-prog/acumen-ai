@@ -1305,7 +1305,6 @@ export interface PluginGraphFileData {
     "coverage.jsonl": CoverageEntry[];
     "sources.json": NotesSource[];
     "positions.json": Record<string, Position>;
-    "render-settings.json": unknown;
     "format.json": unknown;
 }
 ```
@@ -1320,7 +1319,6 @@ export interface PluginGraphFileData {
 - ["coverage.jsonl"](#plugingraphfiledata-coveragejsonl)
 - ["sources.json"](#plugingraphfiledata-sourcesjson)
 - ["positions.json"](#plugingraphfiledata-positionsjson)
-- ["render-settings.json"](#plugingraphfiledata-render-settingsjson)
 - ["format.json"](#plugingraphfiledata-formatjson)
 
 ### PluginGraphFileData "nodes.jsonl"
@@ -1359,15 +1357,9 @@ export interface PluginGraphFileData {
 "positions.json": Record<string, Position>;
 ```
 
-### PluginGraphFileData "render-settings.json"
+### PluginGraphFileData "format.json"
 
 Raw versioned metadata rather than a second plugin-specific schema.
-
-```ts
-"render-settings.json": unknown;
-```
-
-### PluginGraphFileData "format.json"
 
 ```ts
 "format.json": unknown;
