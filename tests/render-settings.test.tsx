@@ -325,7 +325,7 @@ describe("GraphSection — master switch + chunk budget (wave 7 + 2026-10-02)", 
 		assert.ok(tagOf(html, "toggle-extraction-enabled").includes('aria-checked="false"'));
 	});
 
-	it("offers no Graph rendering switch: Home never draws the canvas (D5), ", () => {
+	it("offers no Graph rendering switch: Home never draws the canvas (D5)", () => {
 		const html = renderToStaticMarkup(<GraphSection graph={undefined} onSectionChange={() => true} />);
 		assert.ok(!html.includes('data-testid="graph-row-rendering"') && !html.includes("Graph rendering"));
 		assert.ok(html.includes('data-testid="graph-row-enabled"'), "the extraction switch stays");

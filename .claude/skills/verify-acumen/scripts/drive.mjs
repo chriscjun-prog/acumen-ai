@@ -2659,7 +2659,6 @@ const features = {
 			await page.waitForFunction((title) => document.querySelector('[data-testid="graph-detail"] h3')?.textContent === title, { timeout: 10000 }, nameOf(s));
 			return detail();
 		};
-		// Keyboard only: where focus is, and Tab until it lands on the stop `want` picks.
 		const stop = () => page.evaluate(() => {
 			const el = document.activeElement;
 			return { testid: el?.closest("[data-testid]")?.dataset.testid ?? el?.tagName, subtopic: el?.closest('[data-testid="graph-subtopic"]')?.dataset.subtopic ?? null };

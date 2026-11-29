@@ -219,7 +219,7 @@ export function mountGraphPage(ctx: GraphHost, container: HTMLElement, signal: A
 					focused = focused === subtopic.id ? null : subtopic.id;
 					failure.hidden = true;
 					refresh();
-					// Enter and Space click with detail 0: take the keyboard on to this Subtopic's actions once they repaint.
+					// A click fired by Enter or Space has detail 0.
 					if (focused && event.detail === 0) requestAnimationFrame(() => { if (focused === subtopic.id) actions.querySelector<HTMLElement>("button:enabled")?.focus(); });
 				}, { signal });
 				placed.set(subtopic.id, { subtopic, topic, name, node, open });

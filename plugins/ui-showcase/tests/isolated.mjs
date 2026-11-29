@@ -44,8 +44,6 @@ async function freePort() { const s = http.createServer(); const p = await liste
 function seed(data) {
   const write = (relative, value) => { const file = path.join(data, relative); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, value, { flag: "wx" }); };
   const createdAt = "2026-11-01T00:00:00.000Z", provenance = [{ chatId: fixture.sourceId, messageId: "" }];
-  // A settled settings record and positions ledger keep the original
-  // graph/settings hashes stable across the run.
   write("settings.json", JSON.stringify({ version: 1 }) + "\n");
   write("graph/positions.json", JSON.stringify({ positions: {
     [fixture.premiseId]: { x: -30, y: 0 }, [fixture.conclusionId]: { x: 30, y: 0 },
