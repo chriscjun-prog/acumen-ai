@@ -16,7 +16,7 @@ node .claude/skills/verify-acumen/scripts/drive.mjs load-continuation --port 301
 
 - Practice on Accounting, answer the numeric card. The scripted tutor's right claim is refused by code, and its next grade flips the card to the retry.
 - The drive cuts that last grade from the record, so the record ends on the refused grade as a stop between the two calls leaves it. `GET /api/chats/<id>` ends on that result and no turn runs.
-- It opens `/chat/<id>` cold. The continuation grades the card, and within 20 s the card shows the continuation's retry flip, Skip and an answer box, with no "Checking your answer…" (`1-card-continued-on-open.png`). The record holds exactly one more grade.
+- It opens `/chat/<id>` cold. The continuation grades the card, and within 20 s the card shows the continuation's retry flip, Skip enabled and an answer box, with no "Checking your answer…" (`1-card-continued-on-open.png`). The record holds exactly one more grade.
 - It writes a Learn record, the golden Learn session up to its first answered question, and opens it cold. Within 20 s the page shows the scripted reply (`2-learn-continued-on-open.png`), and the record holds exactly that one new message.
 
 ## Gotchas

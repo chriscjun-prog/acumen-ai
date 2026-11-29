@@ -428,11 +428,11 @@ const features = {
 		const card = await openCold(cardChat, (line) => {
 			const el = document.querySelector('[data-testid="practice-card"]');
 			return el?.dataset.phase === "retry" && el.querySelector('[data-testid="card-flip-line"]')?.innerText.includes(line) &&
-				!!el.querySelector('[data-testid="card-skip"]') && !!el.querySelector('[data-testid="card-type"], [data-testid="card-answer"]') && !el.querySelector('[data-testid="card-checking"]');
+				el.querySelector('[data-testid="card-skip"]')?.disabled === false && !!el.querySelector('[data-testid="card-type"], [data-testid="card-answer"]') && !el.querySelector('[data-testid="card-checking"]');
 		}, owed.line);
 		await t.shot("1-card-continued-on-open");
-		const shownCard = await page.evaluate(() => { const el = document.querySelector('[data-testid="practice-card"]'); return { phase: el?.dataset.phase, line: el?.querySelector('[data-testid="card-flip-line"]')?.innerText ?? null, checking: !!el?.querySelector('[data-testid="card-checking"]') }; });
-		t.ok(card.ok, `opened cold, the card shows the continuation's retry flip with Skip and an answer box, no "Checking your answer…", and no reload (${card.ok ? `${card.ms} ms after open` : `still ${JSON.stringify(shownCard)} after 20 s`})`);
+		const shownCard = await page.evaluate(() => { const el = document.querySelector('[data-testid="practice-card"]'); return { phase: el?.dataset.phase, line: el?.querySelector('[data-testid="card-flip-line"]')?.innerText ?? null, checking: !!el?.querySelector('[data-testid="card-checking"]'), skip: el?.querySelector('[data-testid="card-skip"]')?.disabled === false }; });
+		t.ok(card.ok, `opened cold, the card shows the continuation's retry flip with Skip enabled and an answer box, no "Checking your answer…", and no reload (${card.ok ? `${card.ms} ms after open` : `still ${JSON.stringify(shownCard)} after 20 s`})`);
 		await settled(cardChat);
 		served = await api(base, `/api/chats/${cardChat}`);
 		t.ok(grades(served.messages).length === cardBefore + 1 && served.messages.at(-1)?.details?.cardFlip?.line === owed.line, `the record holds exactly one more grade, the continuation's retry (${grades(served.messages).length - cardBefore} more)`);
