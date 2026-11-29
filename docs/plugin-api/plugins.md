@@ -1304,12 +1304,11 @@ export interface PluginGraphFileData {
     "sessions.jsonl": SessionCheckpoint[];
     "coverage.jsonl": CoverageEntry[];
     "sources.json": NotesSource[];
-    "positions.json": Record<string, Position>;
     "format.json": unknown;
 }
 ```
 
-**Related types:** [CoverageEntry](contracts-graph.md#coverageentry), [GraphChain](contracts-graph.md#graphchain), [GraphNode](contracts-graph.md#graphnode), [NotesSource](contracts-graph.md#notessource), [Position](contracts-graph.md#position), [SessionCheckpoint](contracts-graph.md#sessioncheckpoint).
+**Related types:** [CoverageEntry](contracts-graph.md#coverageentry), [GraphChain](contracts-graph.md#graphchain), [GraphNode](contracts-graph.md#graphnode), [NotesSource](contracts-graph.md#notessource), [SessionCheckpoint](contracts-graph.md#sessioncheckpoint).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -1318,7 +1317,6 @@ export interface PluginGraphFileData {
 - ["sessions.jsonl"](#plugingraphfiledata-sessionsjsonl)
 - ["coverage.jsonl"](#plugingraphfiledata-coveragejsonl)
 - ["sources.json"](#plugingraphfiledata-sourcesjson)
-- ["positions.json"](#plugingraphfiledata-positionsjson)
 - ["format.json"](#plugingraphfiledata-formatjson)
 
 ### PluginGraphFileData "nodes.jsonl"
@@ -1349,12 +1347,6 @@ export interface PluginGraphFileData {
 
 ```ts
 "sources.json": NotesSource[];
-```
-
-### PluginGraphFileData "positions.json"
-
-```ts
-"positions.json": Record<string, Position>;
 ```
 
 ### PluginGraphFileData "format.json"

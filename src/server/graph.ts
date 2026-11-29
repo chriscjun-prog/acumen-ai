@@ -1,5 +1,5 @@
 import * as fs from "node:fs";
-import { LEDGER_FILES, POSITIONS_FILE } from "../../config.ts";
+import { LEDGER_FILES } from "../../config.ts";
 import type { GraphSnapshot } from "../core/contracts.ts";
 import type { GraphCostSummary } from "../core/cost-summary.ts";
 import { graphCostSummary } from "../core/cost-summary.ts";
@@ -54,12 +54,11 @@ export function graphCosts(): GraphCostSummary {
 }
 
 /** The graph's version stamp (session-deletion wave 6): the max mtime
- * across every graph data file — ledgers, positions. Moves on ANY
- * graph write (merge append, settle, or a deletion's atomic rewrite),
- * never moves on reads, and needs no bookkeeping of its own: the fs
- * IS the counter. Consumers poll it (the activity feed
- *  carries it; the DELETE response returns it) to know clusters/layout
- *  must refetch — the "graph changed underneath me" signal. */
+ * across every graph ledger. Moves on ANY graph write (merge append or
+ * a deletion's atomic rewrite), never moves on reads, and needs no
+ * bookkeeping of its own: the fs IS the counter. Consumers poll it (the
+ * activity feed carries it; the DELETE response returns it) to know
+ * clusters must refetch — the "graph changed underneath me" signal. */
 export function graphRevision(): number {
 	let revision = 0;
 	for (const file of [
@@ -67,7 +66,6 @@ export function graphRevision(): number {
 		LEDGER_FILES.chains,
 		LEDGER_FILES.sessions,
 		LEDGER_FILES.coverage,
-		POSITIONS_FILE,
 	]) {
 		try {
 			revision = Math.max(revision, fs.statSync(file).mtimeMs);

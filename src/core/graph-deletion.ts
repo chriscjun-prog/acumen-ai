@@ -31,8 +31,7 @@
  *                   phrasings die with them), its coverage/checkpoint
  *                   rows — and orphans die: a node
  *                   whose references all came from this chat disappears
- *                   entirely, pruned from the positions ledger too (dead
- *                   members would break cluster hulls).
+ *                   entirely.
  *
  * Shared nodes survive automatically (the ruling): a node lives iff ANY
  * surviving reference remains — a provenance point from another chat or
@@ -218,26 +217,6 @@ export function deleteSourcesTraces(graphStore: GraphStore, sourceIds: ReadonlyS
 		coverage,
 		checkpoints,
 	});
-
-	// 4. Positions: prune dead nodes AND dead chains (an argument's derived
-	//    implication node carries the chain's arg_ id — stale resting spots
-	//    would pin nothing; pruning keeps the ledger honest and the
-	//    revision moving for exactly the right reason).
-	const deadChainIds = new Set(
-		chainLines
-			.filter((line) => !outChains.includes(line))
-			.map((line) => line.id),
-	);
-	const positions = graphStore.readPositions();
-	const knownNodeIds = new Set(nodeLines.map((line) => line.id));
-	const prunedPositions = Object.fromEntries(
-		Object.entries(positions).filter(
-			([id]) => (live.has(id) || !knownNodeIds.has(id)) && !deadChainIds.has(id),
-		),
-	);
-	if (Object.keys(prunedPositions).length !== Object.keys(positions).length) {
-		graphStore.writePositions(prunedPositions);
-	}
 
 	return stats;
 }

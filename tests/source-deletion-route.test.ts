@@ -48,7 +48,6 @@ it("purges only selected source contributions; shared identity, foreign aliases 
 	stores.graphStore.appendCoverage({ chatId: "a", fp: "a", tokens: 10, foldedAt: "now" });
 	stores.graphStore.appendCheckpoint({ chatId: "a", foldedAt: "now" });
 	stores.graphStore.appendCoverage({ chatId: "b", fp: "b", tokens: 10, foldedAt: "now" });
-	stores.graphStore.writePositions({ unique: { x: 1, y: 1 }, shared: { x: 2, y: 2 }, legacy: { x: 3, y: 3 } });
 	assert.equal((await remove(["a"])).status, 200);
 	const lines = stores.graphStore.readNodes();
 	assert.equal(lines.some((n) => n.id === "unique"), false); assert.ok(lines.some((n) => n.id === "legacy"));
@@ -57,7 +56,6 @@ it("purges only selected source contributions; shared identity, foreign aliases 
 	assert.ok(lines.every((n) => n.provenance.every((p) => p.chatId !== "a")));
 	assert.deepEqual(stores.graphStore.readChains().map((c) => c.id), ["arg_shared"]);
 	assert.deepEqual(stores.graphStore.readCoverage().map((r) => r.chatId), ["b"]); assert.deepEqual(stores.graphStore.readCheckpoints(), []);
-	assert.equal(stores.graphStore.readPositions().unique, undefined); assert.ok(stores.graphStore.readPositions().legacy);
 	assert.deepEqual(stores.graphStore.readSources().map((s) => s.id), ["b"]);
 	assert.equal((await remove(["b"])).status, 200); assert.deepEqual(stores.graphStore.readNodes().map((n) => n.id), ["legacy"]);
 });

@@ -1,8 +1,7 @@
 /**
  * SCHEMA STAMPS: chats use lazy v2 for side-conversation semantics, with
  * unstamped/v1 records readable. The graph family remains v1
- * (schema-versioning wave, owner 2026-10-10) (data/graph/format.json sidecar — ledgers, sources;
- * positions deliberately unversioned, rebuildable).
+ * (schema-versioning wave, owner 2026-10-10) (data/graph/format.json sidecar — ledgers, sources).
  * Honest refusal: records stamped NEWER than this build are refused on
  * read (the downgrade scenario) — never misparsed, never rewritten.
  *

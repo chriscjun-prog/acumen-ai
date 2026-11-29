@@ -527,7 +527,6 @@ describe("the merger (mergeFindings)", () => {
 			...graphStore,
 			readNodes: () => nodes,
 			readChains: () => [],
-			readPositions: () => ({}),
 			readSources: () => {
 				reads++;
 				return [
@@ -549,7 +548,7 @@ describe("the merger (mergeFindings)", () => {
 				createdAt: "fixture", provenance: [{ chatId: chat1.id, messageId: "m1" }],
 			}] : [];
 			const snap = graphSnapshot({ chatStore, graphStore: {
-				...graphStore, readNodes: () => nodes, readChains: () => [], readPositions: () => ({}), readSources: () => [],
+				...graphStore, readNodes: () => nodes, readChains: () => [], readSources: () => [],
 			} });
 			assert.deepEqual(snap.fileSources, {});
 			assert.deepEqual(snap.sessions, chatOnly ? { [chat1.id]: "Graph fixture" } : {});
@@ -812,14 +811,12 @@ describe("session deletion (deleteChatTraces + deleteChatSession, wave 6)", () =
 		mergeFindings(dB.id, findingsB, { links: [{ id: "q1", linkTo: xId }] }, graphDeps, sessionSource(dB.id));
 		const zId = bornOf(dB.id, "B extra statement");
 
-		// Coverage rows (both chats) + positions garnish — the deletion
-		// prunes both ledgers.
+		// Coverage rows (both chats) — the deletion prunes them.
 		for (const chat of [dA, dB]) {
 			for (let i = 0; i < 2; i++) {
 				graphStore.appendCoverage({ chatId: chat.id, fp: `${chat.id}-${i}`, tokens: 10, foldedAt: "2026-09-23T00:02:00.000Z" });
 			}
 		}
-		graphStore.writePositions({ ...graphStore.readPositions(), [xId]: { x: 1, y: 1 }, [yId]: { x: 2, y: 2 }, [zId]: { x: 3, y: 3 } });
 		return { dA, dB, xId, yId, zId };
 	}
 
@@ -855,10 +852,6 @@ describe("session deletion (deleteChatTraces + deleteChatSession, wave 6)", () =
 		assert.deepEqual(scoped.chains[0]!.premises, [xId]);
 		assert.equal(scoped.chains[0]!.conclusion, zId);
 		assert.deepEqual(scoped.chains[0]!.provenance, [{ chatId: dB.id, messageId: "" }]);
-		// Positions: the orphan pruned.
-		const positions = graphStore.readPositions();
-		assert.equal(positions[yId], undefined);
-		assert.deepEqual(positions[xId], { x: 1, y: 1 });
 		// The snapshot resolves X to dB only — the deleted chat left no ghost.
 		const snapshot = graphSnapshot(graphDeps);
 		assert.deepEqual(snapshot.nodeSessions[xId], [dB.id]);
@@ -879,7 +872,6 @@ describe("session deletion (deleteChatTraces + deleteChatSession, wave 6)", () =
 		const before = {
 			nodes: graphStore.readNodes(),
 			chains: graphStore.readChains(),
-			positions: graphStore.readPositions(),
 		};
 		const stats = deleteChatTraces(graphStore, dA.id, "preserve-graph");
 		assert.deepEqual(stats, {
@@ -890,7 +882,6 @@ describe("session deletion (deleteChatTraces + deleteChatSession, wave 6)", () =
 		} satisfies ChatDeletionStats);
 		assert.deepEqual(graphStore.readNodes(), before.nodes);
 		assert.deepEqual(graphStore.readChains(), before.chains);
-		assert.deepEqual(graphStore.readPositions(), before.positions);
 		assert.equal(graphStore.readCoverage().some((row) => row.chatId === dA.id), false);
 		assert.equal(graphStore.readCoverage().some((row) => row.chatId === dB.id), true);
 		void xId; void yId; void zId;

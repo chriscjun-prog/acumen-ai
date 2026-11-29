@@ -76,7 +76,6 @@ function memoryLedgers(): GraphStore {
 	const coverage: ReturnType<GraphStore["readCoverage"]> = [];
 	const checkpoints: ReturnType<GraphStore["readCheckpoints"]> = [];
 	const sources = new Map<string, ReturnType<GraphStore["readSources"]>[number]>();
-	let positions: ReturnType<GraphStore["readPositions"]> = {};
 	return {
 		appendNode: (value) => { nodes.push(value); }, readNodes: () => structuredClone(nodes),
 		appendChain: (value) => { chains.push(value); }, readChains: () => structuredClone(chains),
@@ -86,7 +85,6 @@ function memoryLedgers(): GraphStore {
 		readSources: () => structuredClone([...sources.values()]),
 		deleteSources: (ids) => [...ids].reduce((n, id) => n + Number(sources.delete(id)), 0),
 		appendSourceUsage: (id, value) => { const source = sources.get(id); if (source) source.extractions!.push(value); },
-		readPositions: () => structuredClone(positions), writePositions: (value) => { positions = structuredClone(value); },
 		rewriteLedgers: () => { throw new Error("unexpected destructive write"); },
 	};
 }

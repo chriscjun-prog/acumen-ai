@@ -541,7 +541,7 @@ state under `ctx.dataDirectory`.
 | `directory` | Learning-data path, not a credential path |
 | `listSessions()`, `getSession(id)` | Summaries and complete native records |
 | `graph()` | Current graph projection |
-| `readGraphFile(name)` | Host-interpreted ledgers, sources, positions, format metadata; sources are a record array |
+| `readGraphFile(name)` | Host-interpreted ledgers, sources, format metadata; sources are a record array |
 
 Read transcripts for learner answers/thinking/mistakes: the graph is extracted from
 teacher prose, not a complete learner-response record. Cross-file reads are not

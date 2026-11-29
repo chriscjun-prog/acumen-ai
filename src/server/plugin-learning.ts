@@ -21,7 +21,6 @@ export function createPluginLearningData(deps: PluginLearningDeps): PluginLearni
 		"sessions.jsonl": () => deps.graphStore.readCheckpoints(),
 		"coverage.jsonl": () => deps.graphStore.readCoverage(),
 		"sources.json": () => deps.graphStore.readSources(),
-		"positions.json": () => deps.graphStore.readPositions(),
 		"format.json": () => deps.readFormat(),
 	};
 	return {

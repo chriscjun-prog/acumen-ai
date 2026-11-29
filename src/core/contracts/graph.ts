@@ -319,16 +319,6 @@ export interface GraphSnapshot {
 	 * nodes are never partitioned. Purely provenance-derived — never
 	 * depends on layout. */
 	clusters: Cluster[];
-	/** Resting layout positions per node id, when a positions ledger
-	 *  exists (core/layout.ts settle writes it). Absent on a fresh graph —
-	 *  the view then falls back to its own one-shot forceAtlas2 pass. */
-	positions?: Record<string, Position>;
-}
-
-/** A node's resting position in layout space (the positions ledger). */
-export interface Position {
-	x: number;
-	y: number;
 }
 
 /** The auto-title's character cap (owner, 2026-10-06): long enough to

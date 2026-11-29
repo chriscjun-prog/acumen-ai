@@ -10,7 +10,7 @@ it("plugin learning reader preserves native data and provides reads only", () =>
 	const checkpoints = [{ chatId: "chat_a", foldedAt: "2026-01-01" }];
 	const reader = createPluginLearningData({ directory: "/learning", isBusy: () => true, isCompacting: () => false,
 		chatStore: { getChat: (id: string) => id === "chat_a" ? record : null, listChats: () => [{ id: "chat_a", kind: "teach" }] } as unknown as ChatStore,
-		graphStore: { readNodes: () => nodes, readChains: () => [], readCheckpoints: () => checkpoints, readCoverage: () => [], readSources: () => sources, readPositions: () => ({ node: { x: 1, y: 2 } }) } as unknown as GraphStore,
+		graphStore: { readNodes: () => nodes, readChains: () => [], readCheckpoints: () => checkpoints, readCoverage: () => [], readSources: () => sources } as unknown as GraphStore,
 		readFormat: () => ({ version: 1 }),
 	});
 	assert.equal(reader.directory, "/learning");
@@ -20,12 +20,10 @@ it("plugin learning reader preserves native data and provides reads only", () =>
 	assert.deepEqual(reader.readGraphFile("nodes.jsonl"), nodes);
 	assert.deepEqual(reader.readGraphFile("sources.json"), sources);
 	assert.deepEqual(reader.readGraphFile("sessions.jsonl"), checkpoints);
-	assert.deepEqual(reader.readGraphFile("positions.json"), { node: { x: 1, y: 2 } });
 	assert.deepEqual(reader.readGraphFile("format.json"), { version: 1 });
 	const graph = reader.graph();
 	assert.deepEqual(graph.propositions, nodes);
 	assert.deepEqual(graph.sessions, { chat_a: "Source" });
-	assert.deepEqual(graph.positions, { node: { x: 1, y: 2 } });
 	assert.throws(() => reader.getSession("../../auth"), /Invalid/);
 	assert.throws(() => reader.readGraphFile("../../auth.json" as never), /Unknown/);
 	assert.deepEqual(Object.keys(reader).sort(), ["directory", "getSession", "graph", "listSessions", "readGraphFile"]);
