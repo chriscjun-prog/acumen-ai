@@ -61,7 +61,7 @@ async function mount(openPractice: (options: unknown) => Promise<void> = async (
 		box.dispatchEvent(new window.Event("change"));
 	};
 	const emit = (type: string) => { for (const listener of listeners) listener({ type }); };
-	return { container, $, node, press, select, calls, practiced, learned, emit };
+	return { window, container, $, node, press, select, calls, practiced, learned, emit };
 }
 
 describe("the graph page view", () => {
@@ -150,5 +150,26 @@ describe("the graph page view", () => {
 		assert.equal(view.$('[data-testid="graph-error"]').hidden, false);
 		assert.equal(view.$('[data-testid="graph-error"]').textContent, "Subtopics narrow a Practice session's deck");
 		assert.ok(!view.$('[data-testid="graph-practice-selected"] button').hasAttribute("disabled"));
+	});
+
+	it("Enter on a Subtopic takes the keyboard to its first action, Escape brings it back, and a tap leaves focus put", async () => {
+		const view = await mount();
+		const focused: unknown[] = [];
+		view.window.HTMLElement.prototype.focus = function () { focused.push(this); };
+		const open = (id: string, detail: number) => view.node(id).querySelector("button")!.dispatchEvent(Object.assign(new view.window.Event("click"), { detail }));
+		open("accounting.wc", 0);
+		await tick();
+		assert.equal(focused.at(-1), view.$('[data-testid="graph-practice"] button'), "Practice this, on a Subtopic with cards");
+		open("accounting.tax", 0);
+		await tick();
+		assert.equal(focused.at(-1), view.$('[data-testid="graph-learn"] button'), "Learn this, when there are no cards to practice");
+		view.$('[data-testid="graph-learn"] button').dispatchEvent(Object.assign(new view.window.Event("keydown", { bubbles: true }), { key: "Escape" }));
+		assert.equal(focused.at(-1), view.node("accounting.tax").querySelector("button"));
+		assert.equal(view.$('[data-testid="graph-detail"]').hidden, true);
+		const before = focused.length;
+		open("dcf.wacc", 1);
+		await tick();
+		assert.equal(view.$('[data-testid="graph-detail"]').hidden, false);
+		assert.equal(focused.length, before, "a tap does not move focus");
 	});
 });
