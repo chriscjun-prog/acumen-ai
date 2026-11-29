@@ -1,5 +1,5 @@
 import { NewSession } from "@/components/new-session";
-import { cardLearnDraft, listChats, propositionPicks, readSettingsRecord } from "@/src/server";
+import { cardLearnDraft, propositionPicks, readSettingsRecord } from "@/src/server";
 import { findTopic, slotsConfigured } from "@/src/core";
 
 export const dynamic = "force-dynamic";
@@ -22,17 +22,14 @@ export default async function NewSessionPage({
 }) {
 	const { mode, topic, draft, attach, cardSession, revisit } = await searchParams;
 	const fromCard = await cardLearnDraft(cardSession, revisit);
-	const practice = mode === "practice" && !fromCard;
-	const found = findTopic(fromCard ? fromCard.topic : topic);
 	const attached = propositionPicks(fromCard ? fromCard.propositions : [attach ?? []].flat());
 	return (
 		<NewSession
 			key={JSON.stringify([mode, topic, draft, attach, cardSession, revisit])}
 			initialConfigured={slotsConfigured(readSettingsRecord()?.models)}
-			mode={practice ? "practice" : "teach"}
-			topic={found}
+			mode={mode === "practice" && !fromCard ? "practice" : "teach"}
+			topic={findTopic(fromCard ? fromCard.topic : topic)}
 			draft={typeof draft === "string" ? draft : undefined}
-			topicSessions={practice && found ? listChats().filter((chat) => chat.topic === found.id).map((chat) => chat.id) : undefined}
 			attached={attached}
 			fromCard={fromCard && { session: fromCard.session, label: fromCard.label, ...(typeof revisit === "string" ? { revisit } : {}) }}
 		/>

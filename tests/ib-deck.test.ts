@@ -221,6 +221,38 @@ describe("the deck's scope", () => {
 	}
 });
 
+describe("Mixed review", () => {
+	const lbo = "lbo" as TopicId;
+	const mixed: Partial<DeckInput> = { scope: { kind: "mixed" } };
+	const missedOnce = [answer("dcf-1", ["n_once"], day(-3), "missed")];
+	const missedThrice = ["lbo-1", "lbo-1", "lbo-1"].map((id, i) => answer(id, ["n_weak"], day(i - 3), "missed"));
+
+	it("serves the weakest due Idea first, though another has been due longer", () => {
+		const cards = [card("dcf-1", ["n_once"], "easy", dcf), card("lbo-1", ["n_weak"], "easy", lbo)];
+		assert.deepEqual(next(input(cards, [...missedOnce, ...missedThrice], mixed)), { card: "lbo-1", group: "due" });
+	});
+
+	it("serves the weakest due Idea first even when its card is harder than the session's Level", () => {
+		const cards = [card("dcf-1", ["n_once"], "easy", dcf), card("lbo-1", ["n_weak"], "hard", lbo)];
+		assert.deepEqual(next(input(cards, [...missedOnce, ...missedThrice], mixed)), { card: "lbo-1", group: "due" });
+	});
+
+	it("a Topic deck still serves the Idea due longest first", () => {
+		const cards = [card("dcf-1", ["n_once"]), card("lbo-1", ["n_weak"])];
+		assert.deepEqual(next(input(cards, [...missedOnce, ...missedThrice])), { card: "dcf-1", group: "due" });
+	});
+
+	it("takes the Topics in turn, not one Topic's cards first", () => {
+		const cards = [card("acc-1", ["n_1"]), card("acc-2", ["n_2"]), card("acc-3", ["n_3"]), card("dcf-1", ["n_4"], "easy", dcf), card("dcf-2", ["n_5"], "easy", dcf), card("lbo-1", ["n_6"], "easy", lbo)];
+		const rows: AnswerRow[] = [];
+		for (let i = 0; i < cards.length; i++) {
+			const chosen = nextCard(input(cards, rows, mixed))!;
+			rows.push({ ...answer(chosen.card.id, [...chosen.card.ideas], TODAY, "right", { session: "chat_now" }), topic: chosen.card.topic });
+		}
+		assert.deepEqual(rows.map(row => row.card), ["acc-1", "dcf-1", "lbo-1", "acc-2", "dcf-2", "acc-3"]);
+	});
+});
+
 describe("the progress counts", () => {
 	const cards = [card("c-1", ["n_a"]), card("c-2", ["n_a"]), card("c-3", ["n_b"])];
 	const count = (rows: AnswerRow[]) => progress({ scope: { kind: "topic", topic: accounting }, cards, answers: rows, curriculum: EMPTY_CURRICULUM });

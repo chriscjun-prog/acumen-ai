@@ -20,9 +20,8 @@ export function ComposerActions({ picker, setup }: { picker?: ReactNode; setup?:
 
 /** Count and Clear stay together if the setup action wraps onto another line.
  * These are node counts, even when a whole chain supplied the selection. */
-export function NodePickerControl({ count, onOpen, onClear, disabled, triggerRef, label }: {
+export function NodePickerControl({ count, onOpen, onClear, disabled, triggerRef }: {
 	count: number;
-	label?: string;
 	onOpen?: () => void;
 	onClear?: () => void;
 	disabled?: boolean;
@@ -44,7 +43,7 @@ export function NodePickerControl({ count, onOpen, onClear, disabled, triggerRef
 				}
 			>
 				<DumbbellIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-				{label ?? (count > 0 ? `${count} ${count === 1 ? "node" : "nodes"} selected` : "Pick nodes")}
+				{count > 0 ? `${count} ${count === 1 ? "node" : "nodes"} selected` : "Pick nodes"}
 			</button>
 			{count > 0 && (
 				<button

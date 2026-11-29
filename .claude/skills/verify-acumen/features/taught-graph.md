@@ -5,12 +5,13 @@ With `LH_CONTENT_DIR` set, server start writes every Curriculum Graph Idea from 
 ## Sub-features
 
 - `curriculum-delivered`: the server log shows every Idea in the checkout added at start, the IB plugin loading the bank with no rejects, and the delivery plus the curriculum and bank load under 500 ms. `nodes.jsonl` holds one line per Idea with `src_curriculum` as its only source, and `GET /api/graph` lists every Idea.
-- `taught-graph-reads`: a scripted Practice turn on Accounting calls `list_sessions`, then `list_propositions` for the golden teach session and for `src_curriculum`. Before any lesson, `list_sessions` lists only the golden seed's 9 sessions, both `list_propositions` calls list nothing, and no Idea appears.
+- `taught-graph-reads`: with the IB plugin turned off in Settings, a scripted Practice turn on Accounting calls `list_sessions`, then `list_propositions` for the golden teach session and for `src_curriculum`. Before any lesson, `list_sessions` lists only the golden seed's 9 sessions, both `list_propositions` calls list nothing, and no Idea appears.
 - `taught-after-lesson`: the drive appends the link lines a teach session's merge would write for the curriculum's first three Ideas, then answers the problem. The second scripted turn repeats the reads: `list_sessions` lists 10 sessions, the teach session with those 3 Ideas; the teach session lists exactly their names; `src_curriculum` still lists nothing; no untaught Idea appears in any result or in the expanded tool cards.
 
 ## How to get to it (user POV)
 
-- The student sees no new control. The agents' map reads happen inside a turn. Open `/` and click **Practice** on the Accounting card, then answer in **Your thinking**.
+- The student sees no new control. The agents' map reads happen inside a turn. Press `Ctrl+,`, open **Core plugins** and turn **IB technicals** off. Open `/`, click **Practice** on the Accounting card, then answer in **Your thinking**.
+- With the IB plugin on, Practice never reaches these reads: it opens a card session, and code poses each card with no model call. A typed question in the Practice draft becomes a Your question card the same way. With the plugin off there is no Question Bank, so the Practitioner poses the problem and reads the map. A Practice draft with picked nodes also reaches the Practitioner, but its picks would put nodes in front of it outside the reads under test. The curriculum and the taught-only filter are core, not the plugin's, so turning it off changes nothing the feature checks.
 
 ## Driving it with scripts/drive.mjs
 

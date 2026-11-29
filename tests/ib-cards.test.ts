@@ -34,30 +34,30 @@ const item = (id: string, ideas: string[], level = "easy"): BankItem => ({
 	source: { card: 1, fundamentals: false, reported: [], round: null }, review: { status: "draft", drafted: [], reviewer: null, notes: "" },
 });
 const bank: Bank = { items: [item("acc-0001", ["n_tax"]), item("acc-0002", ["n_wc"], "hard")], rejects: [] };
-const curriculum = { version: 1, subtopics: [], ideas: [{ id: "n_tax", subtopic: "accounting.tax", name: "Tax shield", statement: "", prereqs: [] }], isIdeaId: () => true } as unknown as Curriculum;
+const curriculum = { version: 1, subtopics: [{ id: "accounting.tax", topic: "accounting", label: "Tax" }], ideas: [{ id: "n_tax", subtopic: "accounting.tax", name: "Tax shield", statement: "", prereqs: [] }], isIdeaId: () => true } as unknown as Curriculum;
 const definition = preparePluginProblemType(cardProblemType);
 
 function session(messages: LhMessage[], topic: string | undefined = "accounting"): ChatRecord {
 	return { id: "chat_cards", title: "Accounting", createdAt: "", updatedAt: "", kind: "practice", topic, messages } as unknown as ChatRecord;
 }
-function fixture(items: readonly BankItem[] = bank.items) {
+function fixture(items: readonly BankItem[] = bank.items, { mixed = false } = {}) {
+	const at = (messages: LhMessage[]) => ({ ...session(messages), ...mixed && { topic: undefined } });
 	const record = openRecord(scratch());
-	let chat = session([]);
+	let chat = at([]);
 	const host: CardDeckHost = {
 		record, now,
 		learning: { getSession: () => chat }, taught: () => new Map(),
 	};
 	const deck = cardDeck(host, { curriculum, bank: { items, rejects: [] } });
-	const pose = () => {
-		const card = deck.next({ chatId: chat.id })!;
+	const pose = (card = deck.next({ chatId: chat.id })!) => {
 		const accepted = validatePluginProblemInput(definition, { chatId: chat.id, input: card.input });
 		assert.ok(accepted.ok, JSON.stringify(accepted));
 		const snapshot = newPluginProblemSnapshot("ib", definition, accepted.value, `p${chat.messages.length}`);
-		chat = session([...chat.messages, ...(chat.messages.length ? [] : [newCardSessionMessage()]), ...cardPosePair(snapshot, "pose_card", card.face)]);
+		chat = at([...chat.messages, ...(chat.messages.length ? [] : [newCardSessionMessage()]), ...cardPosePair(snapshot, "pose_card", card.face)]);
 		return { card, snapshot };
 	};
 	const answer = (problemId: string, text: string, hints = 0) => {
-		chat = session([...chat.messages, {
+		chat = at([...chat.messages, {
 			id: newMessageId(), role: "custom", customType: "plugin-problem-submission", display: true, content: "", timestamp: 0,
 			details: { kind: "plugin-problem-submission", problemId, pluginId: "ib", typeId: CARD_TYPE, contractVersion: 1, submission: { answer: text, hints }, thinking: "", submittedAt: "" },
 		}]);
@@ -77,7 +77,7 @@ function fixture(items: readonly BankItem[] = bank.items) {
 			messages.push(assistant as unknown as LhMessage,
 				{ id: newMessageId(), role: "toolResult", toolCallId: id, toolName: GRADE_CARD, content: result.content, details: result.details, isError: result.isError, timestamp: 0 } as LhMessage);
 		}
-		chat = session([...chat.messages, ...messages]);
+		chat = at([...chat.messages, ...messages]);
 		return results;
 	};
 	const loop = async (...replies: AssistantMessage[]) => {
@@ -86,10 +86,10 @@ function fixture(items: readonly BankItem[] = bank.items) {
 		faux.setResponses(replies);
 		const agent = createPracticeAgent({ chatId: chat.id } as never, { engine: { model: faux.getModel(), streamFn: faux.streamSimple }, messages: chat.messages, tools: { [GRADE_CARD]: tool() as unknown as AgentTool } });
 		await agent.continue();
-		chat = session([...chat.messages, ...agent.state.messages.slice(chat.messages.length).map(m => ({ id: newMessageId(), ...m }) as LhMessage)]);
+		chat = at([...chat.messages, ...agent.state.messages.slice(chat.messages.length).map(m => ({ id: newMessageId(), ...m }) as LhMessage)]);
 		return faux.state.callCount;
 	};
-	const conclude = (problemId: string) => { chat = session([...chat.messages, ...cardConclusionPair(`call_card_${problemId}`, "movedOn", "done")]); };
+	const conclude = (problemId: string) => { chat = at([...chat.messages, ...cardConclusionPair(`call_card_${problemId}`, "movedOn", "done")]); };
 	return { record, deck, pose, answer, turn, loop, conclude, rows: () => record.read().answers, chat: () => chat };
 }
 
@@ -362,7 +362,7 @@ describe("the deck the host poses from", () => {
 		assert.deepEqual((card.input.payload as { ideas: unknown }).ideas, [{ id: "n_tax", name: "Tax shield" }]);
 		assert.deepEqual(card.face, {
 			tags: ["Easy", "From the bank · Accounting"], progress: { done: 0, total: 2 },
-			learn: { topic: "accounting", propositions: ["n_tax"], label: "Accounting" },
+			learn: { topic: "accounting", propositions: ["n_tax"], label: "Accounting · Tax" },
 		});
 	});
 
@@ -411,6 +411,172 @@ describe("the deck the host poses from", () => {
 		validatePluginSchema(cardProblemType.problemSchema);
 		assert.deepEqual(cardProblemType.validateSubmission({ submission: { answer: "  ", hints: 0 } }), ["Type or say an answer first."]);
 		assert.equal(cardProblemType.validateSubmission({ submission: { answer: "-7.5", hints: 0 } }), undefined);
+	});
+});
+
+describe("a question the learner pasted", () => {
+	const ideas = [
+		{ id: "n_tax", subtopic: "accounting.tax", name: "Tax shield", statement: "Depreciation lowers taxes by the tax rate.", prereqs: [] },
+		{ id: "n_wc", subtopic: "accounting.wc", name: "Working capital", statement: "Inventory growth uses cash.", prereqs: [] },
+	];
+	const filedCurriculum = { ...curriculum, subtopics: [{ id: "accounting.tax", topic: "accounting", label: "Tax" }, { id: "accounting.wc", topic: "accounting", label: "Working capital" }], ideas } as unknown as Curriculum;
+	const asked = (id: string, ideaIds: string[], question: string) => ({ ...item(id, ideaIds), kind: "conceptual", numeric: null, question }) as BankItem;
+	const items = [
+		asked("acc-0001", ["n_tax"], "How does more depreciation lower the taxes a company pays?"),
+		asked("acc-0002", ["n_wc"], "Why does an inventory build use cash from operations?"),
+		asked("acc-0003", ["n_tax"], "Walk through the depreciation tax shield on the cash flow statement."),
+	];
+	const QUESTION = "How does depreciation lower the taxes a company pays?";
+	function pasted(on = now) {
+		const record = openRecord(scratch());
+		const chats = new Map<string, ChatRecord>();
+		const deckOn = (when: () => Date) => cardDeck({ record, now: when, learning: { getSession: id => chats.get(id) ?? null }, taught: () => new Map() }, { curriculum: filedCurriculum, bank: { items, rejects: [] } });
+		const open = (id: string, topic?: string) => { chats.set(id, { ...session([], topic), id }); return id; };
+		return { record, deck: deckOn(on), deckOn, open };
+	}
+
+	it("becomes a card tagged Your question in the Topic of its main Idea, with Learn this on its Ideas, and counts in that Topic's progress", () => {
+		const p = pasted();
+		assert.equal(p.deck.questionTopic(QUESTION), "accounting");
+		const card = p.deck.addQuestion({ chatId: p.open("chat_paste", "accounting"), question: `  ${QUESTION} ` })!;
+		assert.equal(card.input.statement, QUESTION);
+		assert.match(card.input.modelSolution, /No model answer/);
+		assert.deepEqual(card.face, {
+			tags: ["Easy", "Your question"], progress: { done: 0, total: 4 },
+			learn: { topic: "accounting", propositions: ["n_tax"], label: "Accounting · Tax" },
+		});
+		const [own] = p.record.read().cards;
+		assert.deepEqual([own!.id, own!.session, own!.topic, own!.ideas[0], own!.question], ["own:chat_paste", "chat_paste", "accounting", "n_tax", QUESTION]);
+		const mixed = p.deck.next({ chatId: p.open("chat_mixed") })!;
+		assert.equal(mixed.face.progress!.total, 4, "Mixed review counts it too");
+	});
+
+	it("pasted again, in any spacing or case, is the same card", () => {
+		const p = pasted();
+		p.deck.addQuestion({ chatId: p.open("chat_a", "accounting"), question: QUESTION });
+		const again = p.deck.addQuestion({ chatId: p.open("chat_b", "accounting"), question: QUESTION.toUpperCase().replace(/ /g, "  ") })!;
+		assert.equal((again.input.payload as { card: string }).card, "own:chat_a");
+		assert.equal(p.record.read().cards.length, 1);
+	});
+
+	it("pasted again after the bank changed, stays in its first Topic, so the session and its card agree", () => {
+		const p = pasted();
+		p.deck.addQuestion({ chatId: p.open("chat_a", "accounting"), question: QUESTION });
+		const moved = { ...curriculum, subtopics: [{ id: "dcf.taxes", topic: "dcf", label: "Taxes" }], ideas: [{ id: "n_dcf_tax", subtopic: "dcf.taxes", name: "Taxes in free cash flow", statement: "Depreciation lowers the taxes a company pays.", prereqs: [] }] } as unknown as Curriculum;
+		const chats = new Map<string, ChatRecord>([["chat_b", { ...session([], "accounting"), id: "chat_b" }]]);
+		const updated = cardDeck({ record: p.record, now, learning: { getSession: id => chats.get(id) ?? null }, taught: () => new Map() },
+			{ curriculum: moved, bank: { items: [{ ...asked("dcf-0001", ["n_dcf_tax"], QUESTION), topic: "dcf" as TopicId }], rejects: [] } });
+		assert.equal(updated.questionTopic(QUESTION), "accounting");
+		const again = updated.addQuestion({ chatId: "chat_b", question: QUESTION })!;
+		assert.deepEqual([(again.input.payload as { card: string }).card, p.record.read().cards.length], ["own:chat_a", 1]);
+	});
+
+	it("two pastes that match no Idea and open with the same words are two Ideas, so each comes back as itself", () => {
+		const p = pasted();
+		const opening = "What do you remember most about how a company pays its taxes, growing up";
+		const ideaOf = (card: { input: { payload: unknown } }) => (card.input.payload as { ideas: { id: string }[] }).ideas[0]!.id;
+		const first = ideaOf(p.deck.addQuestion({ chatId: p.open("chat_a", "accounting"), question: `${opening} in a family business near the coast?` })!);
+		const second = ideaOf(p.deck.addQuestion({ chatId: p.open("chat_b", "accounting"), question: `${opening} in a city apartment?` })!);
+		assert.match(first, /^label:/);
+		assert.match(second, /^label:/);
+		assert.notEqual(first, second);
+	});
+
+	it("is refused, and nothing is kept, when no bank question shares a word with it", () => {
+		const p = pasted();
+		assert.equal(p.deck.questionTopic("Explain photosynthesis."), null);
+		assert.equal(p.deck.addQuestion({ chatId: p.open("chat_paste", "accounting"), question: "Explain photosynthesis." }), null);
+		assert.deepEqual(p.record.read().cards, []);
+	});
+
+	it("missed twice, its Idea comes back the next day on another bank question, or as itself when it matched none", async () => {
+		const p = pasted();
+		const chatId = p.open("chat_paste", "accounting");
+		const missOwn = (question: string) => {
+			const card = p.deck.addQuestion({ chatId, question })!;
+			const payload = card.input.payload as { card: CardId; ideas: { id: IdeaId }[]; topic: TopicId };
+			p.record.append({ answer: { id: `${chatId}:${payload.card}`, session: chatId, card: payload.card, ideas: payload.ideas.map(i => i.id), topic: payload.topic, day: TODAY, result: "missed", hints: 3, missClass: "execution", missedIdeas: [] } });
+		};
+		missOwn(QUESTION);
+		const tomorrow = p.deckOn(() => new Date(2026, 10, 28, 9));
+		const back = tomorrow.next({ chatId: p.open("chat_tomorrow", "accounting") })!;
+		assert.equal((back.input.payload as { ideas: { id: string }[] }).ideas[0]!.id, "n_tax");
+		assert.notEqual((back.input.payload as { card: string }).card, "own:chat_paste", "another bank question on the same Idea");
+		assert.equal(back.face.tags[1], "You missed this on Fri");
+
+		const label = pasted();
+		const labelChat = label.open("chat_label", "accounting");
+		const odd = "What do you remember most about how a company pays its taxes, growing up in a family business near the coast?";
+		const card = label.deck.addQuestion({ chatId: labelChat, question: odd })!;
+		const payload = card.input.payload as { card: CardId; ideas: { id: IdeaId }[]; topic: TopicId };
+		assert.match(payload.ideas[0]!.id, /^label:/, "it matched no Idea");
+		label.record.append({ answer: { id: `${labelChat}:1`, session: labelChat, card: payload.card, ideas: payload.ideas.map(i => i.id), topic: payload.topic, day: TODAY, result: "missed", hints: 3, missClass: "execution", missedIdeas: [] } });
+		const itself = label.deckOn(() => new Date(2026, 10, 28, 9)).next({ chatId: label.open("chat_next", "accounting") })!;
+		assert.deepEqual([(itself.input.payload as { card: string }).card, itself.face.tags[1]], ["own:chat_label", "You missed this on Fri"]);
+	});
+});
+
+describe("grading the learner's own question", () => {
+	it("the reveal takes the tutor's worked answer, which a bank card never does", async () => {
+		const f = fixture();
+		const bankCard = f.pose();
+		f.answer(bankCard.snapshot.problemId, "-10");
+		await f.turn({ verdict: "wrong", ...miss });
+		f.answer(bankCard.snapshot.problemId, "-12", 1);
+		const [refused] = await f.turn({ verdict: "wrong", line: "Still no tax.", missClass: "execution", answer: "Net income falls by 7.5." });
+		assert.match(problemsOf(refused!).join(), /only the learner's own question/);
+		f.conclude(bankCard.snapshot.problemId);
+
+		const { snapshot } = f.pose(f.deck.addQuestion({ chatId: "chat_cards", question: "Question acc-0001 about the tax line?" })!);
+		assert.equal((snapshot.input.payload as { card: string }).card, "own:chat_cards");
+		f.answer(snapshot.problemId, "It raises taxes.");
+		const [early] = await f.turn({ verdict: "wrong", ...miss, answer: "Too early." });
+		assert.match(problemsOf(early!).join(), /only the learner's own question, after a second answer/);
+		const [retry] = await f.turn({ verdict: "wrong", ...miss });
+		assert.equal(flipOf(retry!)?.state, "retry");
+		f.answer(snapshot.problemId, "It still raises taxes.", 1);
+		const [missing] = await f.turn({ verdict: "wrong", line: "Taxes fall.", missClass: "execution" });
+		assert.match(problemsOf(missing!).join(), /shows your worked answer/);
+		const worked = "Depreciation is deductible, so taxable income and taxes fall by depreciation times the tax rate.";
+		const [revealed] = await f.turn({ verdict: "wrong", line: "Taxes fall.", missClass: "execution", answer: worked });
+		assert.deepEqual(flipOf(revealed!), { state: "wrong-again", line: "Taxes fall.", misconception: null, answer: worked });
+	});
+
+	it("gets the same cap of three refused calls per answer, and one grade per answer", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose(f.deck.addQuestion({ chatId: "chat_cards", question: "Question acc-0001 about the tax line?" })!);
+		f.answer(snapshot.problemId, "It raises taxes.");
+		const capped = await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "wrong", ...miss, answer: "Too early." })));
+		assert.deepEqual(capped.map(r => r.terminate === true), [false, false, true]);
+		assert.equal(needsContinuation(f.chat().messages), false);
+		assert.equal(f.rows().length, 0);
+		f.answer(snapshot.problemId, "It raises taxes, I think.");
+		const [retry, again] = await f.turn({ verdict: "wrong", ...miss }, { verdict: "wrong", ...miss });
+		assert.equal(flipOf(retry!)?.state, "retry");
+		assert.match(problemsOf(again!).join(), /no answer is waiting/);
+		f.answer(snapshot.problemId, "It still raises taxes.", 1);
+		const noWorked = await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "wrong", line: "Taxes fall.", missClass: "execution" })));
+		assert.deepEqual(noWorked.map(r => r.terminate === true), [false, false, true], "the second answer has its own three");
+		assert.deepEqual(f.rows().map(r => r.result), ["missed"]);
+	});
+});
+
+describe("a Mixed review card", () => {
+	it("keeps code's first grade of each number for the answer, and stops at the same cap", async () => {
+		const f = fixture(bank.items, { mixed: true });
+		const { card, snapshot } = f.pose();
+		assert.equal(card.face.tags[1], "Mixed review");
+		f.answer(snapshot.problemId, "net income rises by $7.50");
+		const claim = (sign: string) => ({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign }] });
+		const [first] = await f.turn(claim("positive"));
+		const [flipped, last] = await f.turn(claim("negative"), claim("negative"));
+		for (const r of [first, flipped, last]) assert.match(problemsOf(r!).join(), /Change: wrong\. "rises by \$7\.50" reads as 7\.5/);
+		assert.deepEqual([flipped, last].map(r => r!.terminate === true), [false, true]);
+		assert.equal(needsContinuation(f.chat().messages), false);
+		assert.equal(f.rows().length, 0);
+		f.answer(snapshot.problemId, "net income falls by $7.50");
+		const [fresh] = await f.turn({ verdict: "right", line: "Right.", ...quote("falls by $7.50") });
+		assert.equal(flipOf(fresh!)?.state, "right");
 	});
 });
 

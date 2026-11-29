@@ -210,14 +210,16 @@ base64 is not stuffed into the structured submission or model-facing JSON string
 
 ## Decks: cards that code poses
 
-`ctx.registerPracticeDeck({ typeId, next, skip, end, summary })` turns Practice into a deck of cards.
+`ctx.registerPracticeDeck({ typeId, next, skip, questionTopic, addQuestion, end, summary })` turns Practice into a deck of cards.
 The deck names one of the plugin's registered problem types, whose submission schema
 must accept `PracticeCardSubmission` (`{ answer: string, hints: number }`). That type is
 posed only by code and is never offered to the model. One deck per host.
 
 - **Start.** A Practice session created with `deck: true` (Home's Practice) and no
-  picked propositions opens on `next()`'s card. A typed Practice draft keeps its
-  opening prompt. The host writes a `practice-cards` session-context marker, then the same pose
+  picked propositions opens on `next()`'s card. With a `question` as well (Home's
+  Paste your own question, or a typed Practice draft), `questionTopic()` files the
+  session under a Topic, or the host refuses the question with 422, and the session
+  opens on `addQuestion()`'s card instead. The host writes a `practice-cards` session-context marker, then the same pose
   call and acknowledgment a model pose makes, with the card's `PracticeCardFace` (tags
   and progress) on the acknowledgment's `details.card`. No model call runs. When `next`
   returns null the session starts as model-posed problems instead.

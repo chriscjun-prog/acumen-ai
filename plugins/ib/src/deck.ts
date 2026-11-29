@@ -183,7 +183,8 @@ function cardFacts(answers: readonly AnswerRow[], session: string): { facts: Map
 }
 
 const dayKey = (day: IsoDate) => Number(day.slice(0, 4) + day.slice(5, 7) + day.slice(8, 10));
-interface Picked { readonly reason: CardReason; readonly rank: readonly number[] }
+/** `weakness`, clean answers less misses, ranks a due or weakest Idea ahead of the Level in Mixed review. */
+interface Picked { readonly reason: CardReason; readonly rank: readonly number[]; readonly weakness?: number }
 type Group = (card: DeckCard) => Picked | null;
 const UNSEEN_PICK: Picked = { reason: { group: "unseen" }, rank: [] };
 
@@ -209,7 +210,9 @@ function bestIdea<P extends Picked>(card: DeckCard, picks: ReadonlyMap<IdeaId, P
  * unseen cards, then any card. Within a group, cards nearest the session's
  * Level come first, easier before harder. A card never shares an Idea with
  * the one before it, and an answered card never comes twice in a session,
- * unless nothing else is left.
+ * unless nothing else is left. Mixed review serves the weakest due Idea
+ * first, at any Level, and within each group the Topic the session has
+ * served least.
  */
 export function nextCard(input: DeckInput): NextCard | null {
 	const cards = input.cards.filter(inScope(input.scope, input.curriculum));
@@ -217,6 +220,10 @@ export function nextCard(input: DeckInput): NextCard | null {
 	const { today, session } = input;
 	const states = ideaStates(input.answers);
 	const { facts, sessionRows } = cardFacts(input.answers, session);
+	const mixed = input.scope.kind === "mixed";
+	const servedIn = new Map<TopicId, number>();
+	if (mixed) for (const row of sessionRows) servedIn.set(row.topic, (servedIn.get(row.topic) ?? 0) + 1);
+	const rankOf = (card: DeckCard, pick: Picked) => mixed ? [...pick.rank, servedIn.get(card.topic) ?? 0] : pick.rank;
 	const previous = sessionRows.at(-1);
 	const levelIndex = new Map(input.levels.map((level, index) => [level, index]));
 	const level = sessionLevel(sessionRows, Math.max(input.levels.length - 1, 0));
@@ -228,7 +235,7 @@ export function nextCard(input: DeckInput): NextCard | null {
 		const state = states.get(idea);
 		if (state?.kind !== "returning" || state.dueFrom > today) continue;
 		let pick = due.get(idea);
-		if (!pick) due.set(idea, pick = { reason: { group: "due", idea, cause: state.cause }, rank: [dayKey(state.dueFrom), dayKey(state.cause.day)], cause: state.cause, otherBankQuestions: 0, missedCardHere: false });
+		if (!pick) due.set(idea, pick = { reason: { group: "due", idea, cause: state.cause }, rank: [...(mixed ? [state.clean - state.misses] : []), dayKey(state.dueFrom), dayKey(state.cause.day)], weakness: state.clean - state.misses, cause: state.cause, otherBankQuestions: 0, missedCardHere: false });
 		if (card.id === state.cause.card) pick.missedCardHere = true;
 		else if (!card.own) pick.otherBankQuestions++;
 	}
@@ -239,7 +246,7 @@ export function nextCard(input: DeckInput): NextCard | null {
 	}
 	const weakest = new Map<IdeaId, Picked>();
 	for (const [idea, state] of states) {
-		if (state.kind === "clear" && state.misses > state.clean && state.lastDay < today) weakest.set(idea, { reason: { group: "weakest", idea }, rank: [state.clean - state.misses, dayKey(state.lastDay)] });
+		if (state.kind === "clear" && state.misses > state.clean && state.lastDay < today) weakest.set(idea, { reason: { group: "weakest", idea }, rank: [state.clean - state.misses, dayKey(state.lastDay)], weakness: state.clean - state.misses });
 	}
 
 	const notTheReturnFor = (card: DeckCard, pick: { cause: ReturnCause; otherBankQuestions: number; missedCardHere: boolean }) =>
@@ -262,16 +269,16 @@ export function nextCard(input: DeckInput): NextCard | null {
 	];
 	const choose = (eligible: readonly DeckCard[]): NextCard | null => {
 		for (const group of groups) {
-			let chosen: DeckCard | null = null, pick: Picked | null = null, distance = 0, at = 0;
+			let chosen: DeckCard | null = null, reason: CardReason | null = null, rank: readonly number[] = [], weak = 0, distance = 0, at = 0;
 			for (const card of eligible) {
 				const candidate = group(card);
 				if (!candidate) continue;
-				const a = levelIndex.get(card.level) ?? 0, d = Math.abs(a - level);
-				if (!pick || d < distance || (d === distance && (a < at || (a === at && compare(candidate.rank, pick.rank) < 0)))) {
-					chosen = card; pick = candidate; distance = d; at = a;
+				const r = rankOf(card, candidate), w = mixed ? candidate.weakness ?? 0 : 0, a = levelIndex.get(card.level) ?? 0, d = Math.abs(a - level);
+				if (!reason || w < weak || (w === weak && (d < distance || (d === distance && (a < at || (a === at && compare(r, rank) < 0)))))) {
+					chosen = card; reason = candidate.reason; rank = r; weak = w; distance = d; at = a;
 				}
 			}
-			if (chosen && pick) return { card: chosen, reason: pick.reason };
+			if (chosen && reason) return { card: chosen, reason };
 		}
 		return null;
 	};

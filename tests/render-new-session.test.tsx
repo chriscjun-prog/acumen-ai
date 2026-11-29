@@ -98,7 +98,7 @@ describe("startDraftSession — the create-on-send contract", () => {
 
 describe("DraftShell — the sessionless surface", () => {
 	it("storage failure leaves the full draft editable beside the approved error", () => {
-		const html = renderToStaticMarkup(<DraftShell busy={false} text="keep all my text" onChange={() => {}} onSend={() => {}} startError />);
+		const html = renderToStaticMarkup(<DraftShell busy={false} text="keep all my text" onChange={() => {}} onSend={() => {}} startError={OPENING_PROMPT_FAILURE} />);
 		assert.ok(html.includes('role="alert"'));
 		assert.ok(html.includes(OPENING_PROMPT_FAILURE));
 		assert.match(html, /<div[^>]*role="textbox"[^>]*contentEditable="true"[^>]*>keep all my text<\/div>/);
@@ -175,8 +175,8 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 			/>,
 		);
 		assert.match(html, /New practice session/);
-		assert.ok(html.includes("Pick nodes from your knowledge graph, describe what you want to practice, or bring your own problem."));
-		assert.match(html, /What do you want to practice\?/);
+		assert.ok(html.includes("Paste your own question, or pick nodes from your knowledge graph."));
+		assert.match(html, /placeholder="Paste your own question"|aria-label="Paste your own question"/);
 	});
 
 	it("THE PICK BAR (owner round 10): the practice draft carries the same pill above its composer", () => {
@@ -224,14 +224,14 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 		});
 	});
 
-	it("practice with NO picks stays lean — no graphContext key on the wire", async () => {
+	it("a typed question with NO picks opens on itself as one of the learner's cards, with no graphContext key on the wire", async () => {
 		let body: Record<string, unknown> | null = null;
 		const f = (async (_url: string, init?: RequestInit) => {
 			body = JSON.parse(String(init?.body));
 			return new Response(JSON.stringify({ id: "c11" }), { status: 201 });
 		}) as unknown as typeof fetch;
 		await startDraftSession("free practice", f, "practice", []);
-		assert.deepEqual(body, { title: "free practice", kind: "practice" });
+		assert.deepEqual(body, { title: "free practice", kind: "practice", deck: true, question: "free practice" });
 	});
 
 	it("startDraftSession carries kind:\"practice\" to the create route", async () => {
@@ -242,7 +242,7 @@ describe("the practice draft (?mode=practice, 2026-10-04)", () => {
 		}) as unknown as typeof fetch;
 		const target = await startDraftSession("the parity chain", f, "practice");
 		assert.equal(target, "/chat/c9");
-		assert.deepEqual(body, { title: "the parity chain", kind: "practice" });
+		assert.deepEqual(body, { title: "the parity chain", kind: "practice", deck: true, question: "the parity chain" });
 	});
 
 	it("a Topic's Learn draft may be sent empty: the Topic's label is the goal and the Topic rides the create", async () => {

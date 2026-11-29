@@ -34,5 +34,5 @@ Screenshots: `1-half-typed-card.png`, `2-first-window-after-home.png`, `3-back-s
 - The feature uses up the script. Relaunch before you run it again.
 - `next dev` builds a route's POST handler on its first call, which took 16 s under load. The drive first sends one refused card move and one end for an unknown session, so both routes are built before the checks; the server log shows a 400 and a 404 for them.
 - The script makes the `grade_card` calls itself, so the run proves the rows, the summary rules, the triggers and the screen, not a real Practitioner's grading.
-- Practice sessions without cards (a typed Practice draft, Pick ideas) still end with the model's Recap; the `recap` and `auto-recap` features cover them until D4 retires those sessions.
+- Practice sessions without cards (a Practice draft with picked nodes) still end with the model's Recap; the `recap` and `auto-recap` features cover them.
 - A half-typed card answer lives in the card view, so in one window it goes when the learner leaves the session. Only the second-window path keeps it.
