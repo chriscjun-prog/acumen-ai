@@ -1,9 +1,10 @@
-import React from "react";
+import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderWithInteractionLayers as renderToStaticMarkup } from "./interaction-layer-render.tsx";
 import { PluginViewScreen } from "../components/plugin-view.tsx";
+import { KeyboardShortcuts } from "../components/keyboard-shortcuts.tsx";
 import { SettingsDialogProvider } from "../components/settings/settings-dialog.tsx";
 import { mountPluginChrome } from "./helpers/plugin-chrome.tsx";
 import { parseHTML } from "linkedom";
@@ -63,6 +64,30 @@ describe("plugin view host shell", () => {
 			assert.ok(f.document.body.textContent?.includes("This plugin view is not available."));
 			assert.equal(f.document.querySelector('a[href="/"]')?.textContent, "Back to home");
 			assert.ok(f.document.querySelector('header.lh-wco-gutter [aria-label="Plugin settings"]'));
+		} finally { await f.close(); }
+	});
+
+	it("Tab walks the view's own controls in page order and wraps, unless a control claims Tab", async () => {
+		const f = await mountPluginChrome({ activate(ctx) {
+			ctx.registerView({ id: "overview", name: "Fixture overview", mount(container) {
+				container.innerHTML = '<button data-stop="first">First</button><button disabled>Off</button><div hidden><button>Hidden</button></div>'
+					+ '<input data-stop="field"><span tabindex="-1">Skipped</span><div data-stop="own" tabindex="0">Own Tab</div><a href="/elsewhere" data-stop="link">Link</a>';
+				container.querySelector("[data-stop=own]")!.addEventListener("keydown", event => { if ((event as KeyboardEvent).key === "Tab") event.stopPropagation(); });
+			} });
+		} }, <><KeyboardShortcuts /><PluginViewScreen pluginId="fixture" viewId="overview" /></>);
+		try {
+			const stop = () => (f.document.activeElement as HTMLElement | null)?.dataset.stop ?? f.document.activeElement?.tagName;
+			const tab = async () => {
+				const event = new window.Event("keydown", { bubbles: true, cancelable: true });
+				Object.assign(event, { key: "Tab", code: "Tab" });
+				await act(async () => { (f.document.activeElement ?? f.document.body).dispatchEvent(event); });
+				return stop();
+			};
+			assert.equal(stop(), "BODY");
+			assert.deepEqual([await tab(), await tab(), await tab()], ["first", "field", "own"]);
+			assert.equal(await tab(), "own", "a control that handles Tab itself keeps it");
+			f.document.querySelector<HTMLElement>("[data-stop=link]")!.focus();
+			assert.equal(await tab(), "first", "the cycle wraps to the first control");
 		} finally { await f.close(); }
 	});
 });
