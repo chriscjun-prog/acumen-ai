@@ -66,8 +66,8 @@ export function SettingsRow({
 	hint?: ReactNode;
 	children: React.ReactNode;
 	testid?: string;
-	/** Dependency graying, graph-view style: the whole row dims when the
-	 *  control is inert (parent off, no file yet, …). */
+	/** Dependency graying: the whole row dims when the control is inert
+	 *  (parent off, no file yet, …). */
 	dimmed?: boolean;
 }) {
 	return (

@@ -40,7 +40,7 @@ Acumen does not attach or read files. To work on a question or a passage, paste 
 
 Acumen has no notes import for students: the graph grows from your sessions. (We still run the import pipeline offline, with `scripts/import-notes.ts`, to build the Curriculum Graph.)
 
-The graph stores propositions and reasoning chains with source provenance, **not mastery scores**. A proposition's presence is not proof that you understood or retained it. Automatic session extraction can be disabled independently of graph rendering.
+The graph stores propositions and reasoning chains with source provenance, **not mastery scores**. A proposition's presence is not proof that you understood or retained it. Automatic session extraction can be disabled.
 
 ## Data, privacy, and usage
 
