@@ -39,6 +39,7 @@ import { jobStore } from "../src/store/jobs.ts";
 import { buildAnswer, dismissedAnswer, normalizeOptions, resolveCorrect, type QuestionData } from "../src/core/question-core.ts";
 import { danglingQuestionOf, endsInDismissal, needsContinuation, newAnswerResult, newUserMessage } from "../src/core/native-messages.ts";
 import { projectView } from "../src/core/view.ts";
+import { newCompactionMarker } from "../src/core/compaction.ts";
 import type { PiEngine } from "../src/agent/models.ts";
 import type { LhMessage } from "../src/core/native-messages.ts";
 
@@ -293,6 +294,20 @@ describe("teacher chat flow (scripted model)", () => {
 		assert.equal(builds, 1, "nothing is owed, so no turn runs");
 		assert.equal(isTurnRunning(chat.id), false);
 		assert.deepEqual(chatStore.getChat(chat.id)!.messages, reacted);
+	});
+
+	it("still runs an owed continue when compaction has put its marker after the saved answer", async () => {
+		const { engine } = scriptedTeacher(defaultLesson);
+		const chat = createConfiguredChat("Test: owed continue behind compaction");
+		createdChats.push(chat.id);
+		await drainTurn(post(chat.id, { type: "text", text: "quiz me" }), agentFactory(engine));
+		const asked = chatStore.getChat(chat.id)!.messages;
+		const marker = newCompactionMarker("The learner asked for a quiz.", { firstKeptMessageId: asked[0]!.id, tokensBefore: 1, model: "test", at: new Date().toISOString() });
+		chatStore.saveMessages(chat.id, [...asked, newAnswerResult("call-1", "quiz", gradedAnswer(QUIZ_INPUT, ["Mercury"])), marker]);
+		let builds = 0;
+		await drainTurn(post(chat.id, { type: "continue" }), opts => { builds++; return agentFactory(engine)!(opts); });
+		assert.equal(builds, 1, "the marker is metadata: the answer still owes its reaction");
+		assert.equal(chatStore.getChat(chat.id)!.messages.at(-1)?.role, "assistant");
 	});
 
 	it("quiz tool call persists as a pending part; the answer continues the lesson", async () => {

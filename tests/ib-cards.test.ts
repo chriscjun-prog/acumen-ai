@@ -96,7 +96,7 @@ function fixture(items: readonly BankItem[] = bank.items) {
 const UNPARSEABLE = Symbol("arguments that are not JSON");
 const unparseableReply = () => fauxAssistantMessage([{ type: "toolCall", id: `call_${newMessageId()}`, name: GRADE_CARD, arguments: {}, argumentsError: "Unexpected end of JSON input" }], { stopReason: "toolUse" });
 const truncatedReply = () => fauxAssistantMessage([fauxToolCall(GRADE_CARD, { verdict: "right", line: "Right." })], { stopReason: "length" });
-const gradeReply = (raw: ToolCall["arguments"]) => fauxAssistantMessage([fauxToolCall(GRADE_CARD, raw)], { stopReason: "toolUse" });
+const gradeReply = (...raws: ToolCall["arguments"][]) => fauxAssistantMessage(raws.map(raw => fauxToolCall(GRADE_CARD, raw)), { stopReason: "toolUse" });
 
 const flipOf = (result: { details: unknown }) => (result.details as { cardFlip?: PracticeCardFlip }).cardFlip;
 const problemsOf = (result: { details: unknown }) => (result.details as { problems?: string[] }).problems ?? [];
@@ -286,6 +286,15 @@ describe("grading a card", () => {
 			assert.equal(await f.loop(...Array.from({ length: 10 }, reply)), 1, "a turn on the stopped answer ends after one reply");
 			assert.equal(f.rows().length, 0);
 		}
+	});
+
+	it("stops a valid call that follows the answer's third failure in its own batch, after cut-off replies", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "it falls by $10");
+		assert.equal(await f.loop(truncatedReply(), truncatedReply(), gradeReply({ verdict: "right", line: "Right." }, { verdict: "wrong", ...miss }), gradeReply({ verdict: "wrong", ...miss })), 3);
+		assert.equal(f.rows().length, 0, "no fourth call grades the answer");
+		assert.equal(practiceCardOf(f.chat().messages)?.phase.kind, "grading");
 	});
 
 	it("counts calls the schema refuses, so a run of malformed calls ends too", async () => {
