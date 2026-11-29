@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ListTreeIcon } from "lucide-react";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { GraphCostControl } from "@/components/graph-costs.tsx";
+import { PluginGraphActions } from "@/components/plugin-chrome";
 import { Hint } from "@/components/ui/hint";
 import type { GraphCostSummary, GraphSnapshot } from "@/src/core";
 
@@ -46,6 +47,7 @@ export function MinimalHome({
 
 	return (
 		<div className="relative h-full">
+			<PluginGraphActions />
 			{/* The chrome survivors in the graph view's own places (owner,
 			    2026-10-06): the top-right column — actions row (Chains +
 			    Import, the same 36px band pills), the cost pill BELOW it.
