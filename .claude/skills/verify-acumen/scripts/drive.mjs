@@ -2663,6 +2663,7 @@ const features = {
 			const el = document.activeElement;
 			return { testid: el?.closest("[data-testid]")?.dataset.testid ?? el?.tagName, subtopic: el?.closest('[data-testid="graph-subtopic"]')?.dataset.subtopic ?? null };
 		});
+		const ringed = async () => { await W(350); return page.evaluate(() => { const style = getComputedStyle(document.activeElement); return style.outlineStyle !== "none" || /\b[1-9]px\)?(,|$)/.test(style.boxShadow.replace(/rgba?\([^)]*\)|oklab\([^)]*\)/g, "")); }); };
 		const tabTo = async (want) => {
 			for (let tabs = 1; tabs <= 250; tabs++) {
 				await page.keyboard.press("Tab");
@@ -2739,18 +2740,22 @@ const features = {
 		await openGraph();
 		await page.evaluate(() => document.activeElement?.blur());
 		const firstStop = await tabTo(() => true);
+		const rings = [await ringed()];
 		const firstOnPage = await page.evaluate(() => document.querySelector('[data-testid="graph-subtopic"]')?.dataset.subtopic);
 		const onOne = await tabTo((at) => at.testid === "graph-open" && at.subtopic === one.id);
 		await page.keyboard.press("Enter");
 		await page.waitForFunction((title) => document.querySelector('[data-testid="graph-detail"] h3')?.textContent === title, { timeout: 10000 }, nameOf(one));
 		await page.waitForFunction(() => document.activeElement?.closest('[data-testid="graph-practice"]'), { timeout: 5000 }).catch(() => {});
 		const landed = await stop();
+		rings.push(await ringed());
 		await page.keyboard.press("Tab");
 		const next = await stop();
+		rings.push(await ringed());
 		await t.shot("5b-keyboard-learn-this-focused");
 		await page.keyboard.press("Escape");
 		const back = { ...(await stop()), open: !!(await detail()) };
 		t.ok(firstStop?.testid === "graph-select" && firstStop.subtopic === firstOnPage, `keyboard only: the first Tab on the page lands on the first Subtopic's checkbox (${JSON.stringify(firstStop)})`);
+		t.ok(rings.every(Boolean), `keyboard only: the focused checkbox, Practice this and Learn this each show a focus ring (${rings.join(", ")})`);
 		t.ok(!!onOne && landed.testid === "graph-practice" && next.testid === "graph-learn" && back.testid === "graph-open" && back.subtopic === one.id && !back.open,
 			`keyboard only: Tab reaches ${nameOf(one)} in ${onOne?.tabs} presses, Enter opens it on Practice this, Tab reaches Learn this, and Escape closes it back onto the Subtopic (${landed.testid}, ${next.testid}, ${back.testid})`);
 		await page.keyboard.press("Enter");

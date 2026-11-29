@@ -213,6 +213,7 @@
   outline: none;
 }
 .ib-graph-open:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring, currentColor) 50%, transparent); }
+.ib-graph-check:focus-visible { outline: 2px solid color-mix(in oklab, var(--ring, currentColor) 50%, transparent); outline-offset: 2px; }
 .ib-graph-node[data-state="new"] .ib-graph-open { color: color-mix(in oklab, var(--muted-foreground, currentColor) 80%, var(--background)); }
 .ib-graph-node[data-state="new"] .ib-graph-check { opacity: 0.6; }
 .ib-graph-state,
