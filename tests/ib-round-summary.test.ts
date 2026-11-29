@@ -71,6 +71,21 @@ describe("the round summary", () => {
 		assert.deepEqual(view?.revisit.map(r => r.propositions), [["dt-origin", "dt-reversal"]], "Learn this attaches every Idea of the Subtopic the session left coming back");
 	});
 
+	it("in Mixed review, names each Subtopic with its own Topic, and each Learn this opens in that Topic", () => {
+		const { record } = scratchRecord();
+		record.append({ answer: row("chat_mixed", ["wc-cash"], "right") });
+		record.append({ answer: { ...row("chat_mixed", ["dcf-rate"], "missed"), topic: "dcf" as TopicId } });
+		record.append({ answer: row("chat_mixed", ["dt-origin"], "missed") });
+		writeRoundSummary({ record, curriculum, now }, "chat_mixed");
+		assert.deepEqual(roundSummaryView({ record, curriculum }, "chat_mixed"), {
+			improved: ["Accounting · Working capital"],
+			revisit: [
+				{ topic: "accounting", propositions: ["dt-origin"], label: "Accounting · Deferred taxes" },
+				{ topic: "dcf", propositions: ["dcf-rate"], label: "DCF · Discounting" },
+			],
+		});
+	});
+
 	it("shows none once the session answers again, so a moved-on or failed final write never shows an older one", () => {
 		const { record } = scratchRecord();
 		record.append({ answer: row("chat_a", ["dt-origin"], "missed") });

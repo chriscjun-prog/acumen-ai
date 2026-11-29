@@ -86,53 +86,67 @@ function cardProgressOf(summary: Pick<ChatRecord, "kind" | "endedAt">, messages:
 	return card ? { cardProgress: card.face.progress } : {};
 }
 
+const summaries = new Map<string, { readonly key: string; readonly summary: ChatSummary | null }>();
+
 function listChats(): ChatSummary[] {
 	try {
 		fs.mkdirSync(PATHS.chats, { recursive: true });
-		return fs
-			.readdirSync(/* turbopackIgnore: true */ PATHS.chats)
-			.filter((f) => f.endsWith(".json"))
-			.map((f) => getChat(f.slice(0, -5)))
-			.filter((r): r is ChatRecord => r !== null)
-			.map(({ messages, tree, turns, extractions, imageSnapshots: _imageSnapshots, sideChats: _sideChats, ...summary }) => {
-				// Per-record isolation (Wave B): a record whose messages fail the
-				// projection (e.g. pre-Wave-B UIMessage-format scratch — the
-				// zero-back-compat wipe makes these "corrupt") must not blank the
-				// whole sidebar — same isolation getChat's per-file catch gives.
-				try {
-					return {
-						// turns and extractions stay out of the list payload (list =
-						// summaries; usage aggregates ride the full record, the picker
-						// never needs them).
-						...summary,
-						// Normalized kind: absent record field reads as teach.
-						kind: summary.kind ?? "teach",
-						messageCount: messages.length,
-						// Record-derived status for the session picker: phase from the
-						// transcript's explicit events (probe_done concluded / verdict
-						// accepted — docs/archive/probe-teach-split.md §4), pending question
-						// from the native dangling-call scan. Wave D: both folds read
-						// the NATIVE record (core/phases.ts phaseAt3Lh +
-						// native-messages.ts danglingQuestionOf). Liveness (busy) is
-						// NOT record-derived — the API route merges it (ChatListItem).
-						phase: phaseAt3Lh(messages),
-						pendingQuestion: danglingQuestionOf(messages) !== null,
-						// Practice: a posed problem with no conclude (the sidebar's
-						// "Problem waiting"); false on teaching sessions, which
-						// have no problem tool, and once a session has ended (Done
-						// for now leaves its last card unconcluded).
-						pendingProblem: !summary.endedAt && activeProblemOf(messages) !== null,
-						...cardProgressOf(summary, messages),
-					};
-				} catch (err) {
-					console.error(`[chat ${summary.id}] summary projection failed:`, err);
-					return null;
-				}
-			})
-			.filter((s) => s !== null)
-			.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+		const listed: ChatSummary[] = [], seen = new Set<string>();
+		for (const name of fs.readdirSync(/* turbopackIgnore: true */ PATHS.chats)) {
+			if (!name.endsWith(".json")) continue;
+			const file = path.join(/* turbopackIgnore: true */ PATHS.chats, name);
+			let stat: fs.BigIntStats;
+			try { stat = fs.statSync(file, { bigint: true }); } catch { continue; }
+			seen.add(file);
+			const key = `${stat.ino}:${stat.size}:${stat.mtimeNs}`;
+			let cached = summaries.get(file);
+			if (cached?.key !== key) {
+				const record = getChat(name.slice(0, -5));
+				if (!record) continue;
+				summaries.set(file, cached = { key, summary: summarize(record) });
+			}
+			if (cached.summary) listed.push({ ...cached.summary });
+		}
+		for (const file of summaries.keys()) if (!seen.has(file)) summaries.delete(file);
+		return listed.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 	} catch {
 		return [];
+	}
+}
+
+function summarize({ messages, tree: _tree, turns: _turns, extractions: _extractions, imageSnapshots: _imageSnapshots, sideChats: _sideChats, ...summary }: ChatRecord): ChatSummary | null {
+	// Per-record isolation (Wave B): a record whose messages fail the
+	// projection (e.g. pre-Wave-B UIMessage-format scratch — the
+	// zero-back-compat wipe makes these "corrupt") must not blank the
+	// whole sidebar — same isolation getChat's per-file catch gives.
+	try {
+		return {
+			// turns and extractions stay out of the list payload (list =
+			// summaries; usage aggregates ride the full record, the picker
+			// never needs them).
+			...summary,
+			// Normalized kind: absent record field reads as teach.
+			kind: summary.kind ?? "teach",
+			messageCount: messages.length,
+			// Record-derived status for the session picker: phase from the
+			// transcript's explicit events (probe_done concluded / verdict
+			// accepted — docs/archive/probe-teach-split.md §4), pending question
+			// from the native dangling-call scan. Wave D: both folds read
+			// the NATIVE record (core/phases.ts phaseAt3Lh +
+			// native-messages.ts danglingQuestionOf). Liveness (busy) is
+			// NOT record-derived — the API route merges it (ChatListItem).
+			phase: phaseAt3Lh(messages),
+			pendingQuestion: danglingQuestionOf(messages) !== null,
+			// Practice: a posed problem with no conclude (the sidebar's
+			// "Problem waiting"); false on teaching sessions, which
+			// have no problem tool, and once a session has ended (Done
+			// for now leaves its last card unconcluded).
+			pendingProblem: !summary.endedAt && activeProblemOf(messages) !== null,
+			...cardProgressOf(summary, messages),
+		};
+	} catch (err) {
+		console.error(`[chat ${summary.id}] summary projection failed:`, err);
+		return null;
 	}
 }
 

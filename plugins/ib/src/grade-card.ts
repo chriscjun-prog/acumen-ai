@@ -4,7 +4,7 @@ import "./zod-messages.ts";
 import type { NumericAnswer } from "./bank.ts";
 import { CARD_TYPE, rowId, type CardPayload } from "./cards.ts";
 import { gradeQuotes, gradedInCode, normalize, type Grade as NumberGrade, type QuoteEntry, type Unclear } from "./numeric.ts";
-import { MISS_CLASSES, localIsoDate, type AnswerRow, type IdeaId, type MissClass, type RecordStore } from "./practice-record.ts";
+import { MISS_CLASSES, isOwnCard, localIsoDate, type AnswerRow, type IdeaId, type MissClass, type RecordStore } from "./practice-record.ts";
 
 export const GRADE_CARD = "grade_card";
 
@@ -30,19 +30,21 @@ In a card session these rules replace the doctrine's where they differ:
 - **The verdict.** right, partly or wrong, honestly. A hint never turns a wrong answer right, and you never soften a verdict.
 - **The line.** One line. On a right answer, why it is right: the move that made it work. Otherwise, what is missing or where it first broke, never the correction.
 - **Hints.** With a first answer that is not right, write three hints, each more specific than the last: 1. a nudge (the doctrine's R0 to R2), 2. the first step (R3 and R4), 3. a worked example of the same idea with different numbers (R5, on another problem, so the card's own answer is still the learner's to produce). The learner sees your line and the first hint, opens the others one at a time, and gets one more try on the same card. That one retry is the only time a card is asked again on its own surface.
-- **The reveal.** After a second answer that is not right, the card shows the bank's model answer, saved when the card was posed. You never write the answer out yourself.
+- **The reveal.** After a second answer that is not right, the card shows the bank's model answer, saved when the card was posed. You never write the answer out yourself, except on the learner's own question.
+- **The learner's own question.** A card whose modelSolution says it has no model answer is a question the learner pasted. It has no rubric or common wrong answers. Solve it first and grade against your solution. With a second answer that is not right, pass \`answer\`: your worked answer, in a few plain lines, which the card shows in place of a model answer.
 - **Numbers.** When the card's payload lists numeric answers, pass \`numeric\` with an entry for each value the learner gave a final answer for: its label, a quote and a sign. The quote is their final answer copied word for word from their answer: the shortest phrase with the number, its unit and scale, and any direction word, such as "falls by $7.50" or "cash (2.5)". The sign is the way their number goes against the value's label, as the bank signs it. A fall, loss, outflow, hit, dilution or accounting bracket is negative, so "falls by $7.50", "cash (2.5)" and "6.7% dilutive" are all negative, even for a value labelled Dilution. When the label names a loss, cost or other quantity that the payload lists as positive, such as Impairment loss = 250 or Annual cash burn = 5, a number they give as that quantity is positive. A number they give as the opposite of what such a label names is negative: overvalued for an undervaluation, generates for a burn, a discount for a premium, a cushion for a shortfall. A minus or plus they typed counts only for what it means against the label: "NI -7.5" is negative, "+$5M" of cash flow is negative against Annual cash burn = 5, and "Impairment loss: -250" is positive. Take the direction from their words, never from the answer you expect. Leave out a value they rejected, hedged, bounded, asked about, or gave without a direction it needs. Code checks that the quote is theirs, reads its number, unit and scale, and grades it with your sign, once per answer. The card is right only when code grades every value right: a right verdict otherwise is refused with code's grades, and you grade the answer partly or wrong instead. Never re-grade a number yourself.
 - **Misses.** With every answer that is not right, give the miss class (cue, discrimination, execution, careless or structural) and which of the card's Ideas the miss was on; leave them out when it was on all of them. A structural miss, or an answer that is one of the common wrong answers, also gets the misconception: one line naming the wrong belief. The card shows it after the second wrong answer.
 - **Progression.** A card ends when it is right or after its second answer. There are no closing retests: a missed Idea comes back on later days, and that is its retest.
 - **Chat on a flipped card.** Once a card has flipped, the learner can type to you about it. Their message arrives as an ordinary message, not an answer. Reply in a few sentences about this card, in plain text without Markdown or LaTeX, and end your turn. Stay surgical: what your line or a hint means, why a step works, what the misconception is. While the card still has its retry, the answer stays theirs: give at most the next of the hints you wrote, never the answer. Never call \`${GRADE_CARD}\` for a message, and never move on to another card: only the learner's Next or Skip does. When they need the idea taught again, point them to Learn this on the card.`;
 
-const MAX_LINE = 400, MAX_HINT = 1_200;
+const MAX_LINE = 400, MAX_HINT = 1_200, MAX_ANSWER = 4_000;
 const line = z.string().trim().min(1).max(MAX_LINE);
 const grade = z.strictObject({
 	verdict: z.enum(["right", "partly", "wrong"]),
 	line,
 	hints: z.tuple([z.string().trim().min(1).max(MAX_HINT), z.string().trim().min(1).max(MAX_HINT), z.string().trim().min(1).max(MAX_HINT)]).optional(),
 	misconception: line.optional(),
+	answer: z.string().trim().min(1).max(MAX_ANSWER).optional(),
 	missClass: z.enum(MISS_CLASSES).optional(),
 	missedIdeas: z.array(z.string().min(1)).optional(),
 	numeric: z.array(z.strictObject({ label: z.string().min(1), quote: z.string(), sign: z.enum(["positive", "negative"]) })).optional(),
@@ -61,6 +63,7 @@ export const gradeParameters = {
 			description: "Only with a first answer that is not right: 1. a nudge, 2. the first step, 3. a worked example of the same idea with different numbers.",
 		},
 		misconception: { type: "string", maxLength: MAX_LINE, description: "The wrong belief, in one line, when the miss is structural or the answer is a common wrong answer." },
+		answer: { type: "string", maxLength: MAX_ANSWER, description: "Only on the learner's own question, with a second answer that is not right: your worked answer, which the card shows in place of a model answer." },
 		missClass: { type: "string", enum: [...MISS_CLASSES], description: "Required when the answer is not right." },
 		missedIdeas: { type: "array", items: { type: "string" }, description: "The card's Idea IDs the miss was on. Leave out when it was on all of them." },
 		numeric: {
@@ -116,6 +119,9 @@ function readGrade(raw: unknown, attempt: Attempt, payload: CardPayload): Grade 
 	const parsed = grade.safeParse(raw);
 	if (!parsed.success) return { problems: parsed.error.issues.map(issue => `${issue.path.join(".") || "input"}: ${issue.message}`) };
 	const g = parsed.data, problems: string[] = [];
+	const reveal = attempt === 2 && g.verdict !== "right", own = isOwnCard(payload.card);
+	if (reveal && own && !g.answer) problems.push("answer: this is the learner's own question, with no model answer, so the card shows your worked answer");
+	if (g.answer && !(reveal && own)) problems.push("answer: only the learner's own question, after a second answer that is not right, takes your worked answer");
 	if (g.verdict === "right") {
 		if (g.missClass || g.missedIdeas?.length || g.hints || g.misconception) problems.push("a right answer takes only the verdict, the line and its numbers");
 	} else {
@@ -188,7 +194,7 @@ function answerRow(state: FlipState, g: Grade, card: ActiveCard, session: string
 const SAYS: Readonly<Record<FlipState, string>> = {
 	right: "Graded right. The card shows your line and Next.",
 	retry: "Graded: one more try. The learner sees your line and the first hint, can open the others, and answers again.",
-	"wrong-again": "Graded: wrong again. The card shows your line, the bank's model answer and the misconception.",
+	"wrong-again": "Graded: wrong again. The card shows your line, the model answer and the misconception.",
 };
 
 export interface GradeHost {
@@ -232,7 +238,7 @@ export function gradeCardTool(host: GradeHost, context: PluginToolContext) {
 			host.record.append({ answer: row });
 			const flip: PracticeCardFlip = state === "right" ? { state, line: g.line }
 				: state === "retry" ? { state, line: g.line, hints: g.hints! }
-				: { state, line: g.line, misconception: g.misconception ?? null };
+				: { state, line: g.line, misconception: g.misconception ?? null, ...(g.answer ? { answer: g.answer } : {}) };
 			thisTurn.push({ flip, row });
 			return { content: [{ type: "text", text: SAYS[state] }], details: { cardFlip: flip, row } };
 		},

@@ -86,7 +86,9 @@ Public SDK type, exported as `PracticeCardFlip`. Import with `import type`; the 
 How a graded card turns over. A practice tool that grades the active card
 returns it as `details.cardFlip`. `right` and `wrong-again` end the card;
 `retry` shows the line and the first hint, and the learner answers again.
-The hints open one at a time on the learner's request.
+The hints open one at a time on the learner's request. `wrong-again` shows
+the model answer saved with the pose, or `answer` when the tutor wrote one
+for a card that came with none.
 
 ```ts
 export type PracticeCardFlip = {
@@ -100,6 +102,7 @@ export type PracticeCardFlip = {
     readonly state: "wrong-again";
     readonly line: string;
     readonly misconception: string | null;
+    readonly answer?: string;
 };
 ```
 
@@ -109,6 +112,7 @@ export type PracticeCardFlip = {
 - [line](#practicecardflip-line) — 3 signatures/variants
 - [hints](#practicecardflip-hints)
 - [misconception](#practicecardflip-misconception)
+- [answer](#practicecardflip-answer)
 
 ### PracticeCardFlip state
 
@@ -148,6 +152,12 @@ readonly hints: readonly string[];
 
 ```ts
 readonly misconception: string | null;
+```
+
+### PracticeCardFlip answer
+
+```ts
+readonly answer?: string;
 ```
 
 ## PracticeCardLearn
@@ -241,6 +251,10 @@ export interface PracticeDeck {
         readonly problemId: string;
         readonly input: PluginProblemInput;
     }): void;
+    questionTopic(question: string): string | null;
+    addQuestion(context: PracticeDeckContext & {
+        readonly question: string;
+    }): PracticeDeckCard | null;
     end(context: PracticeDeckContext): void;
     summary(context: PracticeDeckContext): PracticeRoundSummary | null;
 }
@@ -253,6 +267,8 @@ export interface PracticeDeck {
 - [typeId](#practicedeck-typeid)
 - [next](#practicedeck-next)
 - [skip](#practicedeck-skip)
+- [questionTopic](#practicedeck-questiontopic)
+- [addQuestion](#practicedeck-addquestion)
 - [end](#practicedeck-end)
 - [summary](#practicedeck-summary)
 
@@ -294,6 +310,36 @@ skip(context: PracticeDeckContext & {
 | `context` | `PracticeDeckContext & {         readonly problemId: string;         readonly input: PluginProblemInput;     }` |
 
 **Returns:** `void`.
+
+### PracticeDeck questionTopic
+
+The Topic ID a question the learner brought belongs in, or null when the deck can't place it. Synchronous, and it records nothing.
+
+```ts
+questionTopic(question: string): string | null;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `question` | `string` |
+
+**Returns:** `string \| null`.
+
+### PracticeDeck addQuestion
+
+Keep a question the learner brought as one of their cards, and serve it as the session's card. Null when the deck can't place it. Synchronous.
+
+```ts
+addQuestion(context: PracticeDeckContext & {
+    readonly question: string;
+}): PracticeDeckCard | null;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `context` | `PracticeDeckContext & {         readonly question: string;     }` |
+
+**Returns:** `PracticeDeckCard \| null`.
 
 ### PracticeDeck end
 
