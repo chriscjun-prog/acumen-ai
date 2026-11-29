@@ -356,6 +356,7 @@ export class SessionModel {
 	/** Retain the latest request across stop(): an opening POST still owns
 	 * its refusal after view detachment, but never after a newer request. */
 	private latestRequest: AbortController | null = null;
+	private stoppedSinceConnect = false;
 	/** Synchronous ready check for the gate (send/read mount logic). */
 	readyRef = true;
 
@@ -1044,10 +1045,7 @@ export class SessionModel {
 			// replay lands on top). One live view connection per page, always —
 			// the browser's 6-per-origin pool is the scarce resource.
 			await res.text().catch(() => {}); // drain the tiny ack; release the socket
-			// A stop() or a newer send/consume won while the ack was in
-			// flight: the turn is live server-side either way — do not attach
-			// a stream from a view that is gone or superseded.
-			if (this.consumeAbort !== controller) return true;
+			if (!this.viewOwns(controller)) return true;
 			await this.resumeStream(true);
 			return true;
 		} catch (err) {
@@ -1062,7 +1060,7 @@ export class SessionModel {
 				this.mutate(() => { this.tail = this.tail.filter(m => !ids.has(m.id)); });
 			}
 			const detachedOpening = failedOpening && this.consumeAbort === null && this.latestRequest === controller;
-			if ((this.consumeAbort !== controller || controller.signal.aborted) && !detachedOpening) return accepted;
+			if (!this.viewOwns(controller) && !detachedOpening) return accepted;
 			// A detached opening refusal must still reach the replayed mount's
 			// existing setup recovery. A newer send/reattach ALWAYS owns errors
 			// and status instead, even if that request has since been stopped.
@@ -1086,6 +1084,14 @@ export class SessionModel {
 			// Opening-message callers restore a draft, never automatically retry.
 			return accepted;
 		}
+	}
+
+	/** React StrictMode's simulated remount stops and reconnects the view
+	 * while the mount effect's POST is in flight; that view still owns the
+	 * turn it started. A newer request, or a stop() with no connect() since,
+	 * owns nothing: the turn runs server-side. */
+	private viewOwns(request: AbortController): boolean {
+		return this.consumeAbort === request || (this.latestRequest === request && !this.stoppedSinceConnect);
 	}
 
 	/**
@@ -1220,6 +1226,7 @@ export class SessionModel {
 	/** Local detach: cancel the consume, keep the partial tail. The page's
 	 *  settle watch adopts the record when the server turn finishes. */
 	stop(): void {
+		this.stoppedSinceConnect = true;
 		this.connectionGeneration++;
 		this.retireImagePreview(this.imagePreview?.owner ?? null);
 		this.releaseImagePost(this.imagePostOwner);
@@ -1230,6 +1237,11 @@ export class SessionModel {
 		this.streamingMessageId = null;
 		this.executions = new Map();
 		this.setStatus("ready");
+	}
+
+	/** Re-arm a stopped view: a send still awaiting its POST ack attaches its stream when the ack lands. */
+	connect(): void {
+		this.stoppedSinceConnect = false;
 	}
 
 	questionDraft(questionKey: string): QuestionDraft | undefined {
