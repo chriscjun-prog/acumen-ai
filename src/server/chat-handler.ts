@@ -11,7 +11,7 @@ import { connectionBackgroundAllowed as subscriptionBackgroundAllowed, connectio
 import { nativeSubscriptionError } from "../agent/subscription-stream.ts";
 import { chatGPTStreamError } from "../agent/chatgpt-stream.ts";
 import { SubscriptionRequestCycle, type SubscriptionDispatchLifecycle } from "../agent/subscription-request-cycle.ts";
-import { isCardSession, reconstructRequestCause } from "../core/native-messages.ts";
+import { isCardSession, needsContinuation, reconstructRequestCause } from "../core/native-messages.ts";
 import { createJobRunner } from "../agent/subagents/runner.ts";
 import { createExtractionPipeline } from "../agent/subagents/extraction.ts";
 import type { ModelRole } from "../../config.ts";
@@ -554,6 +554,8 @@ export async function handleChatInput(
 		emit("record-changed", { chatId });
 		return settledTurnResponse(); // the cheap terminal — no beginTurn, no turn
 	}
+
+	if (input.type === "continue" && !needsContinuation(record.messages)) return settledTurnResponse();
 
 	// One turn per chat, ever. A second request while a turn runs means a
 	// stale/remounted client raced a live one — letting it through would

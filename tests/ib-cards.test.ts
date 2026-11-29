@@ -3,6 +3,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { after, describe, it } from "node:test";
+import { runToolCall, type AgentTool } from "@earendil-works/pi-agent-core";
+import { createFauxCore, fauxAssistantMessage, fauxToolCall, type AssistantMessage, type ToolCall } from "@earendil-works/pi-ai";
 import type { ChatRecord, PluginBackendContext, PluginToolContext, PracticeCardFlip } from "../src/core/plugins.ts";
 import { activate } from "../plugins/ib/src/backend.ts";
 import type { Bank, BankItem } from "../plugins/ib/src/bank.ts";
@@ -14,13 +16,14 @@ import { openRecord, type AnswerRow, type CardId, type IdeaId, type IsoDate } fr
 import type { LevelId, TopicId } from "../plugins/ib/src/topics.ts";
 import { autoRecap } from "../plugins/ib/src/auto-recap.ts";
 import { RECAP_INSTRUCTIONS } from "../plugins/ib/src/recap.ts";
-import { cardConclusionPair, cardPosePair, newCardSessionMessage, newMessageId, type LhMessage } from "../src/core/native-messages.ts";
+import { cardConclusionPair, cardPosePair, needsContinuation, newCardSessionMessage, newMessageId, practiceCardOf, type LhMessage } from "../src/core/native-messages.ts";
 import { newPluginProblemSnapshot, preparePluginProblemType, validatePluginProblemInput } from "../src/core/plugin-problems.ts";
 import { validatePluginSchema } from "../src/core/plugin-validation.ts";
 
 const scratchDirs: string[] = [];
 const scratch = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ib-cards-")); scratchDirs.push(dir); return dir; };
 after(() => { for (const dir of scratchDirs) fs.rmSync(dir, { recursive: true, force: true }); });
+process.env.LH_DATA_DIR = scratch();
 
 const TODAY = "2026-11-27" as IsoDate;
 const now = () => new Date(2026, 10, 27, 9);
@@ -37,9 +40,10 @@ const definition = preparePluginProblemType(cardProblemType);
 function session(messages: LhMessage[], topic: string | undefined = "accounting"): ChatRecord {
 	return { id: "chat_cards", title: "Accounting", createdAt: "", updatedAt: "", kind: "practice", topic, messages } as unknown as ChatRecord;
 }
-function fixture(items: readonly BankItem[] = bank.items) {
+function fixture(items: readonly BankItem[] = bank.items, { mixed = false } = {}) {
+	const at = (messages: LhMessage[]) => ({ ...session(messages), ...mixed && { topic: undefined } });
 	const record = openRecord(scratch());
-	let chat = session([]);
+	let chat = at([]);
 	const host: CardDeckHost = {
 		record, now,
 		learning: { getSession: () => chat }, taught: () => new Map(),
@@ -49,32 +53,50 @@ function fixture(items: readonly BankItem[] = bank.items) {
 		const accepted = validatePluginProblemInput(definition, { chatId: chat.id, input: card.input });
 		assert.ok(accepted.ok, JSON.stringify(accepted));
 		const snapshot = newPluginProblemSnapshot("ib", definition, accepted.value, `p${chat.messages.length}`);
-		chat = session([...chat.messages, ...(chat.messages.length ? [] : [newCardSessionMessage()]), ...cardPosePair(snapshot, "pose_card", card.face)]);
+		chat = at([...chat.messages, ...(chat.messages.length ? [] : [newCardSessionMessage()]), ...cardPosePair(snapshot, "pose_card", card.face)]);
 		return { card, snapshot };
 	};
 	const answer = (problemId: string, text: string, hints = 0) => {
-		chat = session([...chat.messages, {
+		chat = at([...chat.messages, {
 			id: newMessageId(), role: "custom", customType: "plugin-problem-submission", display: true, content: "", timestamp: 0,
 			details: { kind: "plugin-problem-submission", problemId, pluginId: "ib", typeId: CARD_TYPE, contractVersion: 1, submission: { answer: text, hints }, thinking: "", submittedAt: "" },
 		}]);
 	};
-	/** One grading turn: a fresh tool, then the turn's messages saved as the host saves them. */
+	const tool = () => gradeCardTool({ record, learning: host.learning, pluginId: "ib", now }, { chatId: chat.id, agent: "practice" } as PluginToolContext);
 	const turn = async (...grades: unknown[]) => {
-		const tool = gradeCardTool({ record, learning: host.learning, pluginId: "ib", now }, { chatId: chat.id, agent: "practice" } as PluginToolContext);
-		const results = [];
+		const grading = tool(), results = [], messages: LhMessage[] = [];
 		for (const raw of grades) {
-			const result = await tool.execute("call", raw);
-			results.push(result);
 			const id = `call_${newMessageId()}`;
-			chat = session([...chat.messages,
-				{ id: newMessageId(), role: "assistant", content: [{ type: "toolCall", id, name: GRADE_CARD, arguments: raw }], timestamp: 0 } as unknown as LhMessage,
-				{ id: newMessageId(), role: "toolResult", toolCallId: id, toolName: GRADE_CARD, content: result.content, details: result.details, isError: !!result.isError, timestamp: 0 } as LhMessage]);
+			const call = raw === UNPARSEABLE
+				? { type: "toolCall" as const, id, name: GRADE_CARD, arguments: {}, argumentsError: "Unexpected end of JSON input" }
+				: { type: "toolCall" as const, id, name: GRADE_CARD, arguments: raw as ToolCall["arguments"] };
+			const assistant = { id: newMessageId(), role: "assistant", content: [call], timestamp: 0 } as unknown as AssistantMessage;
+			const outcome = await runToolCall(call, { tools: [grading as unknown as AgentTool], assistantMessage: assistant, context: { messages: [] } });
+			const result = { ...outcome.result, isError: outcome.isError } as { content: { type: "text"; text: string }[]; details: unknown; isError: boolean; terminate?: boolean };
+			results.push(result);
+			messages.push(assistant as unknown as LhMessage,
+				{ id: newMessageId(), role: "toolResult", toolCallId: id, toolName: GRADE_CARD, content: result.content, details: result.details, isError: result.isError, timestamp: 0 } as LhMessage);
 		}
+		chat = at([...chat.messages, ...messages]);
 		return results;
 	};
-	const conclude = (problemId: string) => { chat = session([...chat.messages, ...cardConclusionPair(`call_card_${problemId}`, "movedOn", "done")]); };
-	return { record, deck, pose, answer, turn, conclude, rows: () => record.read().answers, chat: () => chat };
+	const loop = async (...replies: AssistantMessage[]) => {
+		const { createPracticeAgent } = await import("../src/agent/teacher-agent.ts");
+		const faux = createFauxCore({});
+		faux.setResponses(replies);
+		const agent = createPracticeAgent({ chatId: chat.id } as never, { engine: { model: faux.getModel(), streamFn: faux.streamSimple }, messages: chat.messages, tools: { [GRADE_CARD]: tool() as unknown as AgentTool } });
+		await agent.continue();
+		chat = at([...chat.messages, ...agent.state.messages.slice(chat.messages.length).map(m => ({ id: newMessageId(), ...m }) as LhMessage)]);
+		return faux.state.callCount;
+	};
+	const conclude = (problemId: string) => { chat = at([...chat.messages, ...cardConclusionPair(`call_card_${problemId}`, "movedOn", "done")]); };
+	return { record, deck, pose, answer, turn, loop, conclude, rows: () => record.read().answers, chat: () => chat };
 }
+
+const UNPARSEABLE = Symbol("arguments that are not JSON");
+const unparseableReply = () => fauxAssistantMessage([{ type: "toolCall", id: `call_${newMessageId()}`, name: GRADE_CARD, arguments: {}, argumentsError: "Unexpected end of JSON input" }], { stopReason: "toolUse" });
+const truncatedReply = () => fauxAssistantMessage([fauxToolCall(GRADE_CARD, { verdict: "right", line: "Right." })], { stopReason: "length" });
+const gradeReply = (...raws: ToolCall["arguments"][]) => fauxAssistantMessage(raws.map(raw => fauxToolCall(GRADE_CARD, raw)), { stopReason: "toolUse" });
 
 const flipOf = (result: { details: unknown }) => (result.details as { cardFlip?: PracticeCardFlip }).cardFlip;
 const problemsOf = (result: { details: unknown }) => (result.details as { problems?: string[] }).problems ?? [];
@@ -174,6 +196,126 @@ describe("grading a card", () => {
 		assert.match(problemsOf(requoted!).join(), /Change: wrong\. "falls by \$10" reads as -10/, "the first grade of this answer stands");
 		assert.equal(flipOf(graded!)?.state, "retry");
 		assert.deepEqual(f.rows().map(r => r.result), ["missed"]);
+	});
+
+	it("a later turn on the same answer keeps code's first grade of each value, and a new answer is graded afresh", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "net income rises by $7.50");
+		const [claimed] = await f.turn({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "positive" }] });
+		assert.match(problemsOf(claimed!).join(), /Change: wrong\. "rises by \$7\.50" reads as 7\.5/);
+		const [flipped] = await f.turn({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "negative" }] });
+		assert.match(problemsOf(flipped!).join(), /Change: wrong\. "rises by \$7\.50" reads as 7\.5/, "the first turn's grade of this answer stands");
+		assert.equal(f.rows().length, 0);
+		f.answer(snapshot.problemId, "net income falls by $7.50");
+		const [fresh] = await f.turn({ verdict: "right", line: "Right.", ...quote("falls by $7.50") });
+		assert.equal(flipOf(fresh!)?.state, "right");
+	});
+
+	it("ends the turn with the card ungraded after three refused calls", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "it falls by $7.50");
+		const results = await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "right", line: "Right." })));
+		assert.deepEqual(results.map(r => !!r.isError), [true, true, true]);
+		assert.deepEqual(results.map(r => r.terminate === true), [false, false, true]);
+		assert.equal(f.rows().length, 0);
+		assert.equal(needsContinuation(f.chat().messages), false, "a reopen does not grade it again on its own");
+		assert.equal(practiceCardOf(f.chat().messages)?.phase.kind, "grading");
+		f.answer(snapshot.problemId, "it falls by $7.50 net");
+		const [next] = await f.turn({ verdict: "right", line: "Right.", ...quote("falls by $7.50") });
+		assert.equal(flipOf(next!)?.state, "right", "a new answer is graded");
+	});
+
+	it("a later turn on a stopped answer, as a second tab starts, stops at once and writes nothing", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "net income rises by $7.50");
+		await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "positive" }] })));
+		const [flipped, graded] = await f.turn(
+			{ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "negative" }] },
+			{ verdict: "wrong", ...miss },
+		);
+		assert.deepEqual([flipped, graded].map(r => [r!.terminate === true, (r!.details as { cardUngraded?: boolean }).cardUngraded]), [[true, true], [true, true]]);
+		assert.equal(f.rows().length, 0, "no row the learner did not answer for");
+		assert.equal(needsContinuation(f.chat().messages), false);
+	});
+
+	it("counts refusals per answer, so a turn after an abort gets only what the answer has left", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "net income rises by $7.50");
+		await f.turn({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "positive" }] });
+		assert.equal(needsContinuation(f.chat().messages), true, "an aborted turn is continued on reopen");
+		const results = await f.turn({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "$7.50", sign: "positive" }] }, { verdict: "right", line: "Right." }, { verdict: "wrong", ...miss });
+		assert.deepEqual(results.map(r => r.terminate === true), [false, true, true], "the answer's third refusal is the stop");
+		assert.equal(f.rows().length, 0);
+	});
+
+	it("keeps code's grades for an answer sent again word for word, so a flipped sign gets nothing new", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "net income rises by $7.50");
+		await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "positive" }] })));
+		f.answer(snapshot.problemId, "net income  rises by $7.50 ");
+		const [flipped, graded] = await f.turn({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign: "negative" }] }, { verdict: "wrong", ...miss });
+		assert.match(problemsOf(flipped!).join(), /Change: wrong\. "rises by \$7\.50" reads as 7\.5/, "the same answer keeps its first grade");
+		assert.equal(flipOf(graded!)?.state, "retry", "the same answer is graded again, on its first grades");
+		assert.deepEqual(f.rows().map(r => r.result), ["missed"]);
+	});
+
+	it("counts calls that are not JSON and calls cut off at the length limit, and stops every call after the cap", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "it falls by $7.50");
+		await f.turn(UNPARSEABLE, UNPARSEABLE);
+		assert.equal(await f.loop(truncatedReply(), gradeReply({ verdict: "right", line: "Right.", ...quote("falls by $7.50") })), 1, "the truncated batch is the answer's third refusal");
+		assert.equal(needsContinuation(f.chat().messages), false);
+		const [after] = await f.turn({ verdict: "right", line: "Right.", ...quote("falls by $7.50") });
+		assert.equal((after!.details as { cardUngraded?: boolean }).cardUngraded, true);
+		assert.equal(f.rows().length, 0);
+	});
+
+	it("ends a run of calls that are not JSON, or are cut off, at the cap", async () => {
+		for (const reply of [unparseableReply, truncatedReply]) {
+			const f = fixture();
+			const { snapshot } = f.pose();
+			f.answer(snapshot.problemId, "it falls by $7.50");
+			assert.equal(await f.loop(...Array.from({ length: 10 }, reply)), 3);
+			assert.equal(needsContinuation(f.chat().messages), false);
+			assert.equal(await f.loop(...Array.from({ length: 10 }, reply)), 1, "a turn on the stopped answer ends after one reply");
+			assert.equal(f.rows().length, 0);
+		}
+	});
+
+	it("stops a valid call that follows the answer's third failure in its own batch, after cut-off replies", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "it falls by $10");
+		assert.equal(await f.loop(truncatedReply(), truncatedReply(), gradeReply({ verdict: "right", line: "Right." }, { verdict: "wrong", ...miss }), gradeReply({ verdict: "wrong", ...miss })), 3);
+		assert.equal(f.rows().length, 0, "no fourth call grades the answer");
+		assert.equal(practiceCardOf(f.chat().messages)?.phase.kind, "grading");
+	});
+
+	it("counts calls the schema refuses, so a run of malformed calls ends too", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "it falls by $7.50");
+		const results = await f.turn(...Array.from({ length: 4 }, () => ({ verdict: "right", ...quote("falls by $7.50") })));
+		assert.deepEqual(results.map(r => r.isError), [true, true, true, true]);
+		assert.deepEqual(results.map(r => r.terminate === true), [false, false, false, true]);
+		assert.equal((results[3]!.details as { cardUngraded?: boolean }).cardUngraded, true);
+		assert.equal(f.rows().length, 0);
+	});
+
+	it("a call after the turn's stop writes no grade", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose();
+		f.answer(snapshot.problemId, "it falls by $7.50");
+		const results = await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "right", line: "Right." })), { verdict: "right", line: "Right.", ...quote("falls by $7.50") });
+		assert.deepEqual(results.map(r => r.terminate === true), [false, false, true, true]);
+		assert.equal(flipOf(results[3]!), undefined);
+		assert.equal(f.rows().length, 0);
 	});
 
 	it("on a numeric card, right with no quote is refused, and a verified quote of the right number is right", async () => {
@@ -398,6 +540,43 @@ describe("grading the learner's own question", () => {
 		const worked = "Depreciation is deductible, so taxable income and taxes fall by depreciation times the tax rate.";
 		const [revealed] = await f.turn({ verdict: "wrong", line: "Taxes fall.", missClass: "execution", answer: worked });
 		assert.deepEqual(flipOf(revealed!), { state: "wrong-again", line: "Taxes fall.", misconception: null, answer: worked });
+	});
+
+	it("gets the same cap of three refused calls per answer, and one grade per answer", async () => {
+		const f = fixture();
+		const { snapshot } = f.pose(f.deck.addQuestion({ chatId: "chat_cards", question: "Question acc-0001 about the tax line?" })!);
+		f.answer(snapshot.problemId, "It raises taxes.");
+		const capped = await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "wrong", ...miss, answer: "Too early." })));
+		assert.deepEqual(capped.map(r => r.terminate === true), [false, false, true]);
+		assert.equal(needsContinuation(f.chat().messages), false);
+		assert.equal(f.rows().length, 0);
+		f.answer(snapshot.problemId, "It raises taxes, I think.");
+		const [retry, again] = await f.turn({ verdict: "wrong", ...miss }, { verdict: "wrong", ...miss });
+		assert.equal(flipOf(retry!)?.state, "retry");
+		assert.match(problemsOf(again!).join(), /no answer is waiting/);
+		f.answer(snapshot.problemId, "It still raises taxes.", 1);
+		const noWorked = await f.turn(...Array.from({ length: 3 }, () => ({ verdict: "wrong", line: "Taxes fall.", missClass: "execution" })));
+		assert.deepEqual(noWorked.map(r => r.terminate === true), [false, false, true], "the second answer has its own three");
+		assert.deepEqual(f.rows().map(r => r.result), ["missed"]);
+	});
+});
+
+describe("a Mixed review card", () => {
+	it("keeps code's first grade of each number for the answer, and stops at the same cap", async () => {
+		const f = fixture(bank.items, { mixed: true });
+		const { card, snapshot } = f.pose();
+		assert.equal(card.face.tags[1], "Mixed review");
+		f.answer(snapshot.problemId, "net income rises by $7.50");
+		const claim = (sign: string) => ({ verdict: "right", line: "Right.", numeric: [{ label: "Change", quote: "rises by $7.50", sign }] });
+		const [first] = await f.turn(claim("positive"));
+		const [flipped, last] = await f.turn(claim("negative"), claim("negative"));
+		for (const r of [first, flipped, last]) assert.match(problemsOf(r!).join(), /Change: wrong\. "rises by \$7\.50" reads as 7\.5/);
+		assert.deepEqual([flipped, last].map(r => r!.terminate === true), [false, true]);
+		assert.equal(needsContinuation(f.chat().messages), false);
+		assert.equal(f.rows().length, 0);
+		f.answer(snapshot.problemId, "net income falls by $7.50");
+		const [fresh] = await f.turn({ verdict: "right", line: "Right.", ...quote("falls by $7.50") });
+		assert.equal(flipOf(fresh!)?.state, "right");
 	});
 });
 

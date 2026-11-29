@@ -290,6 +290,8 @@ export const CARD_POSED_TEXT = "Card posed by code — the learner's answer arri
 
 export const CARD_DONE_TEXT = "Card done — the learner moved on. Code poses the next card; never pose or conclude one yourself.";
 
+export const CARD_GRADING_STOPPED_TEXT = "Not run: this answer has had three failed calls, so it is left ungraded until the learner answers again. End your turn.";
+
 /** The compaction marker's model-facing header (owner round 14,
  *  2026-10-05). The marker's content is this header + the summary — the
  *  single text the provider sees in place of the dropped span. Wording

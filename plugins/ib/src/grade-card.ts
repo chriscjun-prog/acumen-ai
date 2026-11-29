@@ -89,8 +89,16 @@ interface ActiveCard {
 	readonly payload: CardPayload;
 	readonly grades: Graded[];
 	answer: PracticeCardSubmission | null;
+	refusals: number;
+	refusedGrades: Map<string, Checked>;
+	readonly refusedByAnswer: Map<string, Map<string, Checked>>;
 }
-type Details = { pluginProblem?: { pluginId?: unknown; typeId?: unknown; problemId?: unknown; input?: { payload?: unknown } }; card?: unknown; cardFlip?: PracticeCardFlip; row?: AnswerRow };
+type Details = { pluginProblem?: { pluginId?: unknown; typeId?: unknown; problemId?: unknown; input?: { payload?: unknown } }; card?: unknown; cardFlip?: PracticeCardFlip; row?: AnswerRow; numbers?: unknown; cardUngraded?: unknown };
+
+type RefusedGrade = { readonly label: string; readonly quote: string; readonly grade: NumberGrade };
+const readRefusedGrades = (value: unknown): RefusedGrade[] => Array.isArray(value)
+	? value.filter((n): n is RefusedGrade => typeof n?.label === "string" && typeof n.quote === "string" && typeof n.grade?.status === "string")
+	: [];
 
 function activeCard(messages: ChatRecord["messages"], pluginId: string): ActiveCard | null {
 	let card: ActiveCard | null = null;
@@ -99,16 +107,30 @@ function activeCard(messages: ChatRecord["messages"], pluginId: string): ActiveC
 			const details = m.details as Details | undefined;
 			const pose = details?.pluginProblem;
 			if (!m.isError && pose?.pluginId === pluginId && pose.typeId === CARD_TYPE && details?.card && typeof pose.problemId === "string") {
-				card = { problemId: pose.problemId, payload: pose.input?.payload as CardPayload, grades: [], answer: null };
+				card = { problemId: pose.problemId, payload: pose.input?.payload as CardPayload, grades: [], answer: null, refusals: 0, refusedGrades: new Map(), refusedByAnswer: new Map() };
 			} else if (card && !m.isError && m.toolName === GRADE_CARD && details?.cardFlip && details.row) {
 				card.grades.push({ flip: details.cardFlip, row: details.row });
 				card.answer = null;
+				card.refusedGrades = new Map();
+				card.refusedByAnswer.clear();
+			} else if (card?.answer && m.isError && m.toolName === GRADE_CARD) {
+				card.refusals = Math.max(card.refusals + 1, details?.cardUngraded === true ? MAX_REFUSALS : 0);
+				for (const { label, quote, grade } of readRefusedGrades(details?.numbers)) {
+					const answer = card.payload.numeric?.find(a => a.label === label);
+					if (answer && !card.refusedGrades.has(label)) card.refusedGrades.set(label, { answer, quote, grade });
+				}
 			}
 		} else if (m.role === "assistant" && m.content.some(block => block.type === "toolCall" && block.name === "conclude")) {
 			card = null;
 		} else if (card && m.role === "custom" && m.customType === "plugin-problem-submission") {
 			const details = m.details as { problemId?: unknown; submission?: PracticeCardSubmission };
-			if (details.problemId === card.problemId && details.submission) card.answer = details.submission;
+			if (details.problemId === card.problemId && details.submission) {
+				const text = normalize(details.submission.answer);
+				card.answer = details.submission;
+				card.refusals = 0;
+				card.refusedGrades = card.refusedByAnswer.get(text) ?? new Map();
+				card.refusedByAnswer.set(text, card.refusedGrades);
+			}
 		}
 	}
 	return card;
@@ -153,6 +175,8 @@ function checkedLine({ answer, quote, grade }: Checked): string {
 	return `${answer.label}: ${grade.status}. ${quoted} reads as ${grade.given}`;
 }
 
+const unquoted = (grade: NumberGrade) => grade.status === "unclear" && grade.why === "no quote";
+
 /** Code's grade of each numeric value in this answer, keeping the first grade a value got; null when code does not grade the card's numbers. */
 function checkNumbers(card: ActiveCard, answer: string, quotes: Grade["numeric"], graded: Map<string, Checked>): Checked[] | Problems | null {
 	const answers = card.payload.numeric;
@@ -170,7 +194,7 @@ function checkNumbers(card: ActiveCard, answer: string, quotes: Grade["numeric"]
 		const kept = graded.get(a.label);
 		if (kept) return kept;
 		const checked: Checked = { answer: a, quote: entries[i]?.quote ?? null, grade: fresh[i]! };
-		if (entries[i]) graded.set(a.label, checked);
+		if (!unquoted(checked.grade)) graded.set(a.label, checked);
 		return checked;
 	});
 }
@@ -204,43 +228,72 @@ export interface GradeHost {
 	now?: () => Date;
 }
 
-type Result = { content: [{ type: "text"; text: string }]; details: { cardFlip: PracticeCardFlip; row: AnswerRow } | Problems; isError?: true };
-const refuse = (problems: string[]): Result => ({ content: [{ type: "text", text: `Not graded:\n${problems.map(p => `- ${p}`).join("\n")}` }], details: { problems }, isError: true });
+type Refused = Problems & { numbers?: RefusedGrade[]; cardUngraded?: true };
+type Result = { content: [{ type: "text"; text: string }]; details: { cardFlip: PracticeCardFlip; row: AnswerRow } | Refused; isError?: true; terminate?: true };
+const refuse = (problems: string[], numbers?: Map<string, Checked>): Result => ({
+	content: [{ type: "text", text: `Not graded:\n${problems.map(p => `- ${p}`).join("\n")}` }],
+	details: { problems, ...numbers && { numbers: [...numbers].map(([label, { quote, grade }]) => ({ label, quote: quote!, grade })) } },
+	isError: true,
+});
+
+const MAX_REFUSALS = 3;
+const STOPPED = `Grading stopped after ${MAX_REFUSALS} refused calls. The card is left ungraded and the learner can answer again.`;
 
 export function gradeCardTool(host: GradeHost, context: PluginToolContext) {
 	const thisTurn: Graded[] = [];
 	const numbersByTry = new Map<string, Map<string, Checked>>();
+	let refusals: number | undefined, stopping = false;
+	const refused = () => refusals ??= answerRefusals();
+	const stop = (result: Result): Result => ({ ...result, content: [{ type: "text", text: `${result.content[0].text}\n${STOPPED}` }], details: { ...result.details as Refused, cardUngraded: true }, terminate: true });
 	return {
 		name: GRADE_CARD,
 		label: "Grade",
 		description: "Grade the learner's answer to the active card. Call it once per answer; it writes the answer to the Practice Record, flips the card and ends your turn.",
 		parameters: gradeParameters,
 		executionMode: "sequential" as const,
+		// Pi refuses a call that fails the schema before execute runs, so the count lives here, where every call passes first.
+		prepareArguments(args: unknown) {
+			stopping = refused() >= MAX_REFUSALS;
+			refusals = refused() + 1;
+			return stopping ? { verdict: "wrong", line: STOPPED } : args;
+		},
 		async execute(_toolCallId: string, raw: unknown): Promise<Result> {
-			const session = host.learning.getSession(context.chatId);
-			const card = session && activeCard(session.messages, host.pluginId);
-			if (!card) return refuse(["no card is active in this session"]);
-			for (const graded of thisTurn) { card.grades.push(graded); card.answer = null; }
-			if (card.grades.at(-1) && card.grades.at(-1)!.flip.state !== "retry") return refuse(["this card is already done; the learner moves on with Next"]);
-			if (!card.answer) return refuse(["no answer is waiting for a grade; end your turn"]);
-			const attempt: Attempt = card.grades.length ? 2 : 1;
-			const g = readGrade(raw, attempt, card.payload);
-			if ("problems" in g) return refuse(g.problems);
-			const tryKey = `${card.problemId}:${attempt}`;
-			if (!numbersByTry.has(tryKey)) numbersByTry.set(tryKey, new Map());
-			const numbers = checkNumbers(card, card.answer.answer, g.numeric, numbersByTry.get(tryKey)!);
-			if (numbers && "problems" in numbers) return refuse(numbers.problems);
-			if (numbers && g.verdict === "right" && numbers.some(n => n.grade.status !== "right")) {
-				return refuse([...numbers.map(checkedLine), "a numeric card is right only when code grades every value right: grade this answer partly or wrong, with its hints and miss class"]);
-			}
-			const state = FLIPS[attempt][g.verdict];
-			const row = answerRow(state, g, card, context.chatId, localIsoDate(host.now?.() ?? new Date()));
-			host.record.append({ answer: row });
-			const flip: PracticeCardFlip = state === "right" ? { state, line: g.line }
-				: state === "retry" ? { state, line: g.line, hints: g.hints! }
-				: { state, line: g.line, misconception: g.misconception ?? null, ...(g.answer ? { answer: g.answer } : {}) };
-			thisTurn.push({ flip, row });
-			return { content: [{ type: "text", text: SAYS[state] }], details: { cardFlip: flip, row } };
+			const result = stopping ? refuse(["this answer has no refused calls left"]) : grade(raw);
+			if (!result.isError) refusals = 0;
+			return result.isError && refused() >= MAX_REFUSALS ? stop(result) : result;
 		},
 	};
+
+	function answerRefusals(): number {
+		const session = host.learning.getSession(context.chatId);
+		return (session && activeCard(session.messages, host.pluginId)?.refusals) ?? 0;
+	}
+
+	function grade(raw: unknown): Result {
+		const session = host.learning.getSession(context.chatId);
+		const card = session && activeCard(session.messages, host.pluginId);
+		if (!card) return refuse(["no card is active in this session"]);
+		for (const graded of thisTurn) { card.grades.push(graded); card.answer = null; }
+		if (card.grades.at(-1) && card.grades.at(-1)!.flip.state !== "retry") return refuse(["this card is already done; the learner moves on with Next"]);
+		if (!card.answer) return refuse(["no answer is waiting for a grade; end your turn"]);
+		const attempt: Attempt = card.grades.length ? 2 : 1;
+		const g = readGrade(raw, attempt, card.payload);
+		if ("problems" in g) return refuse(g.problems);
+		const tryKey = `${card.problemId}:${attempt}`;
+		if (!numbersByTry.has(tryKey)) numbersByTry.set(tryKey, card.refusedGrades);
+		const graded = numbersByTry.get(tryKey)!;
+		const numbers = checkNumbers(card, card.answer.answer, g.numeric, graded);
+		if (numbers && "problems" in numbers) return refuse(numbers.problems);
+		if (numbers && g.verdict === "right" && numbers.some(n => n.grade.status !== "right")) {
+			return refuse([...numbers.map(checkedLine), "a numeric card is right only when code grades every value right: grade this answer partly or wrong, with its hints and miss class"], graded);
+		}
+		const state = FLIPS[attempt][g.verdict];
+		const row = answerRow(state, g, card, context.chatId, localIsoDate(host.now?.() ?? new Date()));
+		host.record.append({ answer: row });
+		const flip: PracticeCardFlip = state === "right" ? { state, line: g.line }
+			: state === "retry" ? { state, line: g.line, hints: g.hints! }
+			: { state, line: g.line, misconception: g.misconception ?? null, ...(g.answer ? { answer: g.answer } : {}) };
+		thisTurn.push({ flip, row });
+		return { content: [{ type: "text", text: SAYS[state] }], details: { cardFlip: flip, row } };
+	}
 }
