@@ -80,7 +80,7 @@ Principle: keep LearnHarness's learning flow and agents. Topics only organize an
   - A Topic never practiced shows "0 / 380 cards". With nothing to revisit, the line stops after "cards".
   - "To revisit" counts a returning Idea on every Topic whose cards carry it, so a Topic never practiced can read "0 / 208 cards · 3 to revisit" from misses in other Topics (root's call 2026-11-27/28, owner to confirm).
   - Once every card has been answered, the count stays full and the deck keeps serving the weakest Ideas.
-  - The home page is core and the Practice Record lives in the IB plugin, so the line comes through a small host API that lets a plugin supply a line for each Topic card (ADR 0001). D6 (#27) landed it, carried over from H1's unmerged #13.
+  - The home page is core and the Practice Record lives in the IB plugin, so the line comes through a small host API that lets a plugin supply a line for each Topic card (ADR 0001). D6 (#27) landed it, carried over from H1's #13, which the owner closed unmerged on 2026-11-29.
   - With the IB plugin off, or with no Question Bank loaded, a Topic card shows no line and no Levels.
 - **Sidebar:** past sessions grouped under Topic headings. The Learn/Practice filter stays.
 - **Each session stores its Topic** in an optional field, like the existing practice `kind`. No migration. A session's Topic cannot change after it starts.
@@ -154,7 +154,7 @@ All of these open the same card screen:
 
 - **Practice** on a Topic card opens the Topic's deck. **Easy**, **Medium** or **Hard** on the card narrows the deck to one Level.
 - **Mixed review** on Home covers all Topics together, starting with the student's weakest Ideas (owner's spec). It has no Level button. It serves the weakest due Idea first, at any Level, where the weakest has the lowest count of clean answers minus misses, and the weakest-Ideas group (group 4) works the same way. Otherwise it follows the Level step like any other deck. The Topic the session has served least is only the last tiebreak (root's call 2026-11-27/28, owner to confirm). It replaces Free for all (2026-11-24), which mixed every Topic without that order.
-- **Practice this** on the knowledge graph page practices one Subtopic, or several selected together. It replaces the **Pick ideas** step (2026-11-24), whose chain picker showed Ideas. D4 (#29) removed Pick ideas.
+- **Practice this** on the knowledge graph page practices one Subtopic, or several selected together. It replaces the **Pick ideas** step (2026-11-24), whose chain picker showed Ideas. D4 (#29) removed Pick ideas. R1 (#35) took **Pick nodes** off the sidebar's Practice draft while a deck is loaded.
 - Practice this skips Home's model-setup check. Code poses the first card, and grading refuses until models are set (root's call 2026-11-27/28, owner to confirm).
 - **Paste your own question** on Home turns the pasted text into a card tagged "Your question". The card joins the student's deck and comes back like any other card. A question typed into a Practice draft also becomes a Your question card (root's call 2026-11-27/28, owner to confirm).
 
@@ -225,7 +225,7 @@ The deck puts these first, in this order:
 - Students mostly learn the same material, so every Knowledge Graph starts from one pre-built **Curriculum Graph**. We build it once, offline, from the Question Bank.
 - **Ideas come from the bank** (owner follow-up 1). An Idea is an idea that several bank questions share. The graph stays small, nowhere near one Idea per question. Each Idea is specific enough that a question's Ideas list the exact steps a student must master to answer it.
 - **Topics hold Subtopics, and Subtopics hold Ideas.** Each Topic has a handful of **Subtopics**, such as "Accounting · Working capital". Each Idea belongs to one Subtopic, and each Subtopic to one Topic. A question can carry Ideas from another Topic's Subtopics, for example a DCF question that needs the depreciation tax shield.
-- **Students never see an Idea** (owner follow-up 1). Ideas tag questions, drive the deck and the returns, and attach to Learn. Students see the coarser Subtopics on the graph page and in the round summary, and they choose Subtopics for Practice this and Learn this. The term Subtopic is new (root's call 2026-11-27/28, owner to confirm).
+- **Students never see an Idea** (owner follow-up 1). Ideas tag questions, drive the deck and the returns, and attach to Learn. Students see the coarser Subtopics on the graph page and in the round summary, and they choose Subtopics for Practice this and Learn this. The term Subtopic is new (root's call 2026-11-27/28, owner to confirm). A few places still show Ideas, each listed under Open (shipped behavior, owner to confirm).
 - **Prerequisite edges** link Ideas, where one Idea needs another. The graph page draws Subtopic edges from them.
 - CG1 (content PR #1) built 54 Subtopics, 340 Ideas and 482 prerequisite edges.
 - Each Idea is one proposition in the Knowledge Graph, with a permanent ID. The Subtopics and the edges live in the curriculum file, and the IB plugin reads them there.
@@ -258,7 +258,7 @@ The deck puts these first, in this order:
 - An idle session gets the same summary on its own. A session left open gets its round summary the next time the student opens Home or starts a session (owner follow-up 3). There is no idle timer (owner answer 4).
 - A Home open or a new session writes the summary but never ends the session. The student can go back and keep answering. The summary shows above the card until the card moves on, and it is rewritten the next time the student leaves after answering again (root's call 2026-11-27/28, owner to confirm).
 - Done for now with no answers ends the session and shows no summary (root's call 2026-11-27/28, owner to confirm).
-- Code writes the summary from the session's answers, which are already in the Practice Record. It costs no model call. In card sessions it replaces the `write_recap` tool, the Recap's Solid, Learn next and Careless sections, and the model call that the automatic Recap made. Model-posed Practice keeps them until the legacy Practice paths retire (BUILD-PLAN R1).
+- Code writes the summary from the session's answers, which are already in the Practice Record. It costs no model call. It replaces the `write_recap` tool, the Recap's Solid, Learn next and Careless sections, and the model call that the automatic Recap made. R1 (#35) removed all three, so a Practice session without cards gets no summary.
 - The summary lists only what this session's answers showed, so it never inflates progress.
 - **Learn this** opens a Learn session in the card's Topic, or the Subtopic's Topic, with the Ideas attached, so the probe starts at the gaps. L1's core change, which lets a Learn session start with attached propositions, carries it. The new-session box names the Subtopic, not the Ideas.
 - In the round summary, Learn this attaches the Subtopic's Ideas that this session answered and that are coming back. In Mixed review, each Subtopic opens Learn in its own Topic (root's call 2026-11-27/28, owner to confirm).
@@ -271,7 +271,7 @@ The deck puts these first, in this order:
 - In card sessions, the grading tool and the Skip control are the only writers of answer rows. Each writes one row to `practice-record.jsonl` when the card flips, so leaving a session never loses an answer. A pasted question writes its own card line, and the round summary writes its summary line, to the same file.
 - Code derives everything else from the rows: each Idea's state, the next card, the Subtopic labels, the progress line and the round summary.
 - **An Idea** is a Curriculum Graph Idea when one matches. Bank questions always carry theirs, and pasted questions are matched to them. Only when nothing matches is the Idea a short written label.
-- The record from before 2026-11-27, one Recap per session, stays in `practice-record.json` and is never rewritten. Every read turns its Recaps into rows and merges them with the log's rows (BUILD-PLAN D1). Model-posed Practice still adds Recaps to that file until BUILD-PLAN R1.
+- The record from before 2026-11-27, one Recap per session, stays in `practice-record.json` and is never converted. Nothing has written that file since R1 (#35) removed `write_recap`. Every read still turns its Recaps into rows and merges them with the log's rows (BUILD-PLAN D1), so Practice from before the cards still feeds the deck.
 - **Cost:** the Practice Record and the deck make no model calls.
 - **Web:** the record lives in each student's data folder, so per-student servers need no change.
 
@@ -317,9 +317,9 @@ Checked against `docs/teaching-methodology.md`, the probe doctrine, and the prac
 - Every Learn session keeps its **End session** button, which ends the session cleanly.
 - In a card session, **Done for now** is the end button (owner answer 4 keeps it). It ends the session in code and shows the round summary.
 - Done for now waits for no model call, because every answer is already in the Practice Record. A repeated click, or the IB plugin being off, can't leave a session half ended. This is owner answer 3 ("Changing the recap"), and it resolves R1's End session flag from the trail audit.
-- Model-posed Practice keeps **End session**. With the IB plugin on, the Practitioner ends the session through `write_recap`, until BUILD-PLAN R1. With the IB plugin off there is no deck and no Recap tool, so End session asks the Practitioner to run its closing retests and wrap up, the LearnHarness way, with no summary. The session is never marked ended: the end route refuses model-posed Practice, and only `write_recap` ends it. This departs from the 2026-11-27 rule that End session ends it at once (shipped behavior, owner to confirm).
+- A Practice session without cards keeps **End session**. That covers model-posed Practice with the IB plugin off or with no Question Bank, and a session from before the cards. Since R1 (#35) the IB plugin adds no tool or instructions to these sessions, so they are core LearnHarness Practice. End session asks the Practitioner to run its closing retests and wrap up, with no summary. The session is never marked ended, because the end route refuses Practice without cards and no tool ends it. This departs from the 2026-11-27 rule that End session ends it at once (shipped behavior, owner to confirm).
 - A session left open gets its round summary on the next Home open or session start (owner follow-up 3), and stays open. There is no idle timer and no server stop hook. A2 (#18) removed A1's.
-- Model-posed sessions left open still get a model-written Recap, one at a time, least recently updated first, until BUILD-PLAN R1.
+- A Practice session without cards gets nothing when it is left open. R1 (#35) removed the model-written Recap it used to get. An older session's `write_recap` call now shows as a collapsed plain tool row.
 - Removing the stop hook also removes the shutdown gap, the risk that Electron's SIGKILL 3 s after SIGTERM cuts off a Recap, and the hosted-mode concern about the hook.
 
 ### Second wave
@@ -393,8 +393,10 @@ The build went ahead on the rules marked *(root's call 2026-11-27/28, owner to c
 
 **Departures from an owner rule or answer:**
 
-- Whether End session in model-posed Practice with the IB plugin off should end the session at once, as the 2026-11-27 rule said. Today it runs a closing turn and the session stays open.
-- Whether H1 should still be merged, as owner answer 6 said, or stay superseded by D6 (#27), which the root chose (BUILD-PLAN H1). PR #13 is still open.
+- Whether End session in a Practice session without cards should end the session at once, as the 2026-11-27 rule said. That covers the IB plugin off, the IB plugin on with no Question Bank, and sessions from before the cards. Today End session runs a closing turn and never marks the session ended.
+- Whether Home's **Chains** table may show Ideas. `GET /api/graph`, which Home fetches, lists every Curriculum Idea with its name and statement, and the Chains button shows them in the chain table.
+- Whether **Pick nodes** may show Ideas with the IB plugin off. With content loaded, the sidebar's Practice draft lists every Curriculum Idea, and the Graph context card of the session it opens names the picked Ideas.
+- Whether Learn this may put Idea IDs in the address bar. Its Learn draft lists the Subtopic's Idea IDs in `attach=`. They are IDs, not names.
 
 **Questions with no rule yet:**
 
@@ -407,7 +409,6 @@ The build went ahead on the rules marked *(root's call 2026-11-27/28, owner to c
 - Whether old sessions titled "Free for all" get renamed.
 - The card-mode Practitioner instructions quoted in PR #23, the flipped-card chat rule in #26, the pasted-question rule in #29, and P1b's quote rule and tool result text in #20.
 - The card's model answer is in `GET /api/chats/:id` before the flip, where browser devtools can show it. Every posed problem was the same before cards. It needs its own PR.
-- Learn this puts the Subtopic's Idea IDs in the address bar (`attach=`). They are IDs, not names.
 - The disabled Submit's contrast on the dark theme is modest.
 - Whether to run the security upgrade that `next dev` offers (`next upgrade --agent=security`). Not acted on.
 - How the Practitioner grades stale-risk items in Market knowledge and Technology banking (see Topics).

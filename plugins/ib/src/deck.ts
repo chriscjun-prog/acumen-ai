@@ -210,9 +210,10 @@ function bestIdea<P extends Picked>(card: DeckCard, picks: ReadonlyMap<IdeaId, P
  * unseen cards, then any card. Within a group, cards nearest the session's
  * Level come first, easier before harder. A card never shares an Idea with
  * the one before it, and an answered card never comes twice in a session,
- * unless nothing else is left. Mixed review serves the weakest due Idea
- * first, at any Level, and within each group the Topic the session has
- * served least.
+ * unless nothing else is left. In Mixed review, the due and weakest groups
+ * serve the weakest Idea first, at any Level. Otherwise Mixed review follows
+ * the Level step like any deck, and the Topic the session has served least
+ * is only the last tiebreak.
  */
 export function nextCard(input: DeckInput): NextCard | null {
 	const cards = input.cards.filter(inScope(input.scope, input.curriculum));
